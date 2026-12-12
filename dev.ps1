@@ -1,0 +1,8 @@
+$env:CARGO_HOME = "$PSScriptRoot\.tools\cargo"
+$env:RUSTUP_HOME = "$PSScriptRoot\.tools\rustup"
+$env:Path = "$env:CARGO_HOME\bin;$env:Path"
+$bin = "$(rustc --print sysroot)\lib\rustlib\x86_64-pc-windows-gnu\bin"
+$bin = "$bin\self-contained"
+$env:Path = "$bin;$env:Path;$PSScriptRoot\.tools\mingw64\bin"
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$bin\x86_64-w64-mingw32-gcc.exe"
+$env:RUSTFLAGS = "-C dlltool=$PSScriptRoot\.tools\mingw64\bin\dlltool.exe"

@@ -1,0 +1,13 @@
+[package]
+name = "mnemis"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "mnemis"
+
+[dependencies]
+windows-sys = { version = "0.101", features = [
+  "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading",
+  "Win32_System_ProcessStatus", "Win32_System_RemoteDesktop", "Win32_System_SystemInformation",
+  "Win32_System_Time", "Win32_System_Com"
+] }

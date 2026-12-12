@@ -1,0 +1,224 @@
+use mnemis::{history::*, win::*};
+use std::{
+    fs::File,
+    io::{self, IsTerminal, Write},
+    process::Command,
+    time::Duration,
+};
+fn main() -> io::Result<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let suite = args.first().is_some_and(|s| s == "suite");
+    let seconds = if suite {
+        151
+    } else {
+        args.first()
+            .map_or(Ok(15), |s| s.parse::<u64>())
+            .map_err(|_| io::Error::other("mnemis [seconds | suite]"))?
+    };
+    if !(1..=86400).contains(&seconds) {
+        return Err(io::Error::other("1..86400 seconds"));
+    }
+    let mut h = History::new()?;
+    let mut child = None;
+    let mut log = None;
+    if suite {
+        let dir = format!("runs/{:032x}", h.id);
+        std::fs::create_dir_all(&dir)?;
+        println!("{dir}");
+        log = Some(io::BufWriter::new(File::create(format!(
+            "{dir}/observed.txt"
+        ))?));
+        child = Some(
+            Command::new(std::env::current_exe()?.with_file_name("load.exe"))
+                .arg("suite")
+                .stdout(File::create(format!("{dir}/truth.txt"))?)
+                .spawn()?,
+        );
+    }
+    let source = Source::new()?;
+    let mut seq = 0;
+    if suite {
+        println!(
+            "tick start_us scan_us open_us rows unknown memory_missing io_missing session_errors incomplete handles private_bytes cpu100ns cores utc"
+        )
+    } else {
+        println!(
+            "Mnemis  /  Запись текущего сеанса на {seconds} с  /  1 замер в секунду  /  Только в памяти"
+        )
+    }
+    while seq <= seconds {
+        std::thread::sleep(Duration::from_secs(seq).saturating_sub(source.clock.elapsed()));
+        seq = seq.max(source.clock.elapsed().as_secs());
+        let f = source.read(seq);
+        let mut errors = [0; 3];
+        let mut private = None;
+        for r in &f.rows {
+            if let Some((b, v)) = r.sample {
+                errors[1] += v.mem.is_none() as u32;
+                errors[2] += v.io.is_none() as u32;
+                if r.pid == std::process::id() {
+                    private = v.mem.map(|m| m[0])
+                }
+                if let Some(w) = &mut log
+                    && r.name.eq_ignore_ascii_case("load.exe")
+                {
+                    writeln!(
+                        w,
+                        "{} {} {} {} {} {} {} {} {} {} {}",
+                        seq,
+                        f.start,
+                        f.utc,
+                        r.pid,
+                        b,
+                        r.parent,
+                        v.at,
+                        v.cpu,
+                        v.mem.map_or(u64::MAX, |m| m[0]),
+                        v.io.map_or(u64::MAX, |i| i[0]),
+                        v.io.map_or(u64::MAX, |i| i[1])
+                    )?;
+                }
+            } else {
+                errors[0] += 1
+            }
+        }
+        if suite {
+            println!(
+                "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+                seq,
+                f.start,
+                f.end - f.start,
+                f.open_us,
+                f.rows.len(),
+                errors[0],
+                errors[1],
+                errors[2],
+                f.session_errors,
+                f.incomplete as u8,
+                handles().unwrap_or_default(),
+                private.unwrap_or_default(),
+                own().1,
+                f.cores,
+                f.utc
+            )
+        } else {
+            print!(
+                "\r{seq:>4} с  ·  Процессов {}  ·  Без идентификатора {}  ·  Замер {:.1} мс    ",
+                f.rows.len(),
+                errors[0],
+                (f.end - f.start) as f64 / 1000.
+            );
+            io::stdout().flush()?
+        }
+        h.push(f, false);
+        seq += 1;
+    }
+    if let Some(mut c) = child
+        && !c.wait()?.success()
+    {
+        return Err(io::Error::other("load failed"));
+    }
+    let first = h.ticks.front().unwrap().frame.seq;
+    let last = h.ticks.back().unwrap().frame.seq;
+    show(&h, first, last, "", suite);
+    if !suite
+        && ((args.is_empty() && io::stdin().is_terminal()) || args.iter().any(|a| a == "--inspect"))
+    {
+        loop {
+            print!(
+                "\nНачало и конец в секундах ({first}–{last}), можно добавить имя или PID. Enter — выход\n> "
+            );
+            io::stdout().flush()?;
+            let mut line = String::new();
+            io::stdin().read_line(&mut line)?;
+            if line.trim().is_empty() {
+                break;
+            }
+            let mut words = line.split_whitespace();
+            let mut number = || words.next().and_then(|x| x.parse::<u64>().ok());
+            match (number(), number()) {
+                (Some(a), Some(b)) if a >= first && a < b && b <= last => show(
+                    &h,
+                    a,
+                    b,
+                    &words.collect::<Vec<_>>().join(" ").to_lowercase(),
+                    false,
+                ),
+                _ => println!("Выбери интервал внутри записи. Например, {first} {last} mnemis"),
+            }
+        }
+    }
+    Ok(())
+}
+fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
+    let mut ticks = h
+        .ticks
+        .iter()
+        .filter(|t| (from..=to).contains(&t.frame.seq));
+    let Some(left) = ticks.next() else {
+        println!("В этом интервале нет замеров");
+        return;
+    };
+    let right = ticks.next_back().unwrap_or(left);
+    let lo = left.frame.start;
+    let hi = right.frame.end;
+    let (sys, stats) = h.range(lo, hi);
+    let fmt = |x: Option<f64>| x.map_or_else(|| "—".into(), |v| format!("{v:.2}"));
+    println!(
+        "\nCPU системы {}%  ·  Покрытие {}%  ·  За всю запись пропусков {}  ·  Сдвигов часов {}  ·  Вытеснено кадров {}",
+        fmt(sys.avg()),
+        fmt(sys.coverage(hi - lo)),
+        h.gaps,
+        h.jumps,
+        h.evicted
+    );
+    if !suite {
+        let mut rows: Vec<_> = stats
+            .iter()
+            .filter(|(k, _)| {
+                filter.is_empty()
+                    || k.0.to_string() == filter
+                    || h.cards[k].name.to_lowercase().contains(filter)
+            })
+            .collect();
+        rows.sort_by(|a, b| {
+            b.1.cpu
+                .integral
+                .total_cmp(&a.1.cpu.integral)
+                .then(a.0.cmp(b.0))
+        });
+        println!(
+            "{}–{} с  ·  Показано {} из {} по вкладу CPU  ·  * покрытие CPU ниже 80%",
+            left.frame.seq,
+            right.frame.seq,
+            rows.len().min(15),
+            rows.len()
+        );
+        println!(
+            "    PID   CPU %    сек CPU   Δ МиБ   чтение/с    запись/с   статус    процесс ← родитель"
+        );
+        for (k, r) in rows.into_iter().take(15) {
+            let c = &h.cards[k];
+            let delta = r
+                .first
+                .zip(r.last)
+                .filter(|_| r.continuous_mem > 1)
+                .map(|(a, b)| (b as f64 - a as f64) / 1048576.);
+            println!(
+                "{:>7} {:>7}{} {:>8.2} {:>7} {:>11} {:>12}  {:<9} {} ← {}",
+                k.0,
+                fmt(r.cpu.avg()),
+                if r.cpu.comparable(hi - lo) { " " } else { "*" },
+                r.cpu.us as f64 / 1e6,
+                fmt(delta),
+                fmt(rate(r.bytes[0], r.io_us[0])),
+                fmt(rate(r.bytes[1], r.io_us[1])),
+                c.state(r.last_seen, right.frame.start, hi),
+                c.name,
+                c.parent_at(hi)
+                    .and_then(|p| h.cards.get(&p).map(|a| format!("{} ({})", a.name, p.0)))
+                    .unwrap_or_else(|| "—".into())
+            );
+        }
+    }
+}
