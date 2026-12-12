@@ -49,8 +49,14 @@ impl History {
         Ok((at(from)?, at(to)?))
     }
     pub fn recent(&self, marker: u64) -> io::Result<Snapshot> {
+        self.recent_for(marker, 120)
+    }
+    pub fn recent_for(&self, marker: u64, seconds: u64) -> io::Result<Snapshot> {
+        if !matches!(seconds, 30 | 60 | 120) {
+            return Err(invalid("Допустимая длительность 30, 60 или 120 секунд"));
+        }
         let mut eligible = self.ticks.iter().filter(|t| {
-            t.frame.end <= marker && t.frame.start >= marker.saturating_sub(120_000_000)
+            t.frame.end <= marker && t.frame.start >= marker.saturating_sub(seconds * 1_000_000)
         });
         let first = eligible
             .next()

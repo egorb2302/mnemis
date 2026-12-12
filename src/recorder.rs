@@ -1,0 +1,251 @@
+use crate::{
+    history::History,
+    library::{Library, Receipt},
+    snapshot::Snapshot,
+    win::Source,
+};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Condvar, Mutex},
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+struct State {
+    history: History,
+    paused: bool,
+    sleeping: bool,
+    generation: u64,
+    stop: bool,
+}
+impl State {
+    fn active(&self) -> bool {
+        !self.paused && !self.sleeping && !self.stop
+    }
+}
+type Shared = Arc<(Mutex<State>, Condvar)>;
+
+fn sample(source: Source, shared: Shared) {
+    let (lock, wake) = &*shared;
+    let mut next = 0;
+    let mut generation = 0;
+    loop {
+        let mut state = lock.lock().unwrap();
+        while !state.stop && !state.active() {
+            state = wake.wait(state).unwrap()
+        }
+        if state.stop {
+            return;
+        }
+        let now = source.clock.elapsed();
+        let delay = Duration::from_secs(next).saturating_sub(now);
+        if !delay.is_zero() {
+            drop(wake.wait_timeout(state, delay).unwrap());
+            continue;
+        }
+        let epoch = state.generation;
+        drop(state);
+        let seq = next.max(now.as_secs());
+        let frame = source.read(seq);
+        next = seq + 1;
+        let mut state = lock.lock().unwrap();
+        if state.active() && state.generation == epoch {
+            state.history.push(frame, generation != epoch);
+            generation = epoch;
+        }
+    }
+}
+
+pub struct Recorder {
+    shared: Shared,
+    clock: Instant,
+    sampler: Option<JoinHandle<()>>,
+    writer: Option<JoinHandle<Outcome>>,
+    retry: Option<Arc<Snapshot>>,
+    last: Option<Instant>,
+    dir: PathBuf,
+}
+struct Outcome {
+    snapshot: Arc<Snapshot>,
+    result: Result<Receipt, String>,
+}
+pub struct Saved {
+    pub receipt: Receipt,
+    pub duration_ms: u64,
+    pub lag_ms: u64,
+}
+#[derive(Debug, PartialEq)]
+pub enum Capture {
+    Started,
+    Duplicate,
+    Busy,
+    Paused,
+    RetryPending,
+}
+impl Recorder {
+    pub fn start(dir: PathBuf, paused: bool) -> io::Result<Self> {
+        let history = History::new()?;
+        let source = Source::new()?;
+        let clock = source.clock;
+        let shared = Arc::new((
+            Mutex::new(State {
+                history,
+                paused,
+                sleeping: false,
+                generation: 0,
+                stop: false,
+            }),
+            Condvar::new(),
+        ));
+        let handle = shared.clone();
+        let sampler = thread::Builder::new()
+            .name("mnemis-sampler".into())
+            .spawn(move || sample(source, handle))?;
+        Ok(Self {
+            shared,
+            clock,
+            sampler: Some(sampler),
+            writer: None,
+            retry: None,
+            last: None,
+            dir,
+        })
+    }
+    pub fn paused(&self) -> bool {
+        self.shared.0.lock().unwrap().paused
+    }
+    fn update(&self, change: impl FnOnce(&mut State)) {
+        let mut s = self.shared.0.lock().unwrap();
+        change(&mut s);
+        s.generation += 1;
+        self.shared.1.notify_one();
+    }
+    pub fn pause(&self, paused: bool) {
+        self.update(|s| s.paused = paused)
+    }
+    pub fn sleep(&self, sleeping: bool) {
+        self.update(|s| s.sleeping = sleeping)
+    }
+    pub fn clear(&mut self) -> io::Result<()> {
+        let h = History::new()?;
+        self.update(|s| s.history = h);
+        self.last = None;
+        Ok(())
+    }
+    pub fn frames(&self) -> usize {
+        self.shared.0.lock().unwrap().history.ticks.len()
+    }
+    pub fn preview(&self) -> io::Result<Snapshot> {
+        let s = self.shared.0.lock().unwrap();
+        let end = s
+            .history
+            .ticks
+            .back()
+            .ok_or_else(|| io::Error::other("Пока нет завершённых замеров"))?
+            .frame
+            .end;
+        s.history.recent(end)
+    }
+    pub fn saving(&self) -> bool {
+        self.writer.is_some()
+    }
+    pub fn pending(&self) -> bool {
+        self.retry.is_some()
+    }
+    pub fn discard(&mut self) {
+        self.retry = None;
+        self.last = None
+    }
+    pub fn capture(&mut self, seconds: u64) -> io::Result<Capture> {
+        let now = Instant::now();
+        let at = now.duration_since(self.clock).as_micros() as u64;
+        if self.saving() {
+            return Ok(Capture::Busy);
+        }
+        if self.pending() {
+            return Ok(Capture::RetryPending);
+        }
+        let snapshot = {
+            let state = self.shared.0.lock().unwrap();
+            if !state.active() {
+                return Ok(Capture::Paused);
+            }
+            if self
+                .last
+                .is_some_and(|t| now.duration_since(t) < Duration::from_secs(2))
+            {
+                return Ok(Capture::Duplicate);
+            }
+            state.history.recent_for(at, seconds)?
+        };
+        self.retry = Some(Arc::new(snapshot));
+        self.retry_save()?;
+        self.last = Some(now);
+        Ok(Capture::Started)
+    }
+    pub fn retry_save(&mut self) -> io::Result<()> {
+        if self.saving() {
+            return Err(io::Error::other("Сохранение уже идёт"));
+        }
+        let snapshot = self
+            .retry
+            .clone()
+            .ok_or_else(|| io::Error::other("Нет снимка для повтора"))?;
+        let dir = self.dir.clone();
+        self.writer = Some(thread::Builder::new().name("mnemis-writer".into()).spawn(
+            move || {
+                let title = format!("Быстрая отметка · {:08x}", snapshot.id() as u32);
+                let result = Library::open(dir)
+                    .and_then(|mut db| db.save(&snapshot, &title))
+                    .map_err(|e| e.to_string());
+                Outcome { snapshot, result }
+            },
+        )?);
+        self.retry = None;
+        Ok(())
+    }
+    pub fn poll(&mut self) -> Option<Result<Saved, String>> {
+        if !self.writer.as_ref()?.is_finished() {
+            return None;
+        }
+        Some(self.finish())
+    }
+    fn finish(&mut self) -> Result<Saved, String> {
+        let Outcome { snapshot, result } = self
+            .writer
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| "Поток сохранения остановлен")?;
+        match result {
+            Err(e) => {
+                self.retry = Some(snapshot);
+                Err(e)
+            }
+            Ok(receipt) => {
+                let (from, to) = snapshot.bounds();
+                let (a, b) = snapshot
+                    .view()
+                    .interval(from, to)
+                    .map_err(|e| e.to_string())?;
+                Ok(Saved {
+                    receipt,
+                    duration_ms: (b.frame.end - a.frame.start) / 1000,
+                    lag_ms: snapshot.marker().unwrap().saturating_sub(b.frame.end) / 1000,
+                })
+            }
+        }
+    }
+}
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        self.update(|s| s.stop = true);
+        if let Some(t) = self.sampler.take() {
+            let _ = t.join();
+        }
+        if self.saving() {
+            let _ = self.finish();
+        }
+    }
+}
