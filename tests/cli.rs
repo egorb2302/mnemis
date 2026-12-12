@@ -1,0 +1,51 @@
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
+#[test]
+fn record_reopen_filter_and_delete() {
+    let dir =
+        std::env::temp_dir().join(format!("mnemis-cli-{:032x}", mnemis::win::uuid().unwrap()));
+    fs::create_dir(&dir).unwrap();
+    let run = |args: &[&str], input: &str, success: bool| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_mnemis"))
+            .args(args)
+            .env("LOCALAPPDATA", &dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        c.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        let out = c.wait_with_output().unwrap();
+        assert_eq!(
+            out.status.success(),
+            success,
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(
+        &["2", "--inspect"],
+        "save 0 1 Пробный замер\nrecent Второй\n\n",
+        true,
+    );
+    let list = run(&["list", "пробн"], "", true);
+    assert!(list.contains("Пробный замер") && !list.contains("Второй"));
+    let id = list.split_whitespace().next().unwrap();
+    let view = run(&["open", id, "--inspect"], "0 1 mnemis\n0 2\n\n", true);
+    assert!(view.contains("0–1 с") && view.contains("mnemis.exe"));
+    assert!(!view.contains("0–2 с"));
+    run(&["delete", id, "Второй"], "", false);
+    run(&["delete", id, "Пробный замер"], "", true);
+    run(&["open", id], "", false);
+    assert!(run(&["list"], "", true).contains("Второй"));
+    run(&["1", "--save", "Третий"], "", true);
+    assert!(run(&["list"], "", true).contains("Третий"));
+    let app = dir.join("Mnemis");
+    fs::remove_file(app.join("history.sqlite3")).unwrap();
+    fs::remove_dir(app).unwrap();
+    fs::remove_dir(dir).unwrap();
+}

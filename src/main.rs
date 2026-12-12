@@ -5,18 +5,44 @@ use std::{
     process::Command,
     time::Duration,
 };
-fn main() -> io::Result<()> {
+mod commands;
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("Mnemis · {e}");
+        std::process::exit(1)
+    }
+}
+fn run() -> mnemis::library::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let suite = args.first().is_some_and(|s| s == "suite");
+    if commands::dispatch(&args)? {
+        return Ok(());
+    }
+    let auto = match args.get(1).map(String::as_str) {
+        None => None,
+        Some("--inspect") if !suite && args.len() == 2 => None,
+        Some("--save")
+            if !suite
+                && args.len() == 3
+                && !args[2].trim().is_empty()
+                && args[2].chars().count() <= 120 =>
+        {
+            Some(&args[2])
+        }
+        _ => return Err(commands::HELP.into()),
+    };
     let seconds = if suite {
         151
     } else {
         args.first()
             .map_or(Ok(15), |s| s.parse::<u64>())
-            .map_err(|_| io::Error::other("mnemis [seconds | suite]"))?
+            .map_err(|_| io::Error::other(commands::HELP))?
     };
     if !(1..=86400).contains(&seconds) {
-        return Err(io::Error::other("1..86400 seconds"));
+        return Err("Длительность от 1 до 86400 секунд".into());
+    }
+    if auto.is_some() && seconds >= 1200 {
+        return Err("Для --save выбери до 1199 секунд".into());
     }
     let mut h = History::new()?;
     let mut child = None;
@@ -43,7 +69,12 @@ fn main() -> io::Result<()> {
         )
     } else {
         println!(
-            "Mnemis  /  Запись текущего сеанса на {seconds} с  /  1 замер в секунду  /  Только в памяти"
+            "Mnemis  /  Запись текущего сеанса на {seconds} с  /  1 замер в секунду  /  {}",
+            if auto.is_some() {
+                "С сохранением"
+            } else {
+                "В памяти"
+            }
         )
     }
     while seq <= seconds {
@@ -116,50 +147,30 @@ fn main() -> io::Result<()> {
     if let Some(mut c) = child
         && !c.wait()?.success()
     {
-        return Err(io::Error::other("load failed"));
+        return Err("load failed".into());
     }
     let first = h.ticks.front().unwrap().frame.seq;
     let last = h.ticks.back().unwrap().frame.seq;
     show(&h, first, last, "", suite);
-    if !suite
-        && ((args.is_empty() && io::stdin().is_terminal()) || args.iter().any(|a| a == "--inspect"))
-    {
-        loop {
-            print!(
-                "\nНачало и конец в секундах ({first}–{last}), можно добавить имя или PID. Enter — выход\n> "
-            );
-            io::stdout().flush()?;
-            let mut line = String::new();
-            io::stdin().read_line(&mut line)?;
-            if line.trim().is_empty() {
-                break;
-            }
-            let mut words = line.split_whitespace();
-            let mut number = || words.next().and_then(|x| x.parse::<u64>().ok());
-            match (number(), number()) {
-                (Some(a), Some(b)) if a >= first && a < b && b <= last => show(
-                    &h,
-                    a,
-                    b,
-                    &words.collect::<Vec<_>>().join(" ").to_lowercase(),
-                    false,
-                ),
-                _ => println!("Выбери интервал внутри записи. Например, {first} {last} mnemis"),
-            }
+    if let Some(title) = auto {
+        if first != 0 {
+            return Err("Начало записи вытеснено, неполный снимок не сохранён".into());
         }
+        commands::save(&h.freeze(first, last, None)?, title)?;
+    }
+    if !suite
+        && ((args.is_empty() && io::stdin().is_terminal())
+            || args.get(1).is_some_and(|a| a == "--inspect"))
+    {
+        commands::inspect(&h, first, last, true)?
     }
     Ok(())
 }
 fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
-    let mut ticks = h
-        .ticks
-        .iter()
-        .filter(|t| (from..=to).contains(&t.frame.seq));
-    let Some(left) = ticks.next() else {
-        println!("В этом интервале нет замеров");
+    let Ok((left, right)) = h.interval(from, to) else {
+        println!("Граница отсутствует в истории");
         return;
     };
-    let right = ticks.next_back().unwrap_or(left);
     let lo = left.frame.start;
     let hi = right.frame.end;
     let (sys, stats) = h.range(lo, hi);

@@ -26,6 +26,7 @@ pub struct Entry {
     pub id: String,
     pub title: String,
     pub captured: u64,
+    pub local_time: String,
     pub from: u64,
     pub to: u64,
     pub bytes: u64,
@@ -214,12 +215,13 @@ _=>return Err(VERSION.into())}
         Ok(s)
     }
     pub fn list(&self) -> Result<Vec<Entry>> {
-        let mut q=self.db.prepare("SELECT id,title,captured,first,last,bytes,gaps FROM incident JOIN metadata USING(id) ORDER BY captured DESC")?;
+        let mut q=self.db.prepare("SELECT id,title,captured,first,last,bytes,gaps,datetime(captured/10000000-11644473600,'unixepoch','localtime') FROM incident JOIN metadata USING(id) ORDER BY captured DESC")?;
         Ok(q.query_map([], |r| {
             Ok(Entry {
                 id: r.get(0)?,
                 title: r.get(1)?,
                 captured: natural(r, 2)?,
+                local_time: r.get(7)?,
                 from: natural(r, 3)?,
                 to: natural(r, 4)?,
                 bytes: natural(r, 5)?,
