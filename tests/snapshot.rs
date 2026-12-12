@@ -26,6 +26,53 @@ fn tick(i: u64) -> Frame {
     }
 }
 #[test]
+fn io_partial() {
+    let mut h = History::new().unwrap();
+    for i in [0, 1] {
+        let mut f = tick(i);
+        let mut r = f.rows[0].clone();
+        r.pid = 2;
+        if i == 1 {
+            r.sample.as_mut().unwrap().1.io = None
+        }
+        f.rows.push(r);
+        h.push(f, false)
+    }
+    let s = h.freeze(0, 1, None).unwrap();
+    let data = mnemis::view::render(&s, None, "", 0).unwrap();
+    let p = &data["points"][1];
+    assert_eq!(p["partial"], true);
+    assert_eq!(p["contributors"], 1);
+    assert!(p["io"].as_f64().unwrap() > 0.);
+}
+#[test]
+fn view_limits_and_gaps() {
+    let mut h = History::new().unwrap();
+    for i in [0, 1, 2, 4, 5] {
+        let mut f = tick(i);
+        for p in 2..=205 {
+            let mut r = f.rows[0].clone();
+            r.pid = p;
+            f.rows.push(r)
+        }
+        h.push(f, false)
+    }
+    let snap = h.freeze(1, 4, None).unwrap();
+    let data = mnemis::view::render(&snap, None, "", 0).unwrap();
+    assert_eq!(data["rows"].as_array().unwrap().len(), 200);
+    assert_eq!(data["count"], 205);
+    assert_eq!(data["points"].as_array().unwrap().len(), 3);
+    assert_eq!(data["points"][0]["cpu"], 50.0);
+    assert_eq!(data["points"][2]["gap"], true);
+    assert!(data["points"][2]["cpu"].is_null());
+    assert_eq!(data["rows"][0]["peak"], 4000000);
+    let subset = mnemis::view::render(&snap, Some((1, 2)), "205", 0).unwrap();
+    assert_eq!(subset["count"], 1);
+    assert_eq!(subset["rows"][0]["peak"], 2000000);
+    assert!(mnemis::view::render(&snap, Some((0, 2)), "", 0).is_err());
+    assert!(mnemis::view::render(&snap, Some((1, 3)), "", 0).is_err());
+}
+#[test]
 fn exact_edges_and_frozen_identity() {
     let mut h = History::new().unwrap();
     for i in 0..5 {

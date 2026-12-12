@@ -224,6 +224,7 @@ pub struct Stats {
     pub io_us: [u64; 2],
     pub samples: u32,
     pub continuous_mem: u32,
+    pub peak: Option<u64>,
     pub last_seen: Option<u64>,
 }
 impl History {
@@ -256,6 +257,7 @@ impl History {
                         r.last = None
                     }
                     if let Some([m, _]) = b.mem {
+                        r.peak = Some(r.peak.unwrap_or_default().max(m));
                         r.continuous_mem += 1;
                         r.first.get_or_insert(m);
                         r.last = Some(m)
