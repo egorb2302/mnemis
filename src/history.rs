@@ -1,7 +1,7 @@
 use crate::win::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 pub type Key = (u32, u64);
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Card {
     pub name: String,
     pub parent: Option<Key>,
@@ -10,6 +10,7 @@ pub struct Card {
     pub absent: Option<u64>,
     pub truncated: bool,
 }
+#[derive(Clone)]
 pub struct Tick {
     pub frame: Frame,
     pub segment: u64,
@@ -23,7 +24,7 @@ pub struct History {
     pub jumps: u64,
     pub gaps: u64,
     pub evicted: u64,
-    size: usize,
+    pub(crate) size: usize,
 }
 pub fn span(a: u64, b: u64) -> Option<u64> {
     b.checked_sub(a).filter(|v| (1..=2500000).contains(v))

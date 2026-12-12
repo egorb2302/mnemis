@@ -81,14 +81,14 @@ pub struct Counters {
     pub mem: Option<[u64; 2]>,
     pub io: Option<[u64; 2]>,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Raw {
     pub pid: u32,
     pub parent: u32,
     pub name: String,
     pub sample: Option<(u64, Counters)>,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Frame {
     pub seq: u64,
     pub start: u64,
