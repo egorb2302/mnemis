@@ -45,6 +45,8 @@ try {
   const calls = [];
   await page.exposeFunction("bridge", async (op, { payload }) => {
     assert.equal(op, "request");
+    if (payload.op === "reportOpen")
+      payload.file = resolve("tests/sample.mnemis.json");
     calls.push(payload);
     if (wait) await new Promise((resolve) => (release = resolve));
     rust.stdin.write(JSON.stringify(payload) + "\n");
@@ -65,6 +67,11 @@ try {
   );
   await page.goto("https://mnemis.test/index.html");
   const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Просмотреть отчёт…").click();
+  await page.getByText("Внешний отчёт", { exact: true }).waitFor();
+  assert.equal(await button("Сохранить JSON…").count(), 0);
+  await page.getByText("512", { exact: true }).waitFor();
+  await button("Закрыть").click();
   await button("Разобрать пример").press("Enter");
   page.setDefaultTimeout(8000);
   await button("Показать ответ").click();
@@ -150,7 +157,15 @@ try {
   assert.ok(calls.some((q) => q.op === "inspect" && q.to - q.from === 1));
   assert.ok(
     calls.every((q) =>
-      ["open", "inspect", "live", "status", "series"].includes(q.op),
+      [
+        "open",
+        "inspect",
+        "live",
+        "status",
+        "series",
+        "reportOpen",
+        "reportClose",
+      ].includes(q.op),
     ),
   );
   assert.deepEqual(failed, []);

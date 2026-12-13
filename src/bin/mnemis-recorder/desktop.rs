@@ -106,6 +106,7 @@ impl Desktop {
         let session = app.recorder.session();
         let active = Arc::new(Mutex::new(true));
         let channel = Channel {
+            report: None,
             tx,
             session,
             hwnd: app.tray.hwnd as usize,
@@ -255,6 +256,7 @@ impl App {
     }
 }
 struct Channel {
+    report: Option<(mnemis::report::Report, bool, bool)>,
     tx: SyncSender<Call>,
     session: String,
     hwnd: usize,
@@ -272,6 +274,7 @@ impl Channel {
             session: format!("{:032x}", mnemis::win::uuid()?),
             hwnd: 0,
             dir: PathBuf::new(),
+            report: None,
             cache: None,
             previous: None,
             last_save: None,
@@ -343,8 +346,10 @@ impl Channel {
             ))
         };
         if welcome {
-            if !(matches!(op, "live" | "status")
-                || (matches!(op, "open" | "inspect" | "series") && source == "demo"))
+            if !(matches!(
+                op,
+                "live" | "status" | "reportOpen" | "reportPage" | "reportClose"
+            ) || (matches!(op, "open" | "inspect" | "series") && source == "demo"))
             {
                 return Err("Для этой операции сначала включи запись".into());
             }
@@ -363,7 +368,8 @@ impl Channel {
         let action = match op {
             "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("Нет режима")?),
             "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("Нет режима")?),
-            "keep" | "compare" => Operation::Status,
+            "keep" | "compare" | "reportExport" | "reportOpen" | "reportPage" | "reportClose"
+            | "reportSave" => Operation::Status,
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
             "resetPrompt" => Operation::ResetPrompt,
@@ -394,6 +400,64 @@ impl Channel {
     ) -> mnemis::library::Result<Value> {
         let mut out = json!({"status":reply.state});
         match op {
+            "reportClose" => {
+                self.report = None;
+                return Ok(out);
+            }
+            "reportExport" | "reportOpen" | "reportPage" | "reportSave" => {
+                let file = || -> mnemis::library::Result<PathBuf> {
+                    let path = PathBuf::from(q["file"].as_str().ok_or("Нет файла")?);
+                    if !path.is_absolute()
+                        || !path
+                            .extension()
+                            .is_some_and(|s| s.eq_ignore_ascii_case("json"))
+                    {
+                        return Err("Выбери файл .json".into());
+                    }
+                    Ok(path)
+                };
+                if op == "reportExport" {
+                    if source.is_empty() || source == "demo" || source != self.source {
+                        return Err("Открой сохранённый снимок".into());
+                    }
+                    let s = self.cache.as_ref().ok_or("Снимок недоступен")?;
+                    if format!("{:032x}", s.id()) != revision {
+                        return Err("Обнови снимок".into());
+                    }
+                    let (a, b) = bounds.unwrap_or(s.bounds());
+                    let bits = Library::open(&self.dir)?
+                        .auto_info(source)?
+                        .map_or(0, |x| x.0);
+                    let report = mnemis::report::Report::project(s, a, b, bits)?;
+                    report.encode()?;
+                    self.report = Some((report, true, false));
+                }
+                if op == "reportOpen" {
+                    self.report = Some((mnemis::report::Report::read(&file()?)?, false, false));
+                }
+                let (report, own, written) = self.report.as_mut().ok_or("Сначала открой отчёт")?;
+                if op == "reportSave" {
+                    if *written {
+                        return Err("Создай новый предпросмотр для следующего экспорта".into());
+                    }
+                    if !*own {
+                        return Err("Внешний отчёт доступен только для чтения".into());
+                    }
+                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    if !*active {
+                        return Err("Сеанс завершён".into());
+                    }
+                    report.save(&file()?)?;
+                    *written = true;
+                    out["written"] = json!(true);
+                    return Ok(out);
+                }
+                let index = q["index"].as_u64().unwrap_or(0) as usize;
+                let page = q["page"].as_u64().unwrap_or(0) as usize;
+                out["report"] = report.preview(index, page);
+                out["report"]["own"] = json!(own);
+                return Ok(out);
+            }
             "compare" => {
                 let db = Library::open(&self.dir)?;
                 let mut pair = vec![];

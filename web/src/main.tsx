@@ -173,7 +173,11 @@ const demoItem: Item = {
 };
 import { Compare } from "./ComparisonPanel";
 import { Track } from "./compare";
+import { ReportPanel, Report } from "./ReportPanel";
 type Reply = {
+  report?: Report;
+  cancelled?: boolean;
+  written?: boolean;
   pair?: Track[];
   series?: Series;
   used?: number;
@@ -565,6 +569,9 @@ function App() {
     [writing, setWriting] = useState(false),
     [used, setUsed] = useState(0),
     [librarySearch, setLibrarySearch] = useState("");
+  const [report, setReport] = useState<Report>();
+  const [written, setWritten] = useState(false);
+  const showingReport = useRef(false);
   const [picked, setPicked] = useState<Item[]>([]);
   const [pair, setPair] = useState<Track[]>();
   const [comparing, setComparing] = useState(false);
@@ -653,6 +660,7 @@ function App() {
           "automatic",
           "keep",
         ].includes(op) ||
+        op.startsWith("report") ||
         op === "compare" ||
         op === "series" ||
         op === "label" ||
@@ -671,7 +679,10 @@ function App() {
       return false;
     }
     busy.current = true;
-    const watchdog = setTimeout(() => setDelayed(true), 4500);
+    const watchdog =
+      op === "reportOpen" || op === "reportSave"
+        ? undefined
+        : setTimeout(() => setDelayed(true), 4500);
     try {
       const r = await window.__TAURI__.core.invoke("request", {
         payload: {
@@ -689,6 +700,18 @@ function App() {
           ...(op === "live" ? { seconds: seconds.current } : {}),
         },
       });
+      if (r.cancelled) return false;
+      if (r.report) {
+        if (!showingReport.current || op === "reportOpen") setWritten(false);
+        showingReport.current = true;
+        setReport(r.report);
+      }
+      if (r.written) setWritten(true);
+      if (op === "reportClose" && !r.error) {
+        showingReport.current = false;
+        setReport(undefined);
+        setWritten(false);
+      }
       if (r.error)
         throw Error(
           ["Регистратор не отвечает", "Окно регистратора закрыто"].includes(
@@ -812,7 +835,7 @@ function App() {
   useEffect(() => {
     navigate(0);
     const timer = setInterval(() => {
-      if (document.hidden || busy.current) return;
+      if (showingReport.current || document.hidden || busy.current) return;
       if (active.current === 0 && !pinned.current)
         void request("live", { search: query.current });
       else void request("status");
@@ -922,6 +945,7 @@ function App() {
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (
+        showingReport.current ||
         editor ||
         (e.target instanceof HTMLElement &&
           e.target.closest("input,textarea,select,[contenteditable=true]"))
@@ -939,6 +963,15 @@ function App() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   });
+  if (report)
+    return (
+      <ReportPanel
+        data={report}
+        request={request}
+        written={written}
+        error={warning}
+      />
+    );
   if (!s && !warning) return <main className="empty">Открываем Mnemis…</main>;
   if (s?.welcome && !demo)
     return (
@@ -981,6 +1014,9 @@ function App() {
               Начать запись
             </button>
             <button onClick={() => open(demoItem)}>Разобрать пример</button>
+            <button onClick={() => request("reportOpen")}>
+              Просмотреть отчёт…
+            </button>
           </div>
           <small>Пример работает без записи. Чтобы выйти, закрой окно.</small>
           {warning && <p role="alert">{warning}</p>}
@@ -1111,7 +1147,28 @@ function App() {
                 </span>
               )}
               <div className="spacer" />
-              {!demo && (
+              {item && !demo && v && (
+                <>
+                  <button
+                    disabled={selecting || v.from === v.to}
+                    onClick={() => request("reportExport", fixed)}
+                  >
+                    Экспорт выделения
+                  </button>
+                  <button
+                    disabled={selecting}
+                    onClick={() =>
+                      request("reportExport", {
+                        source: item.id,
+                        revision: v.revision,
+                      })
+                    }
+                  >
+                    Весь снимок
+                  </button>
+                </>
+              )}
+              {!item && !demo && (
                 <button onClick={() => open(demoItem)}>Разобрать пример</button>
               )}
               {frozen && (
@@ -1534,6 +1591,9 @@ function App() {
           <>
             <div className="bar">
               <h1>Сохранённое</h1>
+              <button onClick={() => request("reportOpen")}>
+                Просмотреть отчёт…
+              </button>
               <button disabled={picked.length !== 2} onClick={() => compare()}>
                 Сравнить · {picked.length}/2
               </button>

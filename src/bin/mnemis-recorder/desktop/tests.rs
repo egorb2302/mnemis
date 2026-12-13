@@ -47,6 +47,7 @@ fn blank() -> Reply {
 fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     let dir = std::env::temp_dir().join(format!("mnemis-view-{:032x}", uuid()?));
     let mut c = Channel {
+        report: None,
         tx: mpsc::sync_channel(1).0,
         session: "test".into(),
         hwnd: 0,
@@ -129,6 +130,35 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     let reopened = c.respond(&Value::Null, blank(), "open", id, "", None)?;
     assert_eq!(reopened["view"]["rows"][0]["label"], "Build");
     let title = Library::open(&dir)?.list()?.remove(0).title;
+    let export = c.respond(&Value::Null, blank(), "reportExport", id, revision, None)?;
+    assert_eq!(export["report"]["own"], true);
+    let path = dir.join("trial.json");
+    c.respond(&json!({"file":path}), blank(), "reportSave", "", "", None)?;
+    let duplicate = dir.join("again.json");
+    assert!(
+        c.respond(
+            &json!({"file":duplicate}),
+            blank(),
+            "reportSave",
+            "",
+            "",
+            None
+        )
+        .is_err()
+    );
+    assert!(!duplicate.exists());
+    let mut guest = Channel::welcome()?;
+    let report = guest.query(&json!({"op":"reportOpen","file":path}), true)?;
+    assert_eq!(report["report"]["own"], false);
+    assert!(!report.to_string().contains("Build"));
+    assert!(
+        guest
+            .query(&json!({"op":"reportSave","file":path}), true)
+            .is_err()
+    );
+    guest.query(&json!({"op":"reportClose"}), true)?;
+    assert!(guest.report.is_none());
+    fs::remove_file(path)?;
     let change = json!({"original":title,"originalNote":"","title":"Review","note":"check","search":"build","page":99});
     let listed = c.respond(&change, blank(), "annotate", id, "", None)?;
     assert_eq!(listed["page"], 0);

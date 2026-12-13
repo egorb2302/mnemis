@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod picker;
 #[path = "../../src/wire.rs"]
 mod wire;
 use serde_json::Value;
@@ -20,10 +21,20 @@ impl Client {
 }
 #[tauri::command]
 async fn request(
-    payload: Value,
+    mut payload: Value,
     state: tauri::State<'_, Mutex<Client>>,
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
+    if matches!(payload["op"].as_str(), Some("reportOpen" | "reportSave")) {
+        let save = payload["op"] == "reportSave";
+        let owner = tauri::Manager::get_webview_window(&app, "main")
+            .and_then(|w| w.hwnd().ok())
+            .ok_or("Окно закрыто")?;
+        let Some(file) = picker::choose(owner.0 as usize, save)? else {
+            return Ok(serde_json::json!({"cancelled":true}));
+        };
+        payload["file"] = Value::String(file);
+    }
     let mut client = state.lock().map_err(|_| "Нет соединения")?;
     let response = client
         .call(payload)

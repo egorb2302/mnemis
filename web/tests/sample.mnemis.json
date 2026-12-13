@@ -1,0 +1,1 @@
+{"format":"mnemis-report","version":1,"durationMs":2000,"processes":[{"id":1,"parentId":null,"relation":"root"}],"samples":[[0,1000,2500,4096,5000,[[1,1250,512,256,1024,0]]],[1000,2000,7500,3900,5300,[[1,5000,610,320,2048,0]]]],"gaps":[],"marks":[[2000,"manual"]]}
