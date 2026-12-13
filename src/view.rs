@@ -105,6 +105,7 @@ pub fn render_table(
     let lo = left.frame.start;
     let hi = right.frame.end;
     let (sys, stats) = h.range(lo, hi);
+    let groups = crate::groups::summarize(h, &stats, lo, hi);
     let mut prev = None;
     let mut points = vec![];
     for t in &h.ticks {
@@ -178,6 +179,6 @@ pub fn render_table(
         })
     }).collect();
     Ok(
-        json!({"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
+        json!({"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
     )
 }

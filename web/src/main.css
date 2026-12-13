@@ -558,6 +558,36 @@ aside strong {
   text-align: right;
   max-width: 60%;
 }
+.runs {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 12px;
+  max-height: 320px;
+  overflow: auto;
+}
+.runs summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 14px 18px;
+}
+.runs p {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 18px;
+  line-height: 1.55;
+}
+.groupLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13% 14% 17% 18%;
+  text-align: right;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+}
+.groupLine > :first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .runLabel {
   display: block;
   overflow: hidden;

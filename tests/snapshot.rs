@@ -106,6 +106,50 @@ fn tree_keeps_instance_identity_and_ignores_future_links() {
     assert_eq!(search["rows"][1]["parent"], "task · 1");
 }
 #[test]
+fn transient_group_marks_composition_change() {
+    let mut h = History::new().unwrap();
+    for i in 1..=3 {
+        let mut f = tick(i);
+        if i != 2 {
+            f.rows.clear()
+        }
+        h.push(f, false)
+    }
+    let mut s = h.overview().unwrap();
+    s.set_label((1, 7), Some("Transient".into())).unwrap();
+    let v = mnemis::view::render(&s, None, "", 0).unwrap();
+    assert_eq!(v["groups"][0]["changed"], true);
+    assert!(v["groups"][0]["contribution"].is_null());
+}
+#[test]
+fn groups_use_simultaneous_memory_and_unique_cpu() {
+    let mut h = History::new().unwrap();
+    for i in 1..=3 {
+        let mut f = tick(i);
+        for pid in 2..=3 {
+            let mut r = f.rows[0].clone();
+            r.pid = pid;
+            r.parent = pid - 1;
+            let counter = r.sample.as_mut().unwrap();
+            counter.0 = pid as u64 + 6;
+            counter.1.mem = Some([4_000_000 - i * 1_000_000, 0]);
+            f.rows.push(r);
+        }
+        h.push(f, false)
+    }
+    let mut s = h.overview().unwrap();
+    s.set_label((1, 7), Some("Run".into())).unwrap();
+    s.set_label((3, 9), Some("Run".into())).unwrap();
+    let v = mnemis::view::render(&s, None, "missing", 0).unwrap();
+    let g = v["groups"].as_array().unwrap();
+    assert_eq!(g.len(), 2);
+    assert_eq!(g[0]["members"], 2);
+    assert_eq!(g[0]["peak"], 4_000_000);
+    assert_eq!(g[1]["members"], 1);
+    assert!((g[0]["contribution"].as_f64().unwrap() - 50.).abs() < 0.01);
+    assert!((g[1]["contribution"].as_f64().unwrap() - 25.).abs() < 0.01);
+}
+#[test]
 fn io_partial() {
     let mut h = History::new().unwrap();
     for i in [0, 1] {

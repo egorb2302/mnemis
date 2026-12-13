@@ -1,4 +1,5 @@
 mod codec;
+mod groups;
 pub mod history;
 pub mod library;
 pub mod recorder;

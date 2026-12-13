@@ -66,6 +66,17 @@ type Row = {
   state: string;
 };
 type View = {
+  groups: {
+    root: string | null;
+    pid: number | null;
+    label: string | null;
+    members: number;
+    peak: number | null;
+    changed: boolean;
+    contribution: number | null;
+    coverage: number;
+    partial: boolean;
+  }[];
   timeline: number[];
   tree: boolean;
   hits: number;
@@ -776,6 +787,43 @@ function App() {
                     </button>
                   </div>
                 </section>
+                <details className="runs">
+                  <summary>
+                    Вклад запусков за весь интервал · {v.groups.length}
+                  </summary>
+                  <div className="groupLine">
+                    <b>Запуск</b>
+                    <b>Процессов</b>
+                    <b>CPU, п. п.</b>
+                    <b>Покрытие от</b>
+                    <b>Пик частной</b>
+                  </div>
+                  {v.groups.map((g) => (
+                    <div key={g.root ?? "other"} className="groupLine">
+                      <strong title={g.root ?? undefined}>
+                        {g.label ?? "Без метки"}
+                        {g.pid != null && " · " + g.pid}
+                      </strong>
+                      <span>
+                        {g.members}
+                        {g.changed ? " *" : ""}
+                      </span>
+                      <span>{num(g.contribution)}</span>
+                      <span>{num(g.coverage)}%</span>
+                      <span>
+                        {mem(g.peak)}
+                        {g.partial ? " †" : ""}
+                      </span>
+                    </div>
+                  ))}
+                  <p>
+                    Вклад CPU рассчитан по доступным замерам за весь период.
+                    Покрытие указано для участника с наименьшим временем
+                    наблюдения. При покрытии ниже 80% сравнение ненадёжно. *
+                    Состав менялся. † Доступна только часть данных. Поиск ниже
+                    влияет только на строки процессов.
+                  </p>
+                </details>
                 <div className="bar compact">
                   <h2>Процессы</h2>
                   <span className="count" title="Найдено процессов">
