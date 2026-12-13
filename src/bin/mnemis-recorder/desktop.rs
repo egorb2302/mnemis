@@ -363,7 +363,7 @@ impl Channel {
         let action = match op {
             "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("Нет режима")?),
             "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("Нет режима")?),
-            "keep" => Operation::Status,
+            "keep" | "compare" => Operation::Status,
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
             "resetPrompt" => Operation::ResetPrompt,
@@ -394,6 +394,20 @@ impl Channel {
     ) -> mnemis::library::Result<Value> {
         let mut out = json!({"status":reply.state});
         match op {
+            "compare" => {
+                let db = Library::open(&self.dir)?;
+                let mut pair = vec![];
+                for i in 0..2 {
+                    let id = q["ids"][i].as_str().ok_or("Выбери два снимка")?;
+                    let key = q["keys"][i].as_str().unwrap_or("");
+                    pair.push(view::comparison(&db.load(id)?, key)?);
+                }
+                out["pair"] = json!(pair);
+                if serde_json::to_vec(&out)?.len() > wire::RESPONSE - 1024 {
+                    return Err("Слишком большой ответ для сравнения".into());
+                }
+                return Ok(out);
+            }
             "list" | "annotate" | "delete" | "keep" => {
                 self.previous = None;
                 self.cache = None;

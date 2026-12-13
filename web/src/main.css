@@ -1024,3 +1024,43 @@ aside strong {
     transition: none;
   }
 }
+.compare {
+  padding: 0 20px 20px;
+  margin-bottom: 16px;
+}
+.compare .bar {
+  flex-wrap: wrap;
+}
+.compare p,
+.compare small {
+  display: block;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.compare label {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  padding: 6px 0;
+}
+.twins {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.twins svg {
+  width: 100%;
+  height: auto;
+  background: #f3f6fa;
+  overflow: hidden;
+}
+.twins select {
+  max-width: 100%;
+}
+.savedRow input[type="checkbox"] {
+  margin-left: 14px;
+}
+.bar button {
+  overflow-wrap: anywhere;
+}

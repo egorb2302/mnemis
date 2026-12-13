@@ -171,7 +171,10 @@ const demoItem: Item = {
   gaps: 0,
   note: "",
 };
+import { Compare } from "./ComparisonPanel";
+import { Track } from "./compare";
 type Reply = {
+  pair?: Track[];
   series?: Series;
   used?: number;
   page?: number;
@@ -562,6 +565,18 @@ function App() {
     [writing, setWriting] = useState(false),
     [used, setUsed] = useState(0),
     [librarySearch, setLibrarySearch] = useState("");
+  const [picked, setPicked] = useState<Item[]>([]);
+  const [pair, setPair] = useState<Track[]>();
+  const [comparing, setComparing] = useState(false);
+  const compareId = useRef(0);
+  function compare(keys: string[] = []) {
+    setComparing(true);
+    void request("compare", {
+      ids: picked.map((p) => p.id),
+      keys,
+      token: ++compareId.current,
+    });
+  }
   const libraryPage = useRef(0),
     libraryQuery = useRef("");
   const largest = useRef(false);
@@ -638,6 +653,7 @@ function App() {
           "automatic",
           "keep",
         ].includes(op) ||
+        op === "compare" ||
         op === "series" ||
         op === "label" ||
         op === "inspect" ||
@@ -684,6 +700,7 @@ function App() {
       if (op === "consent") return true;
       setStatus(r.status);
       lastReply.current = new Date().toLocaleTimeString("ru-RU");
+      if (r.pair && fields.token === compareId.current) setPair(r.pair);
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
       if (
@@ -723,7 +740,12 @@ function App() {
       }
       if (r.items) {
         libraryVersion.current = r.status.completed;
-        if (op === "annotate" || op === "delete") setEditor(undefined);
+        if (op === "annotate" || op === "delete") {
+          setEditor(undefined);
+          setPair(undefined);
+          setPicked([]);
+          compareId.current++;
+        }
         if (fields.search !== libraryQuery.current) return false;
         libraryPage.current = r.page ?? 0;
         setUsed(r.used ?? 0);
@@ -753,6 +775,7 @@ function App() {
         setSelecting(false);
       if (op === "label") setSavingLabel(false);
       if (op === "delete" || op === "annotate") setWriting(false);
+      if (op === "compare") setComparing(false);
       clearTimeout(watchdog);
       setDelayed(false);
       busy.current = false;
@@ -767,6 +790,8 @@ function App() {
     selection.current++;
     setSelecting(false);
     collapsed.current.clear();
+    compareId.current++;
+    setPair(undefined);
     active.current = next;
     setTab(next);
     setDetail(undefined);
@@ -1509,6 +1534,9 @@ function App() {
           <>
             <div className="bar">
               <h1>Сохранённое</h1>
+              <button disabled={picked.length !== 2} onClick={() => compare()}>
+                Сравнить · {picked.length}/2
+              </button>
               <span>
                 {count} снимков · {mem(used)} из 512 МиБ
               </span>
@@ -1542,6 +1570,34 @@ function App() {
                 />
               </label>
             </div>
+            {!!picked.length && (
+              <div className="bar">
+                {picked.map((x, i) => (
+                  <button
+                    key={x.id}
+                    onClick={() => {
+                      compareId.current++;
+                      setPair(undefined);
+                      setPicked(picked.filter((y) => y.id !== x.id));
+                    }}
+                  >
+                    {i ? "B" : "A"} · {x.title} ×
+                  </button>
+                ))}
+              </div>
+            )}
+            {pair && (
+              <Compare
+                pending={comparing}
+                pair={pair}
+                titles={picked.map((x) => x.title)}
+                select={compare}
+                close={() => {
+                  compareId.current++;
+                  setPair(undefined);
+                }}
+              />
+            )}
             <section>
               {items.length === 0 ? (
                 <div className="empty">
@@ -1553,6 +1609,23 @@ function App() {
               ) : (
                 items.map((x) => (
                   <div className="savedRow" key={x.id}>
+                    <input
+                      type="checkbox"
+                      aria-label={"Сравнить " + x.title}
+                      checked={picked.some((y) => y.id === x.id)}
+                      disabled={
+                        picked.length >= 2 && !picked.some((y) => y.id === x.id)
+                      }
+                      onChange={(e) => {
+                        compareId.current++;
+                        setPair(undefined);
+                        setPicked(
+                          e.target.checked
+                            ? [...picked, x]
+                            : picked.filter((y) => y.id !== x.id),
+                        );
+                      }}
+                    />
                     <button className="entry" onClick={() => open(x)}>
                       <Clock3 />
                       <strong title={x.title}>{x.title}</strong>

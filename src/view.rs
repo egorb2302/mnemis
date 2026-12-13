@@ -119,6 +119,75 @@ fn point(previous: Option<&Tick>, t: &Tick) -> Value {
     json!({"seq":f.seq,"time":clock,"offset":f.offset,"cpu":cpu,"free":ram.map(|r|r[0]),"total":ram.map(|r|r[1]),"commit":ram.and_then(|r|pct(r[2],r[3])),"io":io,"gap":previous.is_some()&&prev.is_none(),"partial":partial,"contributors":contributors})
 }
 
+pub fn comparison(s: &Snapshot, key: &str) -> std::io::Result<Value> {
+    use crate::history::cpu;
+    let (a, b) = s.bounds();
+    let h = s.view();
+    let (first, _) = h.interval(a, b)?;
+    let start = first.frame.start;
+    let mut prev: Option<&Tick> = None;
+    let mut points = vec![];
+    let mut choices = std::collections::BTreeMap::new();
+    let selected = if key.is_empty() {
+        None
+    } else {
+        let (pid, born) = key
+            .split_once('-')
+            .ok_or_else(|| io::Error::other("Некорректный экземпляр"))?;
+        Some((
+            pid.parse::<u32>().map_err(io::Error::other)?,
+            born.parse::<u64>().map_err(io::Error::other)?,
+        ))
+    };
+    for t in h.ticks.iter().filter(|t| (a..=b).contains(&t.frame.seq)) {
+        let f = &t.frame;
+        let mut bytes = None;
+        let mut process = None;
+        let old: std::collections::HashMap<_, _> = prev
+            .filter(|p| p.segment == t.segment)
+            .into_iter()
+            .flat_map(|p| p.rows.iter().copied())
+            .collect();
+        for &(k, v) in &t.rows {
+            choices.entry(k).or_insert_with(|| {
+                format!(
+                    "{} · {} · +{:.1} с",
+                    h.cards[&k].name,
+                    k.0,
+                    (f.start - start) as f64 / 1e6
+                )
+            });
+            let Some(&u) = old.get(&k) else { continue };
+            if Some(k) == selected && prev.is_some_and(|p| p.frame.cores == f.cores) {
+                process = cpu(u, v, f.cores);
+            }
+            if let Some((x, y)) = u.io.zip(v.io)
+                && span(u.at, v.at).is_some()
+            {
+                for i in 0..2 {
+                    if let Some(d) = y[i].checked_sub(x[i]) {
+                        *bytes.get_or_insert(0.) += d as f64 / 1048576.;
+                    }
+                }
+            }
+        }
+        let p = point(prev, t);
+        points.push(json!({"t":(f.start-start)as f64/1e6,"cpu":p["cpu"],"ram":f.ram.map(|r|r[0]as f64/1048576.),"commit":p["commit"],"io":bytes,"partial":p["partial"],"gap":p["gap"],"cores":f.cores,"total":p["total"],"process":process}));
+        prev = Some(t);
+    }
+    if choices.len() > 3000 {
+        return Err(io::Error::other(
+            "Слишком много процессов для сравнения. Выбери более короткий снимок",
+        ));
+    }
+    let choices: Vec<_> = choices
+        .into_iter()
+        .map(|((pid, born), name)| (format!("{pid}-{born}"), name))
+        .collect();
+    Ok(
+        json!({"points":points,"choices":choices,"marker":s.marker().map(|m|m.saturating_sub(start)as f64/1e6),"key":key}),
+    )
+}
 pub fn render(
     s: &Snapshot,
     selection: Option<(u64, u64)>,
