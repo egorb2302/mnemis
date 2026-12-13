@@ -135,10 +135,41 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
         None,
     )?;
     assert_eq!(deleted["count"], 0);
-    assert!(c.query(&json!({"op":"duration","value":8})).is_err());
-    assert!(c.query(&json!({"op":"unknown"})).is_err());
+    assert!(c.query(&json!({"op":"duration","value":8}), false).is_err());
+    assert!(c.query(&json!({"op":"unknown"}), false).is_err());
     fs::remove_file(dir.join("history.sqlite3"))?;
     fs::remove_dir(dir)?;
+    Ok(())
+}
+#[test]
+fn onboarding_only_allows_demo_until_explicit_consent() -> io::Result<()> {
+    let mut c = Channel::welcome()?;
+    for op in [
+        "list", "delete", "pause", "label", "save", "annotate", "open", "shortcut", "duration",
+    ] {
+        assert!(
+            c.query(&json!({"op":op,"source":"not-demo"}), true)
+                .is_err()
+        );
+    }
+    let demo = c
+        .query(&json!({"op":"open","source":"demo"}), true)
+        .unwrap();
+    assert_eq!(demo["status"]["welcome"], true);
+    assert_eq!(demo["view"]["to"], 60);
+    for accepted in [false, true] {
+        let c = Channel::welcome()?;
+        let mut bytes = vec![];
+        wire::send(
+            &mut bytes,
+            &wire::packet(1, &c.session, json!({"op":"consent","record":accepted})),
+            wire::REQUEST,
+        )?;
+        assert_eq!(
+            c.serve(bytes.as_slice(), io::sink(), true).unwrap_or(false),
+            accepted
+        );
+    }
     Ok(())
 }
 #[test]

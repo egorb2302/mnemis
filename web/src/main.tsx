@@ -94,6 +94,7 @@ type View = {
   revision: string;
 };
 type Status = {
+  welcome?: boolean;
   paused: boolean;
   frames: number;
   duration: number;
@@ -406,7 +407,7 @@ function App() {
   async function request(op: string, fields: Op = {}, opened?: Item) {
     if (busy.current) {
       if (
-        ["annotate", "delete", "list"].includes(op) ||
+        ["annotate", "delete", "list", "consent"].includes(op) ||
         op === "label" ||
         op === "inspect" ||
         op === "pause" ||
@@ -430,7 +431,9 @@ function App() {
         },
       });
       if (r.error) throw Error(r.error);
+      if (op === "consent") return true;
       setStatus(r.status);
+      if (r.status.welcome) pinned.current = true;
       if (op !== "status") setError("");
       else setError((prev) => (prev.includes("Связь") ? "" : prev));
       if (op === "live" && pinned.current) return false;
@@ -620,6 +623,54 @@ function App() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [savingLabel]);
+  if (!s && !error) return <main className="empty">Открываем Mnemis…</main>;
+  if (s?.welcome && !demo)
+    return (
+      <main className="welcome">
+        <section>
+          <div className="welcomeBrand">
+            <Activity /> Mnemis
+          </div>
+          <h1>Какие процессы работали во время замедления?</h1>
+          <p>
+            Посмотри последние 20 минут работы компьютера. После замедления
+            нажми <b>Ctrl + Alt + F8</b>, когда компьютер снова ответит.
+            Сохранятся до двух минут перед нажатием.
+          </p>
+          <details>
+            <summary>Что остаётся на компьютере</summary>
+            <p>
+              Раз в секунду Mnemis собирает имена процессов, PID, время запуска,
+              родительские связи, загрузку CPU, память и счётчики ввода-вывода.
+              Живая история хранится в памяти до 20 минут. При выходе она
+              очищается.
+            </p>
+            <p>
+              Снимки с именами, метками и заметками хранятся локально в{" "}
+              <code>%LOCALAPPDATA%\Mnemis</code> до удаления. Содержимое файлов
+              и аргументы команд не собираются.
+            </p>
+          </details>
+          <p>
+            Запись начнётся после согласия и будет включаться при каждом ручном
+            запуске с учётом паузы. Автозапуск выключен. Закрытие окна оставит
+            запись в трее.
+          </p>
+          <div className="welcomeActions">
+            <button
+              className="primary"
+              onClick={() => request("consent", { record: true })}
+            >
+              <Play />
+              Начать запись
+            </button>
+            <button onClick={() => open(demoItem)}>Разобрать пример</button>
+          </div>
+          <small>Пример работает без записи. Чтобы выйти, закрой окно.</small>
+          {error && <p role="alert">{error}</p>}
+        </section>
+      </main>
+    );
   const status = error.includes("Связь")
     ? "Нет связи"
     : !s
@@ -639,34 +690,38 @@ function App() {
           </div>
           Mnemis
         </div>
-        <nav>
-          {[
-            ["История", Activity],
-            ["Сохранённое", Archive],
-            ["Настройки", Settings2],
-          ].map(([label, Icon], i) => (
-            <button
-              key={i}
-              className={tab === i ? "active" : ""}
-              onClick={() => navigate(i)}
-            >
-              <Icon size={17} />
-              {String(label)}
-            </button>
-          ))}
-        </nav>
+        {!s?.welcome && (
+          <nav>
+            {[
+              ["История", Activity],
+              ["Сохранённое", Archive],
+              ["Настройки", Settings2],
+            ].map(([label, Icon], i) => (
+              <button
+                key={i}
+                className={tab === i ? "active" : ""}
+                onClick={() => navigate(i)}
+              >
+                <Icon size={17} />
+                {String(label)}
+              </button>
+            ))}
+          </nav>
+        )}
         <div className={"status " + (s?.paused || error ? "quiet" : "")}>
           <i />
-          {status}
+          {s?.welcome ? "Демо · запись выключена" : status}
         </div>
-        <button
-          className="icon"
-          title={s?.paused ? "Продолжить запись" : "Пауза"}
-          disabled={!s}
-          onClick={() => request("pause", { paused: !s?.paused })}
-        >
-          {s?.paused ? <Play /> : <Pause />}
-        </button>
+        {!s?.welcome && (
+          <button
+            className="icon"
+            title={s?.paused ? "Продолжить запись" : "Пауза"}
+            disabled={!s}
+            onClick={() => request("pause", { paused: !s?.paused })}
+          >
+            {s?.paused ? <Play /> : <Pause />}
+          </button>
+        )}
       </header>
       <main>
         {error && (
@@ -713,7 +768,8 @@ function App() {
               )}
               {frozen && (
                 <button onClick={() => navigate(0)}>
-                  <Radio />К записи
+                  <Radio />
+                  {s?.welcome ? "К началу" : "К записи"}
                 </button>
               )}
               {!item && (

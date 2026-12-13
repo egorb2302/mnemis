@@ -389,7 +389,12 @@ fn run() -> mnemis::library::Result<()> {
             if e.kind() != io::ErrorKind::NotFound {
                 return Err(e.into());
             }
-            if dialog(
+            let ui = std::env::current_exe()?.with_file_name("mnemis-ui.exe");
+            if ui.is_file() {
+                if !desktop::welcome(ui)? {
+                    return Ok(());
+                }
+            } else if dialog(
                 "Посмотри, какие процессы работали во время замедления.\n\nMnemis раз в секунду записывает имена процессов, PID, связи, CPU, память и ввод-вывод. История до 20 минут хранится в памяти. Снимки остаются на компьютере в %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 сохраняет последние 2 минуты. Меню открывается правой кнопкой на значке в трее. Автозапуск выключен.\n\nНачать запись при каждом ручном запуске?",
                 MB_YESNO | MB_ICONINFORMATION,
             ) != IDYES

@@ -19,11 +19,19 @@ impl Client {
     }
 }
 #[tauri::command]
-async fn request(payload: Value, state: tauri::State<'_, Mutex<Client>>) -> Result<Value, String> {
+async fn request(
+    payload: Value,
+    state: tauri::State<'_, Mutex<Client>>,
+    app: tauri::AppHandle,
+) -> Result<Value, String> {
     let mut client = state.lock().map_err(|_| "Нет соединения")?;
-    client
+    let response = client
         .call(payload)
-        .map_err(|_| "Связь с регистратором потеряна. Запусти его заново.".into())
+        .map_err(|_| "Связь с регистратором потеряна. Запусти его заново.".to_string())?;
+    if response["accepted"] == true {
+        app.exit(0)
+    }
+    Ok(response)
 }
 fn main() {
     let Ok(hello) = wire::receive(io::stdin().lock(), wire::RESPONSE) else {

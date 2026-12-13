@@ -13,6 +13,33 @@ use std::{
 };
 
 pub const POLL: u32 = WM_APP + 14;
+pub fn welcome(path: PathBuf) -> io::Result<bool> {
+    let channel = Channel::welcome()?;
+    let mut child = Command::new(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let input = child.stdout.take().unwrap();
+    let output = child.stdin.take().unwrap();
+    let result = channel.serve(input, output, true);
+    if result.is_err() && child.try_wait()?.is_none() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    match result {
+        Ok(true) if status.success() => Ok(true),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::BrokenPipe | io::ErrorKind::UnexpectedEof
+            ) =>
+        {
+            Ok(false)
+        }
+        other => other.map(|_| false),
+    }
+}
 type Result<T> = std::result::Result<T, String>;
 enum Operation {
     Label(u128, mnemis::history::Key, Option<String>),
@@ -68,7 +95,7 @@ impl Desktop {
         thread::Builder::new()
             .name("mnemis-ui-channel".into())
             .spawn(move || {
-                let _ = channel.serve(input, output);
+                let _ = channel.serve(input, output, false);
             })?;
         Ok(desktop)
     }
@@ -179,6 +206,19 @@ struct Channel {
     source: String,
 }
 impl Channel {
+    fn welcome() -> io::Result<Self> {
+        Ok(Self {
+            tx: mpsc::sync_channel(1).0,
+            session: format!("{:032x}", mnemis::win::uuid()?),
+            hwnd: 0,
+            dir: PathBuf::new(),
+            cache: None,
+            previous: None,
+            last_save: None,
+            active: Arc::new(Mutex::new(true)),
+            source: String::new(),
+        })
+    }
     fn control(&self, op: Operation) -> Result<Reply> {
         let (result, receiver) = mpsc::sync_channel(1);
         self.tx
@@ -196,7 +236,12 @@ impl Channel {
             .recv_timeout(Duration::from_secs(4))
             .map_err(|_| "Регистратор не отвечает")?
     }
-    fn serve(mut self, mut input: impl io::Read, mut output: impl io::Write) -> io::Result<()> {
+    fn serve(
+        mut self,
+        mut input: impl io::Read,
+        mut output: impl io::Write,
+        welcome: bool,
+    ) -> io::Result<bool> {
         wire::send(
             &mut output,
             &wire::packet(0, &self.session, json!({})),
@@ -206,18 +251,26 @@ impl Channel {
         loop {
             let req = wire::receive(&mut input, wire::REQUEST)?;
             wire::verify(&req, next, &self.session)?;
-            let payload = self
-                .query(&req["payload"])
-                .unwrap_or_else(|e| json!({"error":e.to_string()}));
+            let q = &req["payload"];
+            let consent = welcome && q["op"] == "consent" && q["record"] == true;
+            let payload = if consent {
+                json!({"accepted":true})
+            } else {
+                self.query(q, welcome)
+                    .unwrap_or_else(|e| json!({"error":e.to_string()}))
+            };
             wire::send(
                 &mut output,
                 &wire::packet(next, &self.session, payload),
                 wire::RESPONSE,
             )?;
+            if consent {
+                return Ok(true);
+            }
             next += 1;
         }
     }
-    fn query(&mut self, q: &Value) -> mnemis::library::Result<Value> {
+    fn query(&mut self, q: &Value, welcome: bool) -> mnemis::library::Result<Value> {
         let op = q["op"].as_str().ok_or("Нет операции")?;
         let source = q["source"].as_str().unwrap_or("");
         let revision = q["revision"].as_str().unwrap_or("");
@@ -229,6 +282,24 @@ impl Channel {
                 q["to"].as_u64().ok_or("Нет конца")?,
             ))
         };
+        if welcome {
+            if !(matches!(op, "live" | "status")
+                || (matches!(op, "open" | "inspect") && source == "demo"))
+            {
+                return Err("Для этой операции сначала включи запись".into());
+            }
+            return self.respond(
+                q,
+                Reply {
+                    state: json!({"welcome":true,"paused":true}),
+                    snapshot: None,
+                },
+                op,
+                source,
+                revision,
+                bounds,
+            );
+        }
         let action = match op {
             "live" => Operation::Preview,
             "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label" => {
