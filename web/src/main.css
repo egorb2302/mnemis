@@ -747,6 +747,27 @@ aside strong {
   color: #2469ad;
   font-style: normal;
 }
+.processChart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 14px;
+}
+.processChart svg {
+  width: 100%;
+  height: auto;
+}
+.processChart small {
+  color: var(--muted);
+}
+.processChart summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.processChart details p {
+  margin: 5px 0;
+}
 .labels {
   background: #eff5fc;
   padding: 14px;

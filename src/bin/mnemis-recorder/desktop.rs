@@ -295,7 +295,7 @@ impl Channel {
         };
         if welcome {
             if !(matches!(op, "live" | "status")
-                || (matches!(op, "open" | "inspect") && source == "demo"))
+                || (matches!(op, "open" | "inspect" | "series") && source == "demo"))
             {
                 return Err("Для этой операции сначала включи запись".into());
             }
@@ -314,9 +314,8 @@ impl Channel {
         let action = match op {
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
-            "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label" => {
-                Operation::Status
-            }
+            "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label"
+            | "series" => Operation::Status,
             "pause" => Operation::Pause(q["paused"].as_bool().ok_or("Не указано состояние")?),
             "duration" => match q["value"].as_u64() {
                 Some(v @ (30 | 60 | 120)) => Operation::Duration(v as usize),
@@ -407,8 +406,8 @@ impl Channel {
                 self.cache = Some(s);
                 self.source = source.into();
             }
-            "inspect" | "save" | "label" => {
-                if self.source == "demo" && op != "inspect" {
+            "inspect" | "save" | "label" | "series" => {
+                if self.source == "demo" && !matches!(op, "inspect" | "series") {
                     return Err("Демо доступно только для просмотра".into());
                 }
                 if source.is_empty()
@@ -423,10 +422,15 @@ impl Channel {
                 if format!("{:032x}", s.id()) != revision || source != self.source {
                     return Err("Интервал изменился. Обнови историю.".into());
                 }
-                if op == "label" {
+                if matches!(op, "label" | "series") {
                     let raw = q["key"].as_str().ok_or("Не указан запуск")?;
                     let (pid, born) = raw.split_once('-').ok_or("Неверный запуск")?;
                     let key = (pid.parse::<u32>()?, born.parse::<u64>()?);
+                    if op == "series" {
+                        let (a, b) = bounds.unwrap_or(s.bounds());
+                        out["series"] = view::process_series(s, key, a, b)?;
+                        return Ok(out);
+                    }
                     let value: Option<String> =
                         serde_json::from_value(q.get("value").ok_or("Нет метки")?.clone())?;
                     s.view().check_label(key, value.as_deref())?;

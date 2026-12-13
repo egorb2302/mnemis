@@ -104,6 +104,12 @@ fn tree_keeps_instance_identity_and_ignores_future_links() {
     assert_eq!(search["rows"][0]["ancestor"], true);
     assert_eq!(search["rows"][1]["key"], "2-8");
     assert_eq!(search["rows"][1]["parent"], "task · 1");
+    let old = mnemis::view::process_series(&s, (1, 7), 0, 2).unwrap();
+    assert_eq!(old["count"], 1);
+    assert_eq!(old["samples"][2]["present"], false);
+    let new = mnemis::view::process_series(&s, (1, 9), 0, 2).unwrap();
+    assert_eq!(new["count"], 0);
+    assert!(new["samples"][2]["cpu"].is_null());
 }
 #[test]
 fn transient_group_marks_composition_change() {
@@ -257,6 +263,12 @@ fn coverage_excludes_guards_and_separates_missing_counters() {
     let one = mnemis::view::render(&s, Some((2, 2)), "", 0).unwrap();
     assert_eq!(one["diagnostics"]["io"], 0);
     assert_eq!(one["diagnostics"]["frames"], 1);
+    let series = mnemis::view::process_series(&s, (1, 7), 1, 4).unwrap();
+    assert_eq!(series["samples"][2]["gap"], true);
+    assert!(series["samples"][2]["read"].is_null());
+    assert!(series["samples"][0]["private"].is_null());
+    assert_eq!(series["samples"][1]["working"], 90);
+    assert!(mnemis::view::process_series(&s, (1, 7), 1, 6).is_err());
 }
 #[test]
 fn view_limits_and_gaps() {

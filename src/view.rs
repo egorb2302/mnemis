@@ -5,6 +5,54 @@ use crate::{
 use serde_json::{Value, json};
 use std::io;
 
+pub fn process_series(
+    s: &Snapshot,
+    key: crate::history::Key,
+    from: u64,
+    to: u64,
+) -> io::Result<Value> {
+    let h = s.view();
+    let bounds = s.bounds();
+    if from < bounds.0 || to > bounds.1 || !h.cards.contains_key(&key) {
+        return Err(io::Error::other("Запуск вне записи"));
+    }
+    let (left, right) = h.interval(from, to)?;
+    let mut previous: Option<&Tick> = None;
+    let mut samples = vec![];
+    let mut children = std::collections::BTreeMap::new();
+    for t in h.ticks.iter().filter(|t| t.frame.seq <= to) {
+        if t.frame.seq >= from {
+            for (child, _) in &t.rows {
+                if h.cards[child].parent_at(right.frame.end) == Some(key) {
+                    children
+                        .entry(*child)
+                        .or_insert_with(|| format!("{} · {}", h.cards[child].name, child.0));
+                }
+            }
+            let at = |tick: &Tick| tick.rows.iter().find(|r| r.0 == key).map(|r| r.1);
+            let current = at(t);
+            let prev = previous.filter(|p| p.segment == t.segment);
+            let pair = prev.and_then(at).zip(current);
+            let cpu = pair
+                .filter(|_| prev.is_some_and(|p| p.frame.cores == t.frame.cores))
+                .and_then(|(a, b)| crate::history::cpu(a, b, t.frame.cores));
+            let speed = |i: usize| {
+                pair.and_then(|(a, b)| {
+                    rate(b.io?[i].checked_sub(a.io?[i])? as f64, span(a.at, b.at)?)
+                })
+            };
+            let mem = current.and_then(|v| v.mem);
+            samples.push(json!({"seq":t.frame.seq,"seconds":(t.frame.start-left.frame.start) as f64/1e6,
+                "present":current.is_some(),"gap":previous.is_some()&&prev.is_none(),"cpu":cpu,
+                "private":mem.map(|v|v[0]),"working":mem.map(|v|v[1]),"read":speed(0),"write":speed(1)}));
+        }
+        previous = Some(t)
+    }
+    Ok(
+        json!({"samples":samples,"count":children.len(),"children":children.into_values().take(50).collect::<Vec<_>>()}),
+    )
+}
+
 #[derive(Default)]
 struct Diagnostics {
     frames: usize,

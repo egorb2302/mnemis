@@ -1,0 +1,138 @@
+import React, { useState } from "react";
+const labels = {
+  cpu: "CPU",
+  private: "Частная память",
+  working: "Рабочий набор",
+  read: "Чтение",
+  write: "Запись",
+};
+type Metric = keyof typeof labels;
+type Point = Record<Metric, number | null> & {
+  seconds: number;
+  seq: number;
+  present: boolean;
+  gap: boolean;
+};
+export type Series = { samples: Point[]; children: string[]; count: number };
+export function ProcessChart({
+  series,
+  select,
+}: {
+  series: Series;
+  select: (a: number, b: number) => void;
+}) {
+  const [metric, setMetric] = useState<Metric>("cpu");
+  const p = series.samples;
+  const [cursor, setCursor] = useState(p.length - 1);
+  const now = p[cursor];
+  const memory = metric === "private" || metric === "working";
+  const fmt = (v: number | null) =>
+    v == null
+      ? "—"
+      : (v / (memory ? 1048576 : 1)).toLocaleString("ru-RU", {
+          maximumFractionDigits: 2,
+        }) + (memory ? " МиБ" : metric === "cpu" ? "%" : " МиБ/с");
+  const values = p.flatMap((x) => x[metric] ?? []);
+  const max = Math.max(...values, 0) || 1;
+  const x = (t: Point) =>
+    p.length === 1 ? 160 : 4 + (312 * t.seconds) / p[p.length - 1].seconds;
+  let path = "",
+    active = "",
+    last = false;
+  p.forEach((t) => {
+    const value = t[metric];
+    if (t.present) active += "M" + x(t) + " 91v5";
+    if (value != null) {
+      const pt = x(t) + " " + (82 - (value * 75) / max);
+      path += (last && !t.gap ? "L" : "M") + pt + "l0.01 0";
+    }
+    last = value != null;
+  });
+  const seen = p.filter((t) => t.present);
+  return (
+    <section className="processChart">
+      <select
+        aria-label="Метрика процесса"
+        value={metric}
+        onChange={(e) => setMetric(e.target.value as Metric)}
+      >
+        {Object.entries(labels).map(([k, name]) => (
+          <option key={k} value={k}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <svg
+        viewBox="0 0 320 100"
+        role="img"
+        aria-label={labels[metric] + " и полоса видимости процесса"}
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const target = ((e.clientX - box.left) * 320) / box.width;
+          setCursor(
+            p.reduce(
+              (a, t, i) =>
+                Math.abs(x(t) - target) < Math.abs(x(p[a]) - target) ? i : a,
+              0,
+            ),
+          );
+        }}
+      >
+        <path d="M4 82H316" stroke="#cfdae9" />
+        <path
+          d={path}
+          fill="none"
+          stroke="#2266c4"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path d={active} stroke="#128671" strokeWidth="3" />
+        <path
+          d={"M" + x(now) + " 1V99"}
+          stroke="#546980"
+          strokeDasharray="3 3"
+        />
+      </svg>
+      <input
+        aria-label="Замер процесса"
+        type="range"
+        min={0}
+        max={p.length - 1}
+        value={cursor}
+        onChange={(e) => setCursor(Number(e.target.value))}
+      />
+      <b>
+        +{now.seconds.toFixed(1)} с · {fmt(now[metric])}
+      </b>
+      <small>
+        {!now.present
+          ? "Процесс не наблюдался"
+          : now[metric] == null
+            ? memory
+              ? "Память недоступна"
+              : "Нет сопоставимой пары счётчиков"
+            : "Процесс виден"}{" "}
+        · полоса внизу показывает видимость
+      </small>
+      {values.length > 0 && (
+        <small>
+          Мин. {fmt(Math.min(...values))} · Макс. {fmt(Math.max(...values))}
+        </small>
+      )}
+      {seen.length > 0 && (
+        <button onClick={() => select(seen[0].seq, seen[seen.length - 1].seq)}>
+          Показать период наблюдения
+        </button>
+      )}
+      {series.count > 0 && (
+        <details>
+          <summary>Прямые потомки · {series.count}</summary>
+          {series.children.map((name, i) => (
+            <p key={i}>{name}</p>
+          ))}
+          {series.count > 50 && "Первые 50. Остальные доступны в дереве."}
+        </details>
+      )}
+    </section>
+  );
+}

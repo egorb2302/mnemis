@@ -30,6 +30,7 @@ import {
 import "./main.css";
 import { fit, zoom, type Bounds } from "./window";
 import { explain } from "./insights";
+import { ProcessChart, type Series } from "./ProcessChart";
 import { Coverage, observed, type Diagnostics } from "./Coverage";
 
 type Sample = {
@@ -142,6 +143,7 @@ const demoItem: Item = {
   note: "",
 };
 type Reply = {
+  series?: Series;
   used?: number;
   page?: number;
   error?: string;
@@ -393,6 +395,8 @@ function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [selecting, setSelecting] = useState(false);
+  const [series, setSeries] = useState<Series>();
+  const detailRequest = useRef(0);
   const [draft, setDraft] = useState(""),
     [editing, setEditing] = useState(false),
     [savingLabel, setSavingLabel] = useState(false);
@@ -428,6 +432,7 @@ function App() {
     if (busy.current) {
       if (
         ["annotate", "delete", "list", "consent"].includes(op) ||
+        op === "series" ||
         op === "label" ||
         op === "inspect" ||
         op === "pause" ||
@@ -455,6 +460,8 @@ function App() {
       if (r.error) throw Error(r.error);
       if (op === "consent") return true;
       setStatus(r.status);
+      if (r.series && fields.token === detailRequest.current)
+        setSeries(r.series);
       if (
         op === "status" &&
         active.current === 1 &&
@@ -1105,6 +1112,7 @@ function App() {
                         </button>
                       )}
                       <button
+                        disabled={selecting}
                         className={
                           "row" +
                           (v.tree ? " branch" : "") +
@@ -1115,6 +1123,12 @@ function App() {
                           setEditing(false);
                           setDraft(r.manual ? (r.label ?? "") : "");
                           setDetail(r);
+                          setSeries(undefined);
+                          void request("series", {
+                            ...fixed,
+                            key: r.key,
+                            token: ++detailRequest.current,
+                          });
                         }}
                       >
                         <span>
@@ -1339,6 +1353,17 @@ function App() {
             <p>
               PID {detail.pid} · {detail.state}
             </p>
+            {series ? (
+              <ProcessChart
+                series={series}
+                select={(from, to) => {
+                  setDetail(undefined);
+                  fetchRows(filter, 0, from, to);
+                }}
+              />
+            ) : (
+              !error && <p>Загружаем график…</p>
+            )}
             <section className="labels">
               <b>{detail.label ?? "Без метки"}</b>
               {detail.label &&
