@@ -479,14 +479,17 @@ impl Channel {
                 .get("collapsed")
                 .map(|v| serde_json::from_value::<Vec<String>>(v.clone()))
                 .transpose()?;
-            out["view"] = view::render_table(
+            out["view"] = view::render_sorted(
                 s,
                 window,
                 seconds,
                 bounds,
                 q["search"].as_str().unwrap_or(""),
                 q["page"].as_u64().unwrap_or(0) as usize,
-                collapsed.as_deref(),
+                view::Table {
+                    collapsed: collapsed.as_deref(),
+                    sort: q["sort"].as_str().unwrap_or("contribution"),
+                },
             )?;
         }
         Ok(out)

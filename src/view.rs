@@ -99,7 +99,43 @@ pub fn render_table(
     page: usize,
     collapsed: Option<&[String]>,
 ) -> io::Result<Value> {
+    render_sorted(
+        s,
+        window,
+        seconds,
+        selection,
+        search,
+        page,
+        Table {
+            collapsed,
+            sort: "contribution",
+        },
+    )
+}
+pub struct Table<'a> {
+    pub collapsed: Option<&'a [String]>,
+    pub sort: &'a str,
+}
+pub fn render_sorted(
+    s: &Snapshot,
+    window: Option<(u64, u64)>,
+    seconds: Option<u64>,
+    selection: Option<(u64, u64)>,
+    search: &str,
+    page: usize,
+    table: Table<'_>,
+) -> io::Result<Value> {
     use crate::tree;
+    let Table { collapsed, sort } = table;
+    let score: fn(&crate::history::Stats) -> Option<f64> = match sort {
+        "contribution" => |r| (r.cpu.us > 0).then_some(r.cpu.integral),
+        "average" => |r| r.cpu.avg(),
+        "private" => |r| r.peak.map(|v| v as f64),
+        "working" => |r| r.working_peak.map(|v| v as f64),
+        "read" => |r| rate(r.bytes[0], r.io_us[0]),
+        "write" => |r| rate(r.bytes[1], r.io_us[1]),
+        _ => return Err(io::Error::other("Неизвестный порядок сортировки")),
+    };
     if collapsed.is_some_and(|ids| ids.len() > 1024 || ids.iter().any(|k| k.len() > 32)) {
         return Err(io::Error::other("Слишком много свёрнутых ветвей"));
     }
@@ -177,9 +213,9 @@ pub fn render_table(
         })
         .collect();
     matches.sort_by(|x, y| {
-        y.1.cpu
-            .integral
-            .total_cmp(&x.1.cpu.integral)
+        score(y.1)
+            .partial_cmp(&score(x.1))
+            .unwrap_or(std::cmp::Ordering::Equal)
             .then(x.0.cmp(y.0))
     });
     let ranked: Vec<_> = matches.iter().map(|(key, _)| **key).collect();
@@ -220,6 +256,6 @@ pub fn render_table(
         })
     }).collect();
     Ok(
-        json!({"diagnostics":diagnostics.report(sys.us),"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
+        json!({"sort":sort,"diagnostics":diagnostics.report(sys.us),"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
     )
 }

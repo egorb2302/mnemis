@@ -173,6 +173,55 @@ fn io_partial() {
     assert!(p["io"].as_f64().unwrap() > 0.);
 }
 #[test]
+fn sorting_precedes_pagination_and_keeps_unknown_rates_last() {
+    use mnemis::view::{Table, render_sorted};
+    let mut h = History::new().unwrap();
+    for i in 0..=4 {
+        let mut f = tick(i);
+        for pid in 2..=205u32 {
+            if pid == 205 && i < 3 {
+                continue;
+            }
+            let mut r = f.rows[0].clone();
+            r.pid = pid;
+            let c = &mut r.sample.as_mut().unwrap().1;
+            c.cpu = if pid == 205 { i * 30_000_000 } else { 0 };
+            c.mem = Some([pid as u64, 300 - pid as u64]);
+            c.io = (pid != 2).then_some([i * pid as u64, i * (300 - pid as u64)]);
+            f.rows.push(r);
+        }
+        h.push(f, false)
+    }
+    let s = h.overview().unwrap();
+    let sorted = |sort, page| {
+        render_sorted(
+            &s,
+            None,
+            None,
+            None,
+            "",
+            page,
+            Table {
+                sort,
+                collapsed: None,
+            },
+        )
+    };
+    for (sort, pid) in [
+        ("contribution", 1),
+        ("average", 205),
+        ("private", 1),
+        ("working", 2),
+        ("read", 1),
+        ("write", 3),
+    ] {
+        assert_eq!(sorted(sort, 0).unwrap()["rows"][0]["pid"], pid, "{sort}");
+    }
+    assert_eq!(sorted("private", 0).unwrap()["rows"][1]["pid"], 205);
+    assert_eq!(sorted("read", 1).unwrap()["rows"][4]["pid"], 2);
+    assert!(sorted("other", 0).is_err());
+}
+#[test]
 fn coverage_excludes_guards_and_separates_missing_counters() {
     let mut h = History::new().unwrap();
     for i in [0, 1, 2, 4, 5] {

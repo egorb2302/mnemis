@@ -369,8 +369,13 @@ aside {
   background: #e8f1fb;
 }
 .compact {
+  flex-wrap: wrap;
   min-height: 67px;
   gap: 10px;
+}
+.compact select {
+  font-size: 13px;
+  max-width: 185px;
 }
 .count {
   background: #e5eaf1;

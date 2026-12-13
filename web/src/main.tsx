@@ -73,7 +73,16 @@ type Row = {
   write: number | null;
   state: string;
 };
+const orders = {
+  contribution: "Вклад CPU",
+  average: "Средний CPU",
+  private: "Пик частной памяти",
+  working: "Пик рабочего набора",
+  read: "Чтение",
+  write: "Запись",
+};
 type View = {
+  sort: keyof typeof orders;
   diagnostics: Diagnostics;
   groups: {
     root: string | null;
@@ -392,6 +401,7 @@ function App() {
   }
   const selection = useRef(0);
   const seconds = useRef(60);
+  const sort = useRef("contribution");
   const tree = useRef(false),
     collapsed = useRef(new Set<string>());
   const busy = useRef(false),
@@ -430,6 +440,7 @@ function App() {
       const r = await window.__TAURI__.core.invoke("request", {
         payload: {
           op,
+          sort: sort.current,
           ...fields,
           ...(tree.current && ["open", "live", "inspect"].includes(op)
             ? { collapsed: op === "open" ? [] : [...collapsed.current] }
@@ -1000,6 +1011,22 @@ function App() {
                       </>
                     )}
                   </button>
+                  <select
+                    aria-label="Сортировка процессов по убыванию"
+                    value={v.sort}
+                    disabled={selecting}
+                    onChange={(e) => {
+                      sort.current = e.target.value;
+                      hold();
+                      fetchRows(filter);
+                    }}
+                  >
+                    {Object.entries(orders).map(([key, title]) => (
+                      <option key={key} value={key}>
+                        ↓ {title}
+                      </option>
+                    ))}
+                  </select>
                   <div className="spacer" />
                   <label className="search">
                     <Search />
@@ -1019,7 +1046,13 @@ function App() {
                   <div className="row head">
                     <span>Процесс</span>
                     <span>CPU ср.</span>
-                    <span>Пик частной</span>
+                    <span>
+                      {v.sort === "working"
+                        ? "Пик РН"
+                        : v.sort === "read" || v.sort === "write"
+                          ? orders[v.sort] + ", МиБ/с"
+                          : "Пик частной"}
+                    </span>
                     <span>Видно, с</span>
                     <span>Состояние</span>
                     <span />
@@ -1076,7 +1109,13 @@ function App() {
                           <small>{r.pid}</small>
                         </span>
                         <span>{r.cpu == null ? "—" : num(r.cpu) + "%"}</span>
-                        <span>{mem(r.peak)}</span>
+                        <span>
+                          {v.sort === "working"
+                            ? mem(r.workingPeak)
+                            : v.sort === "read" || v.sort === "write"
+                              ? num(r[v.sort], 2)
+                              : mem(r.peak)}
+                        </span>
                         <span>{num(r.seen)}</span>
                         <span className={r.state === "виден" ? "green" : ""}>
                           {r.state}
@@ -1091,8 +1130,10 @@ function App() {
                 </section>
                 <footer>
                   {v.tree
-                    ? "Ветви упорядочены по наибольшему вкладу процесса в CPU. Серым показаны родители вне выборки."
-                    : "Сортировка по вкладу CPU за интервал."}{" "}
+                    ? "Ветви упорядочены по максимальному значению внутри ветви. Серым показаны родители вне выборки."
+                    : "По убыванию · " +
+                      orders[v.sort] +
+                      ". Данные без значения показаны в конце."}{" "}
                   * Ввод-вывод рассчитан по доступным процессам.
                 </footer>
               </>
