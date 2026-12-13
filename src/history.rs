@@ -26,6 +26,7 @@ pub struct History {
     pub jumps: u64,
     pub gaps: u64,
     pub evicted: u64,
+    pub pressure: bool,
     pub(crate) size: usize,
 }
 pub fn span(a: u64, b: u64) -> Option<u64> {
@@ -72,6 +73,7 @@ impl History {
             jumps: 0,
             gaps: 0,
             evicted: 0,
+            pressure: false,
             size: 0,
         })
     }
@@ -143,6 +145,8 @@ impl History {
             && (self.size + self.cards.len() * 320 > 32 * 1024 * 1024
                 || time.saturating_sub(self.ticks.front().unwrap().frame.start) >= 1_200_000_000)
         {
+            self.pressure =
+                time.saturating_sub(self.ticks.front().unwrap().frame.start) < 1_200_000_000;
             let old = self.ticks.pop_front().unwrap();
             self.size -= old.rows.capacity() * size_of::<(Key, Counters)>()
                 + size_of::<Tick>()

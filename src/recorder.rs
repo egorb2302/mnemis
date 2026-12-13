@@ -17,6 +17,7 @@ struct State {
     paused: bool,
     sleeping: bool,
     generation: u64,
+    last_progress: Instant,
     stop: bool,
 }
 impl State {
@@ -52,6 +53,7 @@ fn sample(source: Source, shared: Shared) {
         let mut state = lock.lock().unwrap();
         if state.active() && state.generation == epoch {
             state.history.push(frame, generation != epoch);
+            state.last_progress = Instant::now();
             generation = epoch;
         }
     }
@@ -96,6 +98,7 @@ impl Recorder {
                 paused,
                 sleeping: false,
                 generation: 0,
+                last_progress: clock,
                 stop: false,
             }),
             Condvar::new(),
@@ -141,6 +144,7 @@ impl Recorder {
         let mut s = self.shared.0.lock().unwrap();
         change(&mut s);
         s.generation += 1;
+        s.last_progress = Instant::now();
         self.shared.1.notify_one();
     }
     pub fn pause(&self, paused: bool) {
@@ -157,6 +161,44 @@ impl Recorder {
     }
     pub fn frames(&self) -> usize {
         self.shared.0.lock().unwrap().history.ticks.len()
+    }
+    pub fn diagnostics(&self) -> serde_json::Value {
+        let state = self.shared.0.lock().unwrap();
+        let h = &state.history;
+        let first = h.ticks.front();
+        let latest = h.ticks.back();
+        let duration = first
+            .zip(latest)
+            .map_or(0, |(a, b)| b.frame.end.saturating_sub(a.frame.start));
+        let missing = h
+            .ticks
+            .iter()
+            .rev()
+            .take(3)
+            .filter(|t| t.frame.ram.is_none())
+            .count();
+        let missing_cpu = h
+            .ticks
+            .iter()
+            .rev()
+            .take(3)
+            .filter(|t| t.frame.system.is_none())
+            .count();
+        let private = latest
+            .and_then(|t| t.rows.iter().find(|row| row.0.0 == std::process::id()))
+            .and_then(|row| row.1.mem)
+            .map(|m| m[0]);
+        let queue_bytes = self.queue.iter().map(|s| s.view().size).sum::<usize>();
+        serde_json::json!({
+            "version":env!("CARGO_PKG_VERSION"),"seconds":duration as f64/1e6,
+            "buffer":h.size+h.cards.len()*320,"queueBytes":queue_bytes,"private":private,
+            "evicted":h.evicted,"gaps":h.gaps,"jumps":h.jumps,
+            "unidentified":h.ticks.iter().map(|t|t.unknown.len()).sum::<usize>(),
+            "incomplete":h.ticks.iter().filter(|t|t.frame.incomplete).count(),
+            "stale":state.active()&&state.last_progress.elapsed()>Duration::from_secs(3),
+            "missingRam":missing==3,"missingCpu":missing_cpu==3,
+            "shortened":state.history.pressure
+        })
     }
     pub fn preview(&self) -> io::Result<Snapshot> {
         let s = self.shared.0.lock().unwrap();

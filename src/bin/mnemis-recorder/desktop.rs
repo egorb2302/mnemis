@@ -201,7 +201,7 @@ impl App {
         }
         Ok(Reply {
             snapshot,
-            state: json!({"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed()}),
+            state: json!({"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed()}),
         })
     }
 }

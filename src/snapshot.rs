@@ -59,6 +59,7 @@ impl History {
                 jumps: self.jumps,
                 gaps: last.segment - first.segment,
                 evicted: self.evicted,
+                pressure: self.pressure,
                 size: self.size,
             },
         })
@@ -184,6 +185,7 @@ impl History {
             jumps,
             gaps: b.segment - a.segment,
             evicted: 0,
+            pressure: false,
             size,
         };
         Ok(Snapshot {

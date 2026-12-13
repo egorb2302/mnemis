@@ -247,6 +247,7 @@ impl Snapshot {
             jumps,
             gaps,
             evicted: 0,
+            pressure: false,
             size,
         };
         let (a, b) = data.interval(from, to)?;

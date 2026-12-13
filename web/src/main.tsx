@@ -111,6 +111,23 @@ type View = {
   revision: string;
 };
 type Status = {
+  configuredKey: number;
+  health?: {
+    version: string;
+    seconds: number;
+    buffer: number;
+    queueBytes: number;
+    private: number | null;
+    evicted: number;
+    gaps: number;
+    jumps: number;
+    unidentified: number;
+    incomplete: number;
+    stale: boolean;
+    missingRam: boolean;
+    missingCpu: boolean;
+    shortened: boolean;
+  };
   welcome?: boolean;
   paused: boolean;
   frames: number;
@@ -561,6 +578,7 @@ function App() {
   const seconds = useRef(60);
   const sort = useRef("contribution");
   const libraryVersion = useRef(0);
+  const lastReply = useRef("");
   const tree = useRef(false),
     collapsed = useRef(new Set<string>());
   const busy = useRef(false),
@@ -612,6 +630,7 @@ function App() {
       if (r.error) throw Error(r.error);
       if (op === "consent") return true;
       setStatus(r.status);
+      lastReply.current = new Date().toLocaleTimeString("ru-RU");
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
       if (
@@ -665,7 +684,16 @@ function App() {
       }
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setError(
+        message.includes("Связь")
+          ? message +
+              (lastReply.current
+                ? " Последний ответ в " + lastReply.current + "."
+                : "") +
+              " Несохранённая история могла быть потеряна."
+          : message,
+      );
       return false;
     } finally {
       if (op === "inspect" && fields.selection === selection.current)
@@ -787,7 +815,8 @@ function App() {
     await request("open", { source: x.id }, x);
   }
   const demo = item?.id === "demo";
-  const live = !frozen && !s?.paused;
+  const live =
+    !frozen && !s?.paused && !s?.health?.stale && !error.includes("Связь");
   const peak = v?.points
     .slice(1)
     .reduce<Sample | undefined>(
@@ -878,9 +907,11 @@ function App() {
     ? "Нет связи"
     : !s
       ? "Подключение"
-      : s.paused
-        ? "На паузе"
-        : "Идёт запись";
+      : s.health?.stale
+        ? "Нет новых замеров"
+        : s.paused
+          ? "На паузе"
+          : "Идёт запись";
   return (
     <>
       <header>
@@ -919,7 +950,7 @@ function App() {
           <button
             className="icon"
             title={s?.paused ? "Продолжить запись" : "Пауза"}
-            disabled={!s}
+            disabled={!s || error.includes("Связь")}
             onClick={() => request("pause", { paused: !s?.paused })}
           >
             {s?.paused ? <Play /> : <Pause />}
@@ -936,6 +967,28 @@ function App() {
             </button>
           </div>
         )}
+        {s?.health && s.configuredKey !== s.key && (
+          <div className="error">
+            Горячая клавиша недоступна. Сохраняй через трей или выбери другую
+            комбинацию.<button onClick={() => navigate(2)}>Настройки</button>
+          </div>
+        )}
+        {!item &&
+          s?.health &&
+          (s.health.stale ||
+            s.health.missingCpu ||
+            s.health.missingRam ||
+            s.health.shortened) && (
+            <div className="error">
+              {s.health.stale && "Нет новых замеров более 3 секунд. "}
+              {s.health.missingCpu && "Нет показаний CPU за три опроса. "}
+              {s.health.missingRam && "Нет показаний памяти за три опроса. "}
+              {s.health.shortened &&
+                "Из-за лимита памяти глубина истории сокращена до " +
+                  num(s.health.seconds, 0) +
+                  " с."}
+            </div>
+          )}
         {s?.failed && (
           <div className="error">
             Очередь остановлена ({s.queued}). {s.failure}
@@ -956,7 +1009,9 @@ function App() {
                     ? "Живая история"
                     : frozen
                       ? "Просмотр истории"
-                      : "Запись на паузе")}
+                      : s?.paused
+                        ? "Запись на паузе"
+                        : "Последние данные")}
               </h1>
               {item ? (
                 <span>{item.time}</span>
@@ -1437,7 +1492,7 @@ function App() {
               <div>
                 <strong>Горячая клавиша</strong>
                 <select
-                  value={s.key}
+                  value={s.configuredKey}
                   onChange={(e) =>
                     request("shortcut", { value: Number(e.target.value) })
                   }
@@ -1459,6 +1514,40 @@ function App() {
                 Место хранения снимков<strong>%LOCALAPPDATA%\\Mnemis</strong>
               </div>
             </section>
+            {s.health && (
+              <details className="runs" open>
+                <summary>Диагностика Mnemis · {s.health.version}</summary>
+                <div className="coverageGrid">
+                  {[
+                    [
+                      "Глубина истории",
+                      num(s.health.seconds) + " с · " + s.frames + " замеров",
+                    ],
+                    ["Буфер, оценка", mem(s.health.buffer) + " из 32 МиБ"],
+                    ["Частная память регистратора", mem(s.health.private)],
+                    [
+                      "Очередь снимков",
+                      s.queued + " из 3 · " + mem(s.health.queueBytes),
+                    ],
+                    ["Вытеснено кадров", s.health.evicted],
+                    ["Разрывы с начала истории", s.health.gaps],
+                    ["Скачки часов", s.health.jumps],
+                    ["Неопознанные строки в буфере", s.health.unidentified],
+                    ["Неполные опросы в буфере", s.health.incomplete],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <small>{label}</small>
+                      <strong>{value}</strong>
+                    </div>
+                  ))}
+                </div>
+                <p>
+                  Показания памяти относятся к последнему замеру. Окно и
+                  WebView2 в них не входят. Для очистки буфера выбери «Очистить
+                  живую историю» в трее.
+                </p>
+              </details>
+            )}
             <footer>
               Закрытие окна оставляет регистратор в трее. Для остановки выбери
               «Выйти из Mnemis» в меню значка.
