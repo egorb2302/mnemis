@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod desktop;
 mod settings;
 mod shell;
 #[cfg(test)]
@@ -25,6 +26,7 @@ use windows_sys::Win32::{
 const CLASS: &str = "Mnemis.Recorder.v1";
 thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
 struct App {
+    desktop: Option<desktop::Desktop>,
     recorder: Recorder,
     tray: Tray,
     dir: PathBuf,
@@ -155,6 +157,9 @@ impl App {
         let mut s = self.settings;
         match id {
             STATUS => {
+                if self.open_window() {
+                    return Ok(None);
+                }
                 let paused = if s.paused {
                     "На паузе"
                 } else {
@@ -195,6 +200,7 @@ impl App {
             }
             CLEAR => {
                 self.recorder.clear()?;
+                self.desktop = None;
                 self.tray.notify("Живая история очищена.", false)
             }
             RETRY => self.recorder.retry_save()?,
@@ -268,6 +274,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             _ => (),
         },
         OPEN => action(STATUS),
+        desktop::POLL => {
+            with_app(desktop::dispatch);
+        }
         WM_TIMER => {
             with_app(|a| a.tick());
         }
@@ -417,6 +426,7 @@ fn run() -> mnemis::library::Result<()> {
     let restart = unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) };
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
+            desktop: None,
             recorder,
             tray,
             settings,
@@ -426,6 +436,12 @@ fn run() -> mnemis::library::Result<()> {
         })
     });
     let mut msg = MSG::default();
+    if std::env::current_exe()?
+        .with_file_name("mnemis-ui.exe")
+        .is_file()
+    {
+        with_app(|a| a.open_window());
+    }
     let result = loop {
         unsafe {
             match GetMessageW(&mut msg, null_mut(), 0, 0) {

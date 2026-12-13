@@ -115,6 +115,9 @@ impl Recorder {
     pub fn paused(&self) -> bool {
         self.shared.0.lock().unwrap().paused
     }
+    pub fn session(&self) -> String {
+        format!("{:032x}", self.shared.0.lock().unwrap().history.id)
+    }
     fn update(&self, change: impl FnOnce(&mut State)) {
         let mut s = self.shared.0.lock().unwrap();
         change(&mut s);

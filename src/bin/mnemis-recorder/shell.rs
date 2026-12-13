@@ -182,7 +182,7 @@ impl Menu {
             }
             Ok(())
         };
-        add(STATUS, "Сводка за последние 2 минуты", 0)?;
+        add(STATUS, "Открыть Mnemis", 0)?;
         add(
             SAVE,
             &format!("Сохранить последние {} с", s.duration),

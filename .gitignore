@@ -1,3 +1,7 @@
 /.tools/
 /target/
 /runs/
+/desktop/target/
+/desktop/gen/
+/web/node_modules/
+/web/dist/

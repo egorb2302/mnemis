@@ -1,0 +1,821 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Activity,
+  Archive,
+  Settings2,
+  Pause,
+  Play,
+  Bookmark,
+  Search,
+  Maximize2,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Cpu,
+  MemoryStick,
+  ArrowLeftRight,
+  Layers3,
+  Radio,
+  Clock3,
+  MousePointer2,
+  ArrowUpRight,
+  Check,
+  ChartNoAxesCombined,
+  RefreshCcw,
+} from "lucide-react";
+import "./main.css";
+
+type Sample = {
+  seq: number;
+  time: number;
+  offset: number | null;
+  cpu: number | null;
+  free: number | null;
+  total: number | null;
+  io: number | null;
+  commit: number | null;
+  partial: boolean;
+  gap: boolean;
+};
+type Row = {
+  key: string;
+  pid: number;
+  name: string;
+  parent: string | null;
+  cpu: number | null;
+  seen: number;
+  peak: number | null;
+  read: number | null;
+  write: number | null;
+  state: string;
+};
+type View = {
+  points: Sample[];
+  rows: Row[];
+  count: number;
+  from: number;
+  to: number;
+  duration: number;
+  average: number | null;
+  coverage: number | null;
+  gaps: number;
+  revision: string;
+};
+type Status = {
+  paused: boolean;
+  frames: number;
+  duration: number;
+  key: number;
+  failed: boolean;
+};
+type Item = {
+  id: string;
+  title: string;
+  time: string;
+  from: number;
+  to: number;
+  bytes: number;
+  gaps: number;
+};
+type Reply = {
+  error?: string;
+  status: Status;
+  view?: View;
+  items?: Item[];
+  count?: number;
+  saved?: string;
+  warning?: boolean;
+};
+type Op = Record<string, unknown>;
+declare global {
+  interface Window {
+    __TAURI__: {
+      core: { invoke: (cmd: string, args: { payload: Op }) => Promise<Reply> };
+    };
+  }
+}
+const num = (n: number | null, d = 1) =>
+  n == null ? "—" : n.toLocaleString("ru-RU", { maximumFractionDigits: d });
+const mem = (n: number | null) =>
+  n == null
+    ? "—"
+    : n >= 2 ** 30
+      ? num(n / 2 ** 30, 2) + " ГиБ"
+      : num(n / 2 ** 20) + " МиБ";
+const clock = (s: Sample) =>
+  s.offset == null
+    ? new Date(s.time * 1000).toLocaleTimeString("ru-RU")
+    : new Date((s.time + 60 * s.offset) * 1000).toISOString().slice(11, 19);
+const charts = [
+  { label: "CPU системы", key: "cpu", icon: Cpu, color: "#1168d9", unit: "%" },
+  {
+    label: "Доступно памяти",
+    key: "free",
+    icon: MemoryStick,
+    color: "#0a9079",
+    unit: "",
+  },
+  {
+    label: "Выделено памяти",
+    key: "commit",
+    icon: Layers3,
+    color: "#8357d9",
+    unit: "%",
+  },
+  {
+    label: "Ввод-вывод",
+    key: "io",
+    icon: ArrowLeftRight,
+    color: "#c36c18",
+    unit: " МиБ/с",
+  },
+] as const;
+function Timeline({
+  view,
+  choose,
+  hold,
+}: {
+  view: View;
+  choose: (a: number, b: number) => void;
+  hold: () => void;
+}) {
+  const p = view.points,
+    n = p.length - 1;
+  const [cursor, setCursor] = useState<number>(),
+    [anchor, setAnchor] = useState<number>();
+  const index = (seq: number) => p.findIndex((v) => v.seq === seq);
+  const at = (i: number) =>
+    n ? (100 * (p[i].seq - p[0].seq)) / (p[n].seq - p[0].seq) : 100;
+  const hover = cursor != null ? Math.min(n, cursor) : index(view.to);
+  const sample = p[hover];
+  const lo = anchor == null ? index(view.from) : Math.min(anchor, hover, n);
+  const hi =
+    anchor == null ? index(view.to) : Math.min(n, Math.max(anchor, hover));
+  const calc = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const pos = (100 * (e.clientX - box.left)) / box.width;
+    return p.reduce(
+      (best, _, i) =>
+        Math.abs(at(i) - pos) < Math.abs(at(best) - pos) ? i : best,
+      0,
+    );
+  };
+  const ticks = Array.from(
+    new Set(Array.from({ length: 6 }, (_, i) => Math.round((n * i) / 5))),
+  );
+  return (
+    <div className="timeline">
+      <div className="axis">
+        {ticks.map((i) => (
+          <span
+            key={i}
+            style={{
+              left: at(i) + "%",
+              transform: "translateX(-" + at(i) + "%)",
+            }}
+          >
+            {clock(p[i])}
+          </span>
+        ))}
+      </div>
+      {charts.map(({ key, label, icon: Icon, color, unit }) => {
+        const val = sample[key],
+          max =
+            key === "io"
+              ? Math.max(1, ...p.map((x) => x.io || 0))
+              : key === "free"
+                ? Math.max(1, ...p.map((x) => x.total || 0))
+                : 100;
+        const paths: string[][] = [];
+        p.forEach((v, i) => {
+          const y = v[key];
+          if (y == null) return;
+          if (!i || v.gap || p[i - 1][key] == null) paths.push([]);
+          paths.at(-1)!.push(at(i) * 10 + "," + (48 - (45 * y) / max));
+        });
+        return (
+          <div
+            key={key}
+            className="track"
+            style={{ "--accent": color } as React.CSSProperties}
+          >
+            <span>
+              <Icon size={16} />
+              {label}
+            </span>
+            <svg
+              viewBox="0 0 1000 52"
+              preserveAspectRatio="none"
+              aria-label={label}
+            >
+              <defs>
+                <linearGradient id={key} x2="0" y2="1">
+                  <stop stopColor={color} stopOpacity=".23" />
+                  <stop offset="1" stopColor={color} stopOpacity=".02" />
+                </linearGradient>
+              </defs>
+              {paths.map((points, i) => (
+                <g key={i}>
+                  <polygon
+                    fill={"url(#" + key + ")"}
+                    points={
+                      points[0].split(",")[0] +
+                      ",51 " +
+                      points.join(" ") +
+                      " " +
+                      points.at(-1)!.split(",")[0] +
+                      ",51"
+                    }
+                  />
+                  <polyline
+                    points={points.join(" ")}
+                    stroke={color}
+                    strokeWidth="1.7"
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              ))}
+            </svg>
+            <b>
+              {key === "free" ? mem(val) : num(val) + unit}
+              {key === "io" && sample.partial ? " *" : ""}
+            </b>
+          </div>
+        );
+      })}
+      <div
+        className="scrub"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          hold();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setAnchor(calc(e));
+          setCursor(calc(e));
+        }}
+        onPointerMove={(e) => setCursor(calc(e))}
+        onPointerLeave={() => setCursor(undefined)}
+        onPointerCancel={() => setAnchor(undefined)}
+        onPointerUp={(e) => {
+          if (anchor == null) return;
+          const end = calc(e);
+          setAnchor(undefined);
+          if (end !== anchor)
+            choose(p[Math.min(end, anchor)].seq, p[Math.max(end, anchor)].seq);
+          else if (end > 0) choose(p[end - 1].seq, p[end].seq);
+        }}
+      >
+        {ticks.map((i) => (
+          <i key={i} style={{ left: at(i) + "%" }} />
+        ))}
+        {p.map((s, i) =>
+          s.gap && i > 0 ? (
+            <div
+              key={i}
+              className="gap"
+              style={{ left: at(i - 1) + "%", width: at(i) - at(i - 1) + "%" }}
+            />
+          ) : null,
+        )}
+        {(lo > 0 || hi < n) && (
+          <div
+            className="selection"
+            style={{ left: at(lo) + "%", width: at(hi) - at(lo) + "%" }}
+          />
+        )}
+        {cursor != null && (
+          <div className="cursor" style={{ left: at(hover) + "%" }}>
+            <em>{clock(sample)}</em>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function App() {
+  const [tab, setTab] = useState(0),
+    [s, setStatus] = useState<Status>(),
+    [v, setView] = useState<View>(),
+    [item, setItem] = useState<Item>(),
+    [items, setItems] = useState<Item[]>([]),
+    [detail, setDetail] = useState<Row>(),
+    [filter, setFilter] = useState(""),
+    [page, setPage] = useState(0),
+    [count, setCount] = useState(0),
+    [frozen, setFrozen] = useState(false),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  const selection = useRef(0);
+  const busy = useRef(false),
+    queued = useRef<Array<{ tag: string; run: () => void }>>([]),
+    pinned = useRef(false),
+    query = useRef(""),
+    active = useRef(0);
+  const hold = () => {
+    pinned.current = true;
+    setFrozen(true);
+  };
+  function enqueue(tag: string, run: () => void) {
+    const last = queued.current.at(-1);
+    if (last?.tag === tag) {
+      last.run = run;
+      return;
+    }
+    queued.current.push({ tag, run });
+  }
+  async function request(op: string, fields: Op = {}, opened?: Item) {
+    if (busy.current) {
+      if (
+        op === "inspect" ||
+        op === "pause" ||
+        op === "save" ||
+        op === "duration" ||
+        op === "shortcut"
+      )
+        enqueue(op, () => void request(op, fields));
+      return false;
+    }
+    busy.current = true;
+    try {
+      const r = await window.__TAURI__.core.invoke("request", {
+        payload: { op, ...fields },
+      });
+      if (r.error) throw Error(r.error);
+      setStatus(r.status);
+      if (op !== "status") setError("");
+      else setError((prev) => (prev.includes("Связь") ? "" : prev));
+      if (op === "live" && pinned.current) return false;
+      if (op === "inspect" && fields.selection !== selection.current)
+        return false;
+      if (op === "open" && opened) {
+        hold();
+        setTab(0);
+        active.current = 0;
+        setItem(opened);
+        setFilter("");
+        query.current = "";
+        setDetail(undefined);
+      }
+      if (["live", "inspect", "open"].includes(op)) {
+        setView(r.view);
+        setPage(Number(fields.page || 0));
+      }
+      if (r.items) {
+        setItems(r.items);
+        setCount(r.count || 0);
+        setPage(Number(fields.page || 0));
+      }
+      if (r.saved) {
+        setNotice(
+          r.warning
+            ? "Сохранено. Библиотека заполнена на 80%"
+            : "Снимок сохранён",
+        );
+        setTimeout(() => setNotice(""), 3200);
+      }
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      if (op === "inspect" && fields.selection === selection.current)
+        setSelecting(false);
+      busy.current = false;
+      queued.current.shift()?.run();
+    }
+  }
+  function navigate(next: number) {
+    if (busy.current) {
+      enqueue("navigate", () => navigate(next));
+      return;
+    }
+    selection.current++;
+    setSelecting(false);
+    active.current = next;
+    setTab(next);
+    setDetail(undefined);
+    setItem(undefined);
+    setView(undefined);
+    setFilter("");
+    query.current = "";
+    setPage(0);
+    setFrozen(false);
+    pinned.current = false;
+    void request(["live", "list", "status"][next]);
+  }
+  useEffect(() => {
+    navigate(0);
+    const timer = setInterval(() => {
+      if (document.hidden || busy.current) return;
+      if (active.current === 0 && !pinned.current)
+        void request("live", { search: query.current });
+      else void request("status");
+    }, 1200);
+    return () => clearInterval(timer);
+  }, []);
+  const fixed = {
+    source: item?.id || "",
+    revision: v?.revision,
+    from: v?.from,
+    to: v?.to,
+  };
+  function fetchRows(search: string, page = 0, from = v?.from, to = v?.to) {
+    if (!v) return;
+    setSelecting(true);
+    selection.current++;
+    void request("inspect", {
+      ...fixed,
+      search,
+      page,
+      from,
+      to,
+      selection: selection.current,
+    });
+  }
+  function find(text: string) {
+    setFilter(text);
+    query.current = text;
+    if (v) {
+      hold();
+      fetchRows(text);
+    }
+  }
+  async function open(x: Item) {
+    if (busy.current) {
+      enqueue("navigate", () => void open(x));
+      return;
+    }
+    await request("open", { source: x.id }, x);
+  }
+  const live = !frozen && !s?.paused;
+  const peak = v?.points
+    .slice(1)
+    .reduce<Sample | undefined>(
+      (best, p) =>
+        p.cpu != null && (best?.cpu == null || p.cpu > best.cpu) ? p : best,
+      undefined,
+    );
+  const atPeak = () => {
+    if (!v || !peak) return;
+    const i = v.points.indexOf(peak);
+    hold();
+    fetchRows(filter, 0, v.points[Math.max(0, i - 1)].seq, peak.seq);
+  };
+  const full = () => {
+    if (!v) return;
+    fetchRows(filter, 0, v.points[0].seq, v.points.at(-1)!.seq);
+  };
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDetail(undefined);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+  const status = error.includes("Связь")
+    ? "Нет связи"
+    : !s
+      ? "Подключение"
+      : s.paused
+        ? "На паузе"
+        : "Идёт запись";
+  return (
+    <>
+      <header>
+        <div className="brand">
+          <div className="logo">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+          Mnemis
+        </div>
+        <nav>
+          {[
+            ["История", Activity],
+            ["Сохранённое", Archive],
+            ["Настройки", Settings2],
+          ].map(([label, Icon], i) => (
+            <button
+              key={i}
+              className={tab === i ? "active" : ""}
+              onClick={() => navigate(i)}
+            >
+              <Icon size={17} />
+              {String(label)}
+            </button>
+          ))}
+        </nav>
+        <div className={"status " + (s?.paused || error ? "quiet" : "")}>
+          <i />
+          {status}
+        </div>
+        <button
+          className="icon"
+          title={s?.paused ? "Продолжить запись" : "Пауза"}
+          disabled={!s}
+          onClick={() => request("pause", { paused: !s?.paused })}
+        >
+          {s?.paused ? <Play /> : <Pause />}
+        </button>
+      </header>
+      <main>
+        {error && (
+          <div className="error" role="alert">
+            {error}
+            <button onClick={() => navigate(tab)}>
+              <RefreshCcw />
+              Обновить
+            </button>
+          </div>
+        )}
+        {s?.failed && (
+          <div className="error">
+            Не удалось сохранить отметку. Повтори сохранение через меню в трее.
+          </div>
+        )}
+        {tab === 0 && (
+          <>
+            <div className="bar">
+              <h1>
+                {item?.title ||
+                  (live
+                    ? "Живая история"
+                    : frozen
+                      ? "Просмотр истории"
+                      : "Запись на паузе")}
+              </h1>
+              {item ? (
+                <span>{item.time}</span>
+              ) : (
+                <span>
+                  {v && frozen
+                    ? clock(v.points.find((p) => p.seq === v.from)!) +
+                      " – " +
+                      clock(v.points.find((p) => p.seq === v.to)!)
+                    : "Последние 2 минуты"}
+                </span>
+              )}
+              <div className="spacer" />
+              {frozen && (
+                <button onClick={() => navigate(0)}>
+                  <Radio />К записи
+                </button>
+              )}
+              {!item && (
+                <button
+                  className="primary"
+                  disabled={!v || selecting || !!error}
+                  onClick={() => {
+                    if (selecting) return;
+                    hold();
+                    void request("save", fixed);
+                  }}
+                >
+                  <Bookmark />
+                  Сохранить
+                </button>
+              )}
+            </div>
+            {!v ? (
+              <div className="empty">
+                <ChartNoAxesCombined />
+                {s?.paused
+                  ? "Продолжи запись для получения данных"
+                  : "Ожидание первых замеров…"}
+              </div>
+            ) : (
+              <>
+                <section>
+                  <Timeline
+                    view={v}
+                    hold={hold}
+                    choose={(a, b) => fetchRows(filter, 0, a, b)}
+                  />
+                  <div className="tools">
+                    <MousePointer2 />
+                    <strong>{num(v.duration)} с</strong>
+                    <span>CPU в среднем {num(v.average)}%</span>
+                    <span>Покрытие {num(v.coverage, 0)}%</span>
+                    {v.gaps > 0 && <b>Разрывы · {v.gaps}</b>}
+                    <div className="spacer" />
+                    <button disabled={peak?.cpu == null} onClick={atPeak}>
+                      <ArrowUpRight />К пику CPU
+                    </button>
+                    <button disabled={!frozen} onClick={full}>
+                      <Maximize2 />
+                      Весь интервал
+                    </button>
+                  </div>
+                </section>
+                <div className="bar compact">
+                  <h2>Процессы</h2>
+                  <span className="count">{v.count}</span>
+                  <div className="spacer" />
+                  <label className="search">
+                    <Search />
+                    <input
+                      placeholder="Имя процесса или PID"
+                      value={filter}
+                      onChange={(e) => find(e.target.value)}
+                    />
+                    {filter && (
+                      <button onClick={() => find("")}>
+                        <X />
+                      </button>
+                    )}
+                  </label>
+                </div>
+                <section className="rows">
+                  <div className="row head">
+                    <span>Процесс</span>
+                    <span>CPU ср.</span>
+                    <span>Пик частной</span>
+                    <span>Видно, с</span>
+                    <span>Состояние</span>
+                    <span />
+                  </div>
+                  {v.rows.map((r) => (
+                    <button
+                      key={r.key}
+                      className="row"
+                      onClick={() => {
+                        hold();
+                        setDetail(r);
+                      }}
+                    >
+                      <span>
+                        <span className="badge">
+                          {r.name[0]?.toUpperCase()}
+                        </span>
+                        <strong>{r.name}</strong>
+                        <small>{r.pid}</small>
+                      </span>
+                      <span>{num(r.cpu)}%</span>
+                      <span>{mem(r.peak)}</span>
+                      <span>{num(r.seen)}</span>
+                      <span className={r.state === "виден" ? "green" : ""}>
+                        {r.state}
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  ))}
+                  {!v.rows.length && (
+                    <div className="empty">Нет подходящих процессов</div>
+                  )}
+                </section>
+                <footer>
+                  Сортировка по вкладу CPU за интервал. * Ввод-вывод рассчитан
+                  по доступным процессам.
+                </footer>
+              </>
+            )}
+          </>
+        )}
+        {tab === 1 && (
+          <>
+            <div className="bar">
+              <h1>Сохранённое</h1>
+              <span>{count} снимков</span>
+            </div>
+            <section>
+              {items.length === 0 ? (
+                <div className="empty">
+                  <Bookmark />
+                  Здесь появятся сохранённые интервалы
+                </div>
+              ) : (
+                items.map((x) => (
+                  <button key={x.id} className="entry" onClick={() => open(x)}>
+                    <Clock3 />
+                    <strong>{x.title}</strong>
+                    <span>{x.time}</span>
+                    <div className="spacer" />
+                    {x.to - x.from} с<span>{mem(x.bytes)}</span>
+                    <ChevronRight />
+                  </button>
+                ))
+              )}
+            </section>
+          </>
+        )}
+        {tab === 2 && s && (
+          <>
+            <div className="bar">
+              <h1>Настройки</h1>
+            </div>
+            <section className="prefs">
+              <div>
+                <strong>Длительность быстрой отметки</strong>
+                <select
+                  value={s.duration}
+                  onChange={(e) =>
+                    request("duration", { value: Number(e.target.value) })
+                  }
+                >
+                  {[30, 60, 120].map((v) => (
+                    <option key={v} value={v}>
+                      {v} секунд
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <strong>Горячая клавиша</strong>
+                <select
+                  value={s.key}
+                  onChange={(e) =>
+                    request("shortcut", { value: Number(e.target.value) })
+                  }
+                >
+                  {[8, 9, 10, 0].map((v) => (
+                    <option key={v} value={v}>
+                      {v ? "Ctrl + Alt + F" + v : "Отключена"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                Частота опроса<strong>1 раз в секунду</strong>
+              </div>
+              <div>
+                История в памяти<strong>До 20 минут</strong>
+              </div>
+              <div>
+                Место хранения снимков<strong>%LOCALAPPDATA%\\Mnemis</strong>
+              </div>
+            </section>
+            <footer>
+              Закрытие окна оставляет регистратор в трее. Для остановки выбери
+              «Выйти из Mnemis» в меню значка.
+            </footer>
+          </>
+        )}
+        {(tab === 0 ? v?.count || 0 : tab === 1 ? count : 0) > 200 && (
+          <div className="pages">
+            <button
+              disabled={page === 0}
+              onClick={() =>
+                tab === 0
+                  ? (hold(), fetchRows(filter, page - 1))
+                  : request("list", { page: page - 1 })
+              }
+            >
+              <ChevronLeft />
+              Назад
+            </button>
+            {page + 1}
+            <button
+              disabled={(page + 1) * 200 >= (tab === 0 ? v!.count : count)}
+              onClick={() =>
+                tab === 0
+                  ? (hold(), fetchRows(filter, page + 1))
+                  : request("list", { page: page + 1 })
+              }
+            >
+              Далее
+              <ChevronRight />
+            </button>
+          </div>
+        )}
+      </main>
+      {notice && (
+        <div className="notice" role="status">
+          <Check />
+          {notice}
+        </div>
+      )}
+      {detail && (
+        <div className="shade" onClick={() => setDetail(undefined)}>
+          <aside onClick={(e) => e.stopPropagation()}>
+            <button className="icon" onClick={() => setDetail(undefined)}>
+              <X />
+            </button>
+            <h2>{detail.name}</h2>
+            <p>
+              PID {detail.pid} · {detail.state}
+            </p>
+            {[
+              ["Родитель", detail.parent || "Неизвестен"],
+              ["Средний CPU", num(detail.cpu) + "%"],
+              ["Пик частной памяти", mem(detail.peak)],
+              ["Чтение", num(detail.read) + " МиБ/с"],
+              ["Запись", num(detail.write) + " МиБ/с"],
+              ["Время наблюдения", num(detail.seen) + " с"],
+            ].map(([l, x]) => (
+              <div key={l}>
+                {l}
+                <strong>{x}</strong>
+              </div>
+            ))}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

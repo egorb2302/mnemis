@@ -1,0 +1,112 @@
+use super::*;
+use mnemis::{
+    history::History,
+    win::{Frame, uuid},
+};
+use std::fs;
+fn sample() -> Snapshot {
+    let mut h = History::new().unwrap();
+    for i in 0..5 {
+        let start = i * 1_000_000;
+        h.push(
+            Frame {
+                seq: i,
+                start,
+                end: start + 100,
+                utc: 10 * start,
+                cores: 4,
+                system: Some([10 * i, 0, 5 * i]),
+                ..Default::default()
+            },
+            false,
+        )
+    }
+    h.freeze(0, 4, None).unwrap()
+}
+fn blank() -> Reply {
+    Reply {
+        state: Value::Null,
+        snapshot: None,
+    }
+}
+#[test]
+fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
+    let dir = std::env::temp_dir().join(format!("mnemis-view-{:032x}", uuid()?));
+    let mut c = Channel {
+        tx: mpsc::sync_channel(1).0,
+        session: "test".into(),
+        hwnd: 0,
+        dir: dir.clone(),
+        cache: None,
+        source: String::new(),
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+    };
+    let live = || Reply {
+        snapshot: Some(sample()),
+        ..blank()
+    };
+    let data = c.respond(&Value::Null, live(), "live", "", "", None)?;
+    let rev = data["view"]["revision"].as_str().unwrap();
+    c.respond(&Value::Null, live(), "live", "", "", None)?;
+    let range = Some((1, 3));
+    let result = c.respond(&Value::Null, blank(), "inspect", "", rev, range)?;
+    assert_eq!(result["view"]["from"], 1);
+    assert_eq!(result["view"]["revision"], rev);
+    assert!(
+        c.respond(&Value::Null, blank(), "inspect", "", "unknown", range)
+            .is_err()
+    );
+    let mut save = || c.respond(&Value::Null, blank(), "save", "", rev, range);
+    let first = save()?;
+    assert_eq!(first["saved"], save()?["saved"]);
+    let db = Library::open(&dir)?;
+    assert_eq!(db.list()?.len(), 1);
+    assert_eq!(db.load(first["saved"].as_str().unwrap())?.bounds(), (1, 3));
+    drop(db);
+    assert!(c.query(&json!({"op":"duration","value":8})).is_err());
+    assert!(c.query(&json!({"op":"unknown"})).is_err());
+    fs::remove_file(dir.join("history.sqlite3"))?;
+    fs::remove_dir(dir)?;
+    Ok(())
+}
+#[test]
+#[ignore = "Requires build.ps1 and Windows WebView2"]
+fn reopen_real_window() -> mnemis::library::Result<()> {
+    let ui = std::env::current_dir()?.join("target/release/mnemis-ui.exe");
+    let id = uuid()?;
+    let dir = std::env::temp_dir().join(format!("mnemis-window-{id:x}"));
+    let win = window(&format!("Mnemis.WindowTest.{id:x}"))?;
+    let mut app = App {
+        desktop: None,
+        recorder: Recorder::start(dir.clone(), false)?,
+        dir,
+        tray: Tray::new(win.0)?,
+        settings: Settings::default(),
+        restart: 0,
+        exit_after_save: false,
+    };
+    let session = app.recorder.session();
+    for _ in 0..2 {
+        let start = app.recorder.frames();
+        let mut desktop = Desktop::spawn(&app, ui.clone())?;
+        for _ in 0..3 {
+            let call = desktop.rx.recv_timeout(Duration::from_secs(15))?;
+            assert_eq!(call.session, session);
+            assert!(matches!(call.op, Operation::Preview));
+            let reply = app.reply(call.op)?;
+            if let Some(s) = &reply.snapshot {
+                assert!(
+                    s.view().ticks.back().unwrap().frame.seq < app.recorder.frames() as u64 + 10
+                );
+            }
+            assert!(call.result.send(Ok(reply)).is_ok());
+        }
+        assert!(app.recorder.frames() > start);
+        assert!(desktop.running());
+        drop(desktop);
+        assert_eq!(app.recorder.session(), session);
+    }
+    Ok(())
+}
