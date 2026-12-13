@@ -5,7 +5,7 @@ use mnemis::{
     snapshot::Snapshot,
 };
 use std::io::{self, Write};
-pub const HELP: &str = "mnemis [секунды] [--inspect | --save НАЗВАНИЕ]\nmnemis list [поиск]\nmnemis open ID [--inspect]\nmnemis delete ID НАЗВАНИЕ";
+pub const HELP: &str = "mnemis [секунды] [--inspect | --save НАЗВАНИЕ]\nmnemis list [поиск]\nmnemis open ID [--inspect]\nmnemis delete ID НАЗВАНИЕ\nmnemis export ID ФАЙЛ.json [ОТ ДО]\nmnemis report ФАЙЛ.json [НОМЕР_ИНТЕРВАЛА]";
 pub fn save(s: &Snapshot, title: &str) -> Result<()> {
     let receipt = Library::local()?.save(s, title)?;
     println!(
@@ -22,6 +22,33 @@ pub fn save(s: &Snapshot, title: &str) -> Result<()> {
 pub fn dispatch(args: &[String]) -> Result<bool> {
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => println!("{HELP}"),
+        Some("export") if matches!(args.len(), 3 | 5) => {
+            let db = Library::local()?;
+            let s = db.load(&args[1])?;
+            let (a, b) = if args.len() == 5 {
+                (args[3].parse()?, args[4].parse()?)
+            } else {
+                s.bounds()
+            };
+            let bits = db.auto_info(&args[1])?.map_or(0, |v| v.0);
+            let report = mnemis::report::Report::project(&s, a, b, bits)?;
+            if !args[2].to_lowercase().ends_with(".json") {
+                return Err("Выбери файл .json".into());
+            }
+            report.save(std::path::Path::new(&args[2]))?;
+            println!(
+                "Создана локальная копия без исходных имён. Относительное время, дерево и нагрузка сохранены."
+            );
+        }
+        Some("report") if matches!(args.len(), 2 | 3) => {
+            let report = mnemis::report::Report::read(std::path::Path::new(&args[1]))?;
+            let index = args
+                .get(2)
+                .map(|s| s.parse::<usize>())
+                .transpose()?
+                .unwrap_or(1);
+            println!("{}", report.preview(index.saturating_sub(1), 0));
+        }
         Some("list") => {
             let filter = args[1..].join(" ").to_lowercase();
             let mut found = false;

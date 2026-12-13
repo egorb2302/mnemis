@@ -38,6 +38,15 @@ fn record_reopen_filter_and_delete() {
     let view = run(&["open", id, "--inspect"], "0 1 mnemis\n0 2\n\n", true);
     assert!(view.contains("0–1 с") && view.contains("mnemis.exe"));
     assert!(!view.contains("0–2 с"));
+    let copy = dir.join("report.mnemis.json");
+    let path = copy.to_str().unwrap();
+    run(&["export", id, path], "", true);
+    let bytes = fs::read_to_string(&copy).unwrap();
+    assert!(!bytes.contains("mnemis.exe") && !bytes.contains(id) && !bytes.contains("Пробный"));
+    run(&["export", id, path], "", false);
+    assert_eq!(fs::read_to_string(&copy).unwrap(), bytes);
+    assert!(run(&["report", path], "", true).contains("points"));
+    fs::remove_file(copy).unwrap();
     run(&["delete", id, "Второй"], "", false);
     run(&["delete", id, "Пробный замер"], "", true);
     run(&["open", id], "", false);
