@@ -2,6 +2,7 @@
 mod desktop;
 mod settings;
 mod shell;
+mod startup;
 #[cfg(test)]
 mod tests;
 use mnemis::{
@@ -409,6 +410,7 @@ fn window(class: &str) -> io::Result<Window> {
     }
 }
 fn run() -> mnemis::library::Result<()> {
+    let tray_only = std::env::args_os().nth(1).is_some_and(|s| s == "--tray");
     let name = wide("Local\\Mnemis.Recorder.v1");
     let lock = Instance(unsafe { CreateMutexW(null(), 0, name.as_ptr()) });
     if lock.0.is_null() {
@@ -416,7 +418,7 @@ fn run() -> mnemis::library::Result<()> {
     }
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         let h = unsafe { FindWindowW(wide(CLASS).as_ptr(), null()) };
-        if !h.is_null() {
+        if !tray_only && !h.is_null() {
             unsafe {
                 PostMessageW(h, OPEN, 0, 0);
             }
@@ -426,10 +428,16 @@ fn run() -> mnemis::library::Result<()> {
     let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA недоступен")?)
         .join("Mnemis");
     let ui = std::env::current_exe()?.with_file_name("mnemis-ui.exe");
+    if tray_only && !startup::enabled(&dir).unwrap_or(false) {
+        return Ok(());
+    }
     let mut show_window = desktop::available(&ui);
     let mut settings = match Settings::read(&dir) {
         Ok(s) => s,
         Err(e) => {
+            if tray_only {
+                return Ok(());
+            }
             if e.kind() != io::ErrorKind::NotFound {
                 return Err(e.into());
             }
@@ -490,9 +498,9 @@ fn run() -> mnemis::library::Result<()> {
         })
     });
     let mut msg = MSG::default();
-    if show_window {
+    if !tray_only && show_window {
         with_app(|a| a.open_window());
-    } else {
+    } else if !tray_only {
         with_app(|a| a.tray.notify(desktop::WINDOW_FAILURE, true));
     }
     let result = loop {
@@ -513,7 +521,18 @@ fn run() -> mnemis::library::Result<()> {
     drop(app);
     result?;
     if let Some(ids) = reset {
-        return Settings::reset(&dir, &ids);
+        Settings::reset(&dir, &ids)?;
+        match startup::registered() {
+            Ok(true) => startup::set(&dir, false)?,
+            Ok(false) => (),
+            Err(_) => {
+                dialog(
+                    "Сброс выполнен. Чужая или недоступная запись автозапуска Windows не изменена. Проверь приложения в автозагрузке.",
+                    MB_OK,
+                );
+            }
+        }
+        return Ok(());
     }
     settings.clean = true;
     settings.save(&dir)?;

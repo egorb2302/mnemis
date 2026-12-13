@@ -138,6 +138,7 @@ type Status = {
     missingCpu: boolean;
     shortened: boolean;
   };
+  startup?: boolean | null;
   welcome?: boolean;
   paused: boolean;
   frames: number;
@@ -644,6 +645,7 @@ function App() {
         op === "save" ||
         op === "retry" ||
         op === "duration" ||
+        op === "startup" ||
         op === "shortcut"
       )
         enqueue(
@@ -1603,6 +1605,27 @@ function App() {
               <h1>Настройки</h1>
             </div>
             <section className="prefs">
+              <div>
+                <strong>Запуск при входе в Windows</strong>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={s.startup == null}
+                    checked={!!s.startup}
+                    onChange={(e) =>
+                      request("startup", { enabled: e.target.checked })
+                    }
+                  />{" "}
+                  В трее без окна
+                </label>
+              </div>
+              <div>
+                <span>
+                  {s.startup == null
+                    ? "Автозапуск недоступен. Проверь, не включён ли он у другой копии Mnemis."
+                    : "Сохраняет состояние паузы. Перед переносом приложения выключи автозапуск. Windows может отдельно отключить его в диспетчере задач."}
+                </span>
+              </div>
               <div>
                 <strong>Автоотметки · эксперимент</strong>
                 <label>

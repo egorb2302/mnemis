@@ -61,6 +61,7 @@ type Result<T> = std::result::Result<T, String>;
 enum Operation {
     ResetPrompt,
     Automatic(bool),
+    Startup(bool),
     Enqueue(Arc<Snapshot>),
     Retry,
     Label(u128, mnemis::history::Key, Option<String>),
@@ -207,6 +208,7 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
+            Operation::Startup(on) => startup::set(&self.dir, on)?,
             Operation::Automatic(automatic) => self.change(Settings {
                 automatic,
                 ..self.settings
@@ -248,7 +250,7 @@ impl App {
         }
         Ok(Reply {
             snapshot,
-            state: json!({"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed()}),
+            state: json!({"startup":startup::enabled(&self.dir).ok(),"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed()}),
         })
     }
 }
@@ -360,6 +362,7 @@ impl Channel {
         }
         let action = match op {
             "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("Нет режима")?),
+            "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("Нет режима")?),
             "keep" => Operation::Status,
             "live" => Operation::Preview,
             "retry" => Operation::Retry,

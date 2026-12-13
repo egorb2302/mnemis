@@ -35,7 +35,7 @@ impl Settings {
         } else if !expected.is_empty() {
             return Err("Библиотека недоступна. Сброс отменён.".into());
         }
-        for file in ["recorder.v1.tmp", "recorder.v1"] {
+        for file in ["startup.v1", "recorder.v1.tmp", "recorder.v1"] {
             match fs::remove_file(dir.join(file)) {
                 Ok(()) => (),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => (),
