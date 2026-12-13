@@ -51,6 +51,37 @@ fn fixture() -> Snapshot {
     h.recent(20_000_100).unwrap()
 }
 #[test]
+fn annotations_survive_restart_and_search_uses_local_labels() -> Result<()> {
+    let dir = Temp::new();
+    let mut db = Library::open(&dir.0)?;
+    let mut s = fixture();
+    s.set_label((1, 1), Some("Сборка".into()))?;
+    let id = db.save(&s, "Original")?.id;
+    assert!(db.annotate(&id, "stale", "", "Test", "").is_err());
+    assert!(
+        db.annotate(&id, "Original", "", "New", &"я".repeat(2001))
+            .is_err()
+    );
+    db.annotate(&id, "Original", "", "Проект", "Первый\nзапуск")?;
+    assert!(
+        db.annotate(&id, "Проект", "", "Проект", "overwrite")
+            .is_err()
+    );
+    assert!(db.delete_checked(&id, "Проект", "").is_err());
+    drop(db);
+    let mut db = Library::open(&dir.0)?;
+    for query in ["проект", "СБОРКА", "запуск"] {
+        let (items, used) = db.search(query)?;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].bytes, used)
+    }
+    assert!(db.delete(&id, "Original").is_err());
+    assert_eq!(db.note(&id)?, "Первый\nзапуск");
+    db.delete(&id, "Проект")?;
+    assert!(db.note(&id)?.is_empty());
+    Ok(())
+}
+#[test]
 fn nested_labels_are_private_to_each_snapshot() -> Result<()> {
     let dir = Temp::new();
     let mut db = Library::open(&dir.0)?;

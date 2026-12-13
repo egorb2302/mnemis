@@ -91,6 +91,31 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     c.respond(&edit, blank(), "label", id, revision, range)?;
     let reopened = c.respond(&Value::Null, blank(), "open", id, "", None)?;
     assert_eq!(reopened["view"]["rows"][0]["label"], "Build");
+    let title = Library::open(&dir)?.list()?.remove(0).title;
+    let change = json!({"original":title,"originalNote":"","title":"Review","note":"check","search":"build","page":99});
+    let listed = c.respond(&change, blank(), "annotate", id, "", None)?;
+    assert_eq!(listed["page"], 0);
+    assert_eq!(listed["items"][0]["note"], "check");
+    assert!(
+        c.respond(
+            &json!({"original":"Review","originalNote":"check"}),
+            blank(),
+            "delete",
+            id,
+            "",
+            None
+        )
+        .is_err()
+    );
+    let deleted = c.respond(
+        &json!({"original":"Review","originalNote":"check","confirm":"Review"}),
+        blank(),
+        "delete",
+        id,
+        "",
+        None,
+    )?;
+    assert_eq!(deleted["count"], 0);
     assert!(c.query(&json!({"op":"duration","value":8})).is_err());
     assert!(c.query(&json!({"op":"unknown"})).is_err());
     fs::remove_file(dir.join("history.sqlite3"))?;

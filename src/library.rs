@@ -94,7 +94,8 @@ PRAGMA user_version=1;")?,
 1=>(),
 _=>return Err(VERSION.into())}
         tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS process_label(
+            "CREATE TABLE IF NOT EXISTS incident_note(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE,body TEXT NOT NULL,updated INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS process_label(
             id TEXT NOT NULL REFERENCES incident ON DELETE CASCADE,
             pid INTEGER NOT NULL, born INTEGER NOT NULL, name TEXT NOT NULL,
             updated INTEGER NOT NULL, PRIMARY KEY(id,pid,born)) WITHOUT ROWID;",
@@ -282,6 +283,75 @@ _=>return Err(VERSION.into())}
         tx.commit()?;
         Ok(s)
     }
+    pub fn note(&self, id: &str) -> Result<String> {
+        Ok(self
+            .db
+            .query_row("SELECT body FROM incident_note WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .unwrap_or_default())
+    }
+    pub fn annotate(
+        &mut self,
+        id: &str,
+        old: &str,
+        original_note: &str,
+        title: &str,
+        note: &str,
+    ) -> Result<()> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 120 || title.chars().any(char::is_control) {
+            return Err(
+                "Название должно содержать от 1 до 120 символов без управляющих знаков".into(),
+            );
+        }
+        if note.chars().count() > 2000
+            || note
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        {
+            return Err("Заметка должна содержать до 2 000 символов без управляющих знаков".into());
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if tx.execute(
+            "UPDATE metadata SET title=?1 WHERE id=?2 AND title=?3 AND coalesce((SELECT body FROM incident_note WHERE id=?2),'')=?4",
+            params![title, id, old,original_note],
+        )? != 1
+        {
+            return Err("Снимок изменён или удалён. Обнови список".into());
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO incident_note VALUES (?1,?2,?3)",
+            params![id, note, i64::try_from(utc())?],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+    pub fn search(&self, query: &str) -> Result<(Vec<Entry>, u64)> {
+        if query.len() > 512 {
+            return Err("Слишком длинный запрос".into());
+        }
+        let mut entries = self.list()?;
+        let used = entries.iter().map(|e| e.bytes).sum();
+        let needle = query.trim().to_lowercase();
+        if !needle.is_empty() {
+            let mut ids = std::collections::HashSet::<String>::new();
+            let mut stmt = self.db.prepare(
+                "SELECT id,name FROM process_label UNION ALL SELECT id,body FROM incident_note",
+            )?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                if row.get::<_, String>(1)?.to_lowercase().contains(&needle) {
+                    ids.insert(row.get(0)?);
+                }
+            }
+            entries.retain(|e| ids.contains(&e.id) || e.title.to_lowercase().contains(&needle));
+        }
+        Ok((entries, used))
+    }
     pub fn list(&self) -> Result<Vec<Entry>> {
         let mut q=self.db.prepare("SELECT id,title,captured,first,last,bytes,gaps,datetime(captured/10000000-11644473600,'unixepoch','localtime') FROM incident JOIN metadata USING(id) ORDER BY captured DESC")?;
         Ok(q.query_map([], |r| {
@@ -299,10 +369,14 @@ _=>return Err(VERSION.into())}
         .collect::<rusqlite::Result<_>>()?)
     }
     pub fn delete(&mut self, id: &str, title: &str) -> Result<()> {
+        let note = self.note(id)?;
+        self.delete_checked(id, title, &note)
+    }
+    pub fn delete_checked(&mut self, id: &str, title: &str, original_note: &str) -> Result<()> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if tx.execute("DELETE FROM incident WHERE id=?1 AND EXISTS(SELECT 1 FROM metadata WHERE id=?1 AND title=?2)",params![id,title])?!=1{return Err("Проверь идентификатор и точное название снимка".into())}
+        if tx.execute("DELETE FROM incident WHERE id=?1 AND EXISTS(SELECT 1 FROM metadata WHERE id=?1 AND title=?2) AND coalesce((SELECT body FROM incident_note WHERE id=?1),'')=?3",params![id,title,original_note])?!=1{return Err("Снимок изменён или удалён. Обнови список".into())}
         tx.commit()?;
         Ok(())
     }

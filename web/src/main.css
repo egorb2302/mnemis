@@ -437,7 +437,7 @@ aside {
   background: #f7f9fc;
 }
 .process,
-.entry + .entry,
+.savedRow + .savedRow,
 .prefs > div + div {
   border-top: 1px solid #edf0f4;
 }
@@ -486,6 +486,51 @@ aside {
   font-size: 12px;
   min-height: 36px;
   font-weight: 500;
+}
+dialog {
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  width: min(460px, 90vw);
+  padding: 24px;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #16263b55;
+}
+.editor,
+.editor label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.editor input,
+.editor textarea {
+  font: inherit;
+  padding: 10px;
+  border: 1px solid #ccd8e5;
+  border-radius: 8px;
+  resize: vertical;
+}
+.editor div,
+.savedRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor div {
+  justify-content: flex-end;
+}
+.editor .danger,
+.editor [role="alert"] {
+  color: #ac3040;
+}
+.savedRow {
+  padding-right: 14px;
+}
+.savedRow .entry {
+  min-width: 0;
 }
 .entry {
   width: 100%;

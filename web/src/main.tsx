@@ -100,7 +100,9 @@ type Status = {
   key: number;
   failed: boolean;
 };
+import { Editor } from "./Editor";
 type Item = {
+  note: string;
   id: string;
   title: string;
   time: string;
@@ -110,6 +112,8 @@ type Item = {
   gaps: number;
 };
 type Reply = {
+  used?: number;
+  page?: number;
   error?: string;
   status: Status;
   view?: View;
@@ -341,6 +345,12 @@ function Timeline({
   );
 }
 function App() {
+  const [editor, setEditor] = useState<Item>(),
+    [writing, setWriting] = useState(false),
+    [used, setUsed] = useState(0),
+    [librarySearch, setLibrarySearch] = useState("");
+  const libraryPage = useRef(0),
+    libraryQuery = useRef("");
   const [tab, setTab] = useState(0),
     [s, setStatus] = useState<Status>(),
     [v, setView] = useState<View>(),
@@ -386,6 +396,7 @@ function App() {
   async function request(op: string, fields: Op = {}, opened?: Item) {
     if (busy.current) {
       if (
+        ["annotate", "delete", "list"].includes(op) ||
         op === "label" ||
         op === "inspect" ||
         op === "pause" ||
@@ -434,9 +445,13 @@ function App() {
         fetchRows(filter);
       }
       if (r.items) {
+        if (op === "annotate" || op === "delete") setEditor(undefined);
+        if (fields.search !== libraryQuery.current) return false;
+        libraryPage.current = r.page ?? 0;
+        setUsed(r.used ?? 0);
         setItems(r.items);
         setCount(r.count || 0);
-        setPage(Number(fields.page || 0));
+        setPage(libraryPage.current);
       }
       if (r.saved) {
         setNotice(
@@ -454,6 +469,7 @@ function App() {
       if (op === "inspect" && fields.selection === selection.current)
         setSelecting(false);
       if (op === "label") setSavingLabel(false);
+      if (op === "delete" || op === "annotate") setWriting(false);
       busy.current = false;
       queued.current.shift()?.run();
     }
@@ -476,7 +492,12 @@ function App() {
     setPage(0);
     setFrozen(false);
     pinned.current = false;
-    void request(["live", "list", "status"][next]);
+    if (next === 1)
+      void request("list", {
+        search: libraryQuery.current,
+        page: libraryPage.current,
+      });
+    else void request(next === 0 ? "live" : "status");
   }
   useEffect(() => {
     navigate(0);
@@ -974,24 +995,57 @@ function App() {
           <>
             <div className="bar">
               <h1>Сохранённое</h1>
-              <span>{count} снимков</span>
+              <span>
+                {count} снимков · {mem(used)} из 512 МиБ
+              </span>
+              <div className="spacer" />
+              <label className="search">
+                <Search />
+                <input
+                  placeholder="Название, метка, заметка"
+                  value={librarySearch}
+                  maxLength={120}
+                  onChange={(e) => {
+                    const search = e.target.value;
+                    setLibrarySearch(search);
+                    libraryQuery.current = search;
+                    void request("list", { search, page: 0 });
+                  }}
+                />
+              </label>
             </div>
             <section>
               {items.length === 0 ? (
                 <div className="empty">
                   <Bookmark />
-                  Здесь появятся сохранённые интервалы
+                  {librarySearch
+                    ? "Ничего не найдено"
+                    : "Сохрани интервал в истории или через меню в трее"}
                 </div>
               ) : (
                 items.map((x) => (
-                  <button key={x.id} className="entry" onClick={() => open(x)}>
-                    <Clock3 />
-                    <strong>{x.title}</strong>
-                    <span>{x.time}</span>
-                    <div className="spacer" />
-                    {x.to - x.from} с<span>{mem(x.bytes)}</span>
-                    <ChevronRight />
-                  </button>
+                  <div className="savedRow" key={x.id}>
+                    <button className="entry" onClick={() => open(x)}>
+                      <Clock3 />
+                      <strong title={x.title}>{x.title}</strong>
+                      {x.gaps > 0 && <small>Разрывы · {x.gaps}</small>}
+                      <span>{x.time}</span>
+                      <div className="spacer" />
+                      {x.to - x.from} с<span>{mem(x.bytes)}</span>
+                      <ChevronRight />
+                    </button>
+                    <button
+                      disabled={writing}
+                      aria-label={"Свойства " + x.title}
+                      onClick={() => {
+                        setError("");
+                        setEditor(x);
+                      }}
+                    >
+                      <Settings2 />
+                      Свойства
+                    </button>
+                  </div>
                 ))
               )}
             </section>
@@ -1056,7 +1110,7 @@ function App() {
               onClick={() =>
                 tab === 0
                   ? (hold(), fetchRows(filter, page - 1))
-                  : request("list", { page: page - 1 })
+                  : request("list", { search: librarySearch, page: page - 1 })
               }
             >
               <ChevronLeft />
@@ -1068,7 +1122,7 @@ function App() {
               onClick={() =>
                 tab === 0
                   ? (hold(), fetchRows(filter, page + 1))
-                  : request("list", { page: page + 1 })
+                  : request("list", { search: librarySearch, page: page + 1 })
               }
             >
               Далее
@@ -1077,6 +1131,18 @@ function App() {
           </div>
         )}
       </main>
+      {editor && (
+        <Editor
+          item={editor}
+          close={() => setEditor(undefined)}
+          error={error}
+          busy={writing}
+          submit={(op, fields) => {
+            setWriting(true);
+            void request(op, { ...fields, page, search: librarySearch });
+          }}
+        />
+      )}
       {notice && (
         <div className="notice" role="status">
           <Check />

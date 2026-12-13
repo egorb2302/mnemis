@@ -230,7 +230,9 @@ impl Channel {
         };
         let action = match op {
             "live" => Operation::Preview,
-            "status" | "list" | "open" | "inspect" | "save" | "label" => Operation::Status,
+            "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label" => {
+                Operation::Status
+            }
             "pause" => Operation::Pause(q["paused"].as_bool().ok_or("Не указано состояние")?),
             "duration" => match q["value"].as_u64() {
                 Some(v @ (30 | 60 | 120)) => Operation::Duration(v as usize),
@@ -256,13 +258,46 @@ impl Channel {
     ) -> mnemis::library::Result<Value> {
         let mut out = json!({"status":reply.state});
         match op {
-            "list" => {
+            "list" | "annotate" | "delete" => {
                 self.previous = None;
                 self.cache = None;
                 self.last_save = None;
-                let entries = Library::open(&self.dir)?.list()?;
-                let page = q["page"].as_u64().unwrap_or(0).min(100000) as usize;
-                let items:Vec<_>=entries.iter().skip(200*page).take(200).map(|e|json!({"id":e.id,"title":e.title,"time":e.local_time,"from":e.from,"to":e.to,"bytes":e.bytes,"gaps":e.gaps})).collect();
+                let mut db = Library::open(&self.dir)?;
+                let search = q["search"].as_str().unwrap_or("");
+                if search.len() > 512 {
+                    return Err("Слишком длинный запрос".into());
+                }
+                if op != "list" {
+                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    if !*active {
+                        return Err("Сеанс завершён".into());
+                    }
+                    let old = q["original"].as_str().ok_or("Нет исходного названия")?;
+                    let original_note = q["originalNote"].as_str().ok_or("Нет исходной заметки")?;
+                    if op == "delete" {
+                        if q["confirm"].as_str() != Some(old) {
+                            return Err("Введи название снимка".into());
+                        }
+                        db.delete_checked(source, old, original_note)?;
+                    } else {
+                        db.annotate(
+                            source,
+                            old,
+                            original_note,
+                            q["title"].as_str().ok_or("Нет названия")?,
+                            q["note"].as_str().ok_or("Нет заметки")?,
+                        )?;
+                    }
+                }
+                let (entries, used) = db.search(search)?;
+                let page = (q["page"].as_u64().unwrap_or(0) as usize)
+                    .min(entries.len().saturating_sub(1) / 200);
+                let mut items = Vec::new();
+                for e in entries.iter().skip(200 * page).take(200) {
+                    items.push(json!({"id":e.id,"title":e.title,"note":db.note(&e.id)?,"time":e.local_time,"from":e.from,"to":e.to,"bytes":e.bytes,"gaps":e.gaps}));
+                }
+                out["used"] = json!(used);
+                out["page"] = json!(page);
                 out["items"] = json!(items);
                 out["count"] = json!(entries.len());
                 return Ok(out);
