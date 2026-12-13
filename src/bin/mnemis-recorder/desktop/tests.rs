@@ -203,6 +203,21 @@ fn reset_removes_only_app_records_and_settings() -> mnemis::library::Result<()> 
     Ok(())
 }
 #[test]
+#[ignore = "Synthetic demo bridge for the local frontend test"]
+fn demo_bridge() -> mnemis::library::Result<()> {
+    if std::env::var("MNEMIS_DEMO_TEST").as_deref() != Ok("1") {
+        return Ok(());
+    }
+    use std::io::BufRead;
+    let mut channel = Channel::welcome()?;
+    for line in io::stdin().lock().lines() {
+        let q: Value = serde_json::from_str(&line?)?;
+        let reply = channel.query(&q, true)?;
+        println!("MNEMIS_REPLY {reply}");
+    }
+    Ok(())
+}
+#[test]
 fn onboarding_only_allows_demo_until_explicit_consent() -> io::Result<()> {
     let mut c = Channel::welcome()?;
     for op in [

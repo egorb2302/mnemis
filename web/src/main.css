@@ -581,10 +581,18 @@ aside > div {
 .prefs {
   max-width: 850px;
 }
-.shade {
+.shade[open] {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
   position: fixed;
   inset: 0;
-  background: #172b443d;
+  background: transparent;
   display: flex;
   justify-content: end;
   z-index: 10;
@@ -928,4 +936,91 @@ aside strong {
 }
 .zoom input:disabled {
   cursor: default;
+}
+@media (max-width: 760px) {
+  header,
+  .bar,
+  .tools,
+  .zoom,
+  .welcomeActions,
+  .demoBar,
+  .finding,
+  .error,
+  .prefs > div {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+  header {
+    position: static;
+  }
+  nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+  nav button {
+    flex: 1;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .brand {
+    margin-right: auto;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .welcome {
+    padding: 12px;
+  }
+  .welcome section {
+    padding: 20px;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) 18% 22% 19% 14px;
+    padding: 8px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .row > span:nth-child(5) {
+    grid-column: 1;
+    grid-row: 2;
+    padding-left: 0;
+  }
+  .row.head > span:nth-child(5),
+  .row .badge {
+    display: none;
+  }
+  .row > svg {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  .timeline {
+    --left: 132px;
+    --right: 90px;
+  }
+  .track > span {
+    gap: 4px;
+    padding-left: 6px;
+  }
+  .track > b {
+    padding-right: 6px;
+  }
+  .track {
+    font-size: 12px;
+  }
+  .coverageGrid {
+    grid-template-columns: 1fr;
+  }
+  .readings,
+  .runs {
+    overflow-x: auto;
+  }
+  .groupLine {
+    min-width: 650px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none;
+  }
 }

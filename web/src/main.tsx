@@ -584,6 +584,19 @@ function App() {
   const instant = useRef(false);
   const libraryVersion = useRef(0);
   const lastReply = useRef("");
+  const [delayed, setDelayed] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const panel = drawer.current;
+    if (!detail || !panel) return;
+    const origin = document.activeElement;
+    panel.showModal();
+    panel.querySelector("button")?.focus();
+    return () => {
+      panel.close();
+      if (origin instanceof HTMLElement && origin.isConnected) origin.focus();
+    };
+  }, [detail]);
   const tree = useRef(false),
     collapsed = useRef(new Set<string>());
   const busy = useRef(false),
@@ -620,6 +633,7 @@ function App() {
       return false;
     }
     busy.current = true;
+    const watchdog = setTimeout(() => setDelayed(true), 4500);
     try {
       const r = await window.__TAURI__.core.invoke("request", {
         payload: {
@@ -637,7 +651,14 @@ function App() {
           ...(op === "live" ? { seconds: seconds.current } : {}),
         },
       });
-      if (r.error) throw Error(r.error);
+      if (r.error)
+        throw Error(
+          ["Регистратор не отвечает", "Окно регистратора закрыто"].includes(
+            r.error,
+          )
+            ? "Связь с регистратором недоступна. " + r.error
+            : r.error,
+        );
       if (op === "consent") return true;
       setStatus(r.status);
       lastReply.current = new Date().toLocaleTimeString("ru-RU");
@@ -710,6 +731,8 @@ function App() {
         setSelecting(false);
       if (op === "label") setSavingLabel(false);
       if (op === "delete" || op === "annotate") setWriting(false);
+      clearTimeout(watchdog);
+      setDelayed(false);
       busy.current = false;
       queued.current.shift()?.run();
     }
@@ -825,8 +848,12 @@ function App() {
     await request("open", { source: x.id }, x);
   }
   const demo = item?.id === "demo";
-  const live =
-    !frozen && !s?.paused && !s?.health?.stale && !error.includes("Связь");
+  const warning = delayed
+    ? "Регистратор не отвечает. Данные могут устареть. Дождись ответа или открой окно заново через трей." +
+      (lastReply.current ? " Последний ответ в " + lastReply.current + "." : "")
+    : error;
+  const offline = delayed || error.includes("Связь");
+  const live = !frozen && !s?.paused && !s?.health?.stale && !offline;
   const peak = v?.points
     .slice(1)
     .reduce<Sample | undefined>(
@@ -854,8 +881,8 @@ function App() {
       )
         return;
       if (e.key === "Escape" && !savingLabel) {
-        if (detail) setDetail(undefined);
-        else if (tab === 0 && v && (v.from !== left || v.to !== right)) full();
+        if (detail) return;
+        if (tab === 0 && v && (v.from !== left || v.to !== right)) full();
       }
       if (e.ctrlKey && e.code === "KeyS" && tab === 0) {
         e.preventDefault();
@@ -865,7 +892,7 @@ function App() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   });
-  if (!s && !error) return <main className="empty">Открываем Mnemis…</main>;
+  if (!s && !warning) return <main className="empty">Открываем Mnemis…</main>;
   if (s?.welcome && !demo)
     return (
       <main className="welcome">
@@ -909,11 +936,11 @@ function App() {
             <button onClick={() => open(demoItem)}>Разобрать пример</button>
           </div>
           <small>Пример работает без записи. Чтобы выйти, закрой окно.</small>
-          {error && <p role="alert">{error}</p>}
+          {warning && <p role="alert">{warning}</p>}
         </section>
       </main>
     );
-  const status = error.includes("Связь")
+  const status = offline
     ? "Нет связи"
     : !s
       ? "Подключение"
@@ -952,7 +979,7 @@ function App() {
             ))}
           </nav>
         )}
-        <div className={"status " + (s?.paused || error ? "quiet" : "")}>
+        <div className={"status " + (s?.paused || warning ? "quiet" : "")}>
           <i />
           {s?.welcome ? "Демо · запись выключена" : status}
         </div>
@@ -960,7 +987,7 @@ function App() {
           <button
             className="icon"
             title={s?.paused ? "Продолжить запись" : "Пауза"}
-            disabled={!s || error.includes("Связь")}
+            disabled={!s || offline}
             onClick={() => request("pause", { paused: !s?.paused })}
           >
             {s?.paused ? <Play /> : <Pause />}
@@ -968,10 +995,10 @@ function App() {
         )}
       </header>
       <main>
-        {error && (
+        {warning && (
           <div className="error" role="alert">
-            {error}
-            <button onClick={() => navigate(tab)}>
+            {warning}
+            <button disabled={delayed} onClick={() => navigate(tab)}>
               <RefreshCcw />
               Обновить
             </button>
@@ -1054,7 +1081,7 @@ function App() {
                   disabled={
                     !v ||
                     selecting ||
-                    !!error ||
+                    !!warning ||
                     s?.failed ||
                     (s?.queued ?? 0) >= 3
                   }
@@ -1658,7 +1685,7 @@ function App() {
         <Editor
           item={editor}
           close={() => setEditor(undefined)}
-          error={error}
+          error={warning}
           busy={writing}
           submit={(op, fields) => {
             setWriting(true);
@@ -1673,13 +1700,20 @@ function App() {
         </div>
       )}
       {detail && (
-        <div
+        <dialog
+          ref={drawer}
+          aria-label={"Процесс " + detail.name}
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!savingLabel) setDetail(undefined);
+          }}
           className="shade"
           onClick={() => !savingLabel && setDetail(undefined)}
         >
           <aside onClick={(e) => e.stopPropagation()}>
             <button
               className="icon"
+              aria-label="Закрыть карточку"
               disabled={savingLabel}
               onClick={() => setDetail(undefined)}
             >
@@ -1698,7 +1732,7 @@ function App() {
                 }}
               />
             ) : (
-              !error && <p>Загружаем график…</p>
+              !warning && <p>Загружаем график…</p>
             )}
             <section className="labels">
               <b>{detail.label ?? "Без метки"}</b>
@@ -1767,7 +1801,7 @@ function App() {
                   )}
                 </section>
               )}
-              {error && <small role="alert">{error}</small>}
+              {warning && <small role="alert">{warning}</small>}
             </section>
             {[
               ["Запущен (UTC)", startTime(detail.started, false)],
@@ -1820,7 +1854,7 @@ function App() {
               </div>
             ))}
           </aside>
-        </div>
+        </dialog>
       )}
     </>
   );
