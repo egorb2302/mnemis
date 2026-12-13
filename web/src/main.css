@@ -692,6 +692,44 @@ aside strong {
 .finding button {
   flex-shrink: 0;
 }
+.scrub:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.readings table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+.readings th,
+.readings td {
+  border-top: 1px solid var(--line);
+  padding: 8px 14px;
+}
+.readings th:first-child {
+  text-align: left;
+}
+.readings caption {
+  text-align: left;
+  color: var(--muted);
+  padding: 8px 14px;
+}
+@media (forced-colors: active) {
+  .cursor,
+  .selection,
+  .gap {
+    border: 2px solid Highlight;
+  }
+  .timeline svg polyline,
+  .processChart path {
+    stroke: CanvasText;
+  }
+}
+@media (max-width: 980px) {
+  aside {
+    width: 100%;
+  }
+}
 .coverageGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

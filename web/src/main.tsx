@@ -197,6 +197,109 @@ const charts = [
     unit: " МиБ/с",
   },
 ] as const;
+function Readings({
+  view,
+  choose,
+}: {
+  view: View;
+  choose: (a: number, b: number) => void;
+}) {
+  const [opened, setOpen] = useState(false);
+  const selected = view.points.filter(
+    (p) => p.seq >= view.from && p.seq <= view.to,
+  );
+  const format = (value: number | null, i: number) =>
+    value == null ? "—" : i === 1 ? mem(value) : num(value) + charts[i].unit;
+  return (
+    <details
+      className="runs readings"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>Таблица замеров · {selected.length}</summary>
+      {opened && (
+        <>
+          <table>
+            <caption>Минимум и максимум в выделении</caption>
+            <thead>
+              <tr>
+                <th>Метрика</th>
+                <th>Мин.</th>
+                <th>Макс.</th>
+                <th>Замеры</th>
+              </tr>
+            </thead>
+            <tbody>
+              {charts.map(({ key, label }, i) => {
+                const available = selected.flatMap((p, j) =>
+                  j === 0 && (key === "cpu" || key === "io")
+                    ? []
+                    : (p[key] ?? []),
+                );
+                const total =
+                  selected.length - Number(key === "cpu" || key === "io");
+                return (
+                  <tr key={key}>
+                    <th>{label}</th>
+                    <td>
+                      {available.length
+                        ? format(Math.min(...available), i)
+                        : "—"}
+                    </td>
+                    <td>
+                      {available.length
+                        ? format(Math.max(...available), i)
+                        : "—"}
+                    </td>
+                    <td>
+                      {available.length} из {total}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <table>
+            <caption>
+              Значения по времени · скорости относятся к предыдущей паре замеров
+            </caption>
+            <thead>
+              <tr>
+                <th>Время</th>
+                {charts.map((c) => (
+                  <th key={c.key}>{c.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {selected.map((p, j) => (
+                <tr key={p.seq}>
+                  <th>
+                    <button
+                      onClick={() =>
+                        choose(j && !p.gap ? selected[j - 1].seq : p.seq, p.seq)
+                      }
+                    >
+                      {clock(p)}
+                    </button>
+                    {p.gap && j > 0 ? " Разрыв" : ""}
+                  </th>
+                  {charts.map(({ key }, i) => (
+                    <td key={key}>
+                      {j === 0 && (key === "cpu" || key === "io")
+                        ? "—"
+                        : format(p[key], i)}
+                      {j > 0 && key === "io" && p.partial ? " *" : ""}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </details>
+  );
+}
 function Timeline({
   view,
   choose,
@@ -209,6 +312,7 @@ function Timeline({
   scale: (factor: number, pivot: number) => void;
 }) {
   const scrub = useRef<HTMLDivElement>(null);
+  const keyboardAnchor = useRef<number | undefined>(undefined);
   useEffect(() => {
     const el = scrub.current!;
     const wheel = (e: WheelEvent) => {
@@ -329,8 +433,56 @@ function Timeline({
       <div
         className="scrub"
         ref={scrub}
+        tabIndex={0}
+        role="slider"
+        aria-label="Замер на графике. Стрелки перемещают курсор, Shift расширяет выделение, Enter выбирает интервал"
+        aria-valuemin={0}
+        aria-valuemax={n}
+        aria-valuenow={hover}
+        aria-valuetext={clock(sample)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") keyboardAnchor.current = undefined;
+          if (
+            !["ArrowRight", "ArrowLeft", "Home", "End", "Enter"].includes(e.key)
+          )
+            return;
+          e.preventDefault();
+          hold();
+          const next =
+            e.key === "Home"
+              ? 0
+              : e.key === "End"
+                ? n
+                : Math.max(
+                    0,
+                    Math.min(
+                      n,
+                      hover +
+                        (e.key === "ArrowRight"
+                          ? 1
+                          : e.key === "ArrowLeft"
+                            ? -1
+                            : 0),
+                    ),
+                  );
+          setCursor(next);
+          if (e.shiftKey) {
+            const start = Math.min(n, keyboardAnchor.current ?? hover);
+            keyboardAnchor.current = start;
+            choose(p[Math.min(start, next)].seq, p[Math.max(start, next)].seq);
+          } else {
+            keyboardAnchor.current = undefined;
+            if (e.key === "Enter")
+              choose(p[Math.max(0, next - 1)].seq, p[next].seq);
+          }
+        }}
+        onBlur={() => {
+          keyboardAnchor.current = undefined;
+          setCursor(undefined);
+        }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
+          keyboardAnchor.current = undefined;
           hold();
           e.currentTarget.setPointerCapture(e.pointerId);
           setAnchor(calc(e));
@@ -345,7 +497,7 @@ function Timeline({
           setAnchor(undefined);
           if (end !== anchor)
             choose(p[Math.min(end, anchor)].seq, p[Math.max(end, anchor)].seq);
-          else if (end > 0) choose(p[end - 1].seq, p[end].seq);
+          else choose(p[Math.max(0, end - 1)].seq, p[end].seq);
         }}
       >
         {ticks.map((i) => (
@@ -653,13 +805,27 @@ function App() {
     if (!v) return;
     fetchRows(filter, 0, v.points[0].seq, v.points.at(-1)!.seq);
   };
+  const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !savingLabel) setDetail(undefined);
+      if (
+        editor ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest("input,textarea,select,[contenteditable=true]"))
+      )
+        return;
+      if (e.key === "Escape" && !savingLabel) {
+        if (detail) setDetail(undefined);
+        else if (tab === 0 && v && (v.from !== left || v.to !== right)) full();
+      }
+      if (e.ctrlKey && e.code === "KeyS" && tab === 0) {
+        e.preventDefault();
+        if (!detail && !e.repeat) saveButton.current?.click();
+      }
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [savingLabel]);
+  });
   if (!s && !error) return <main className="empty">Открываем Mnemis…</main>;
   if (s?.welcome && !demo)
     return (
@@ -817,6 +983,8 @@ function App() {
               )}
               {!item && (
                 <button
+                  ref={saveButton}
+                  aria-keyshortcuts="Control+s"
                   className="primary"
                   disabled={
                     !v ||
@@ -960,6 +1128,13 @@ function App() {
                   </div>
                 </section>
                 <Coverage view={v} />
+                <Readings
+                  view={v}
+                  choose={(a, b) => {
+                    hold();
+                    fetchRows(filter, 0, a, b);
+                  }}
+                />
                 <details className="runs">
                   <summary>Что видно за выбранный период</summary>
                   {explain(v).map((f) => (
