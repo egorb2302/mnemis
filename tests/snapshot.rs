@@ -167,7 +167,47 @@ fn io_partial() {
     let p = &data["points"][1];
     assert_eq!(p["partial"], true);
     assert_eq!(p["contributors"], 1);
+    assert_eq!(data["diagnostics"]["partialIo"], 1);
+    assert_eq!(data["rows"][1]["readSeconds"], 0.0);
+    assert!(data["rows"][1]["read"].is_null());
     assert!(p["io"].as_f64().unwrap() > 0.);
+}
+#[test]
+fn coverage_excludes_guards_and_separates_missing_counters() {
+    let mut h = History::new().unwrap();
+    for i in [0, 1, 2, 4, 5] {
+        let mut f = tick(i);
+        f.ram = Some([100, 300, 10, 20]);
+        if i == 1 {
+            f.ram = None;
+            f.rows[0].sample.as_mut().unwrap().1.mem = None;
+        }
+        if i == 2 {
+            f.rows.push(Raw {
+                pid: 8,
+                ..Default::default()
+            });
+            f.incomplete = true;
+            f.session_errors = 2;
+            f.rows[0].sample.as_mut().unwrap().1.mem = Some([200, 90]);
+        }
+        h.push(f, false)
+    }
+    let s = h.overview().unwrap();
+    let v = mnemis::view::render(&s, Some((1, 4)), "", 0).unwrap();
+    let d = &v["diagnostics"];
+    assert_eq!(d["frames"], 3);
+    assert_eq!(d["ram"], 2);
+    assert_eq!(d["commit"], 2);
+    assert_eq!(d["incomplete"], 1);
+    assert_eq!(d["unidentified"], 1);
+    assert_eq!(d["sessionErrors"], 2);
+    assert_eq!(d["io"], 1);
+    assert_eq!(v["rows"][0]["memorySamples"], 2);
+    assert_eq!(v["rows"][0]["workingPeak"], 90);
+    let one = mnemis::view::render(&s, Some((2, 2)), "", 0).unwrap();
+    assert_eq!(one["diagnostics"]["io"], 0);
+    assert_eq!(one["diagnostics"]["frames"], 1);
 }
 #[test]
 fn view_limits_and_gaps() {

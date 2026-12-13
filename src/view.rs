@@ -5,6 +5,38 @@ use crate::{
 use serde_json::{Value, json};
 use std::io;
 
+#[derive(Default)]
+struct Diagnostics {
+    frames: usize,
+    ram: usize,
+    commit: usize,
+    io: usize,
+    partial_io: usize,
+    incomplete: usize,
+    unidentified: usize,
+    session_errors: u64,
+}
+impl Diagnostics {
+    fn observe(&mut self, t: &Tick, sample: &Value) {
+        if self.frames > 0 && !sample["io"].is_null() {
+            self.io += 1;
+            self.partial_io += usize::from(sample["partial"] == true);
+        }
+        self.frames += 1;
+        self.ram += usize::from(t.frame.ram.is_some());
+        self.commit += usize::from(!sample["commit"].is_null());
+        self.incomplete += usize::from(t.frame.incomplete);
+        self.unidentified += t.unknown.len();
+        self.session_errors += u64::from(t.frame.session_errors);
+    }
+    fn report(&self, cpu_us: u64) -> Value {
+        json!({"frames":self.frames,"ram":self.ram,"commit":self.commit,
+            "io":self.io,"partialIo":self.partial_io,"incomplete":self.incomplete,
+            "unidentified":self.unidentified,"sessionErrors":self.session_errors,
+            "cpuSeconds":cpu_us as f64/1e6})
+    }
+}
+
 fn point(previous: Option<&Tick>, t: &Tick) -> Value {
     let f = &t.frame;
     let prev = previous.filter(|p| p.segment == t.segment);
@@ -108,9 +140,13 @@ pub fn render_table(
     let groups = crate::groups::summarize(h, &stats, lo, hi);
     let mut prev = None;
     let mut points = vec![];
+    let mut diagnostics = Diagnostics::default();
     for t in &h.ticks {
         if (from..=to).contains(&t.frame.seq) {
             let mut sample = point(prev, t);
+            if (a..=b).contains(&t.frame.seq) {
+                diagnostics.observe(t, &sample)
+            }
             sample["elapsed"] =
                 json!((t.frame.start - h.ticks.front().unwrap().frame.start) as f64 / 1e6);
             points.push(sample)
@@ -172,6 +208,8 @@ pub fn render_table(
         let offset=|t:u64|t.saturating_sub(lo) as f64/1e6;
         json!({
             "pid":key.0,"key":tree::id(key),"name":c.name,"parent":parent,
+            "samples":r.samples,"memorySamples":r.memory_samples,"workingPeak":r.working_peak,
+            "readSeconds":r.io_us[0] as f64/1e6,"writeSeconds":r.io_us[1] as f64/1e6,
             "label":label,"manual":c.label.is_some(),"chain":chain,"descendants":descendants.get(&key).copied().unwrap_or_default(),
             "depth":node.depth,"children":node.children,"folded":node.folded,"ancestor":node.ancestor,
             "started":(key.1/10000) as i64-11644473600000,
@@ -182,6 +220,6 @@ pub fn render_table(
         })
     }).collect();
     Ok(
-        json!({"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
+        json!({"diagnostics":diagnostics.report(sys.us),"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
     )
 }

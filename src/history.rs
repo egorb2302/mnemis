@@ -258,6 +258,8 @@ pub struct Stats {
     pub io_us: [u64; 2],
     pub samples: u32,
     pub continuous_mem: u32,
+    pub memory_samples: u32,
+    pub working_peak: Option<u64>,
     pub peak: Option<u64>,
     pub first_seen: Option<u64>,
     pub last_seen: Option<u64>,
@@ -299,7 +301,9 @@ impl History {
                         r.first = None;
                         r.last = None
                     }
-                    if let Some([m, _]) = b.mem {
+                    if let Some([m, working]) = b.mem {
+                        r.memory_samples += 1;
+                        r.working_peak = Some(r.working_peak.unwrap_or_default().max(working));
                         r.peak = Some(r.peak.unwrap_or_default().max(m));
                         r.continuous_mem += 1;
                         r.first.get_or_insert(m);

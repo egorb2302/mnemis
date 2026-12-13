@@ -30,6 +30,7 @@ import {
 import "./main.css";
 import { fit, zoom, type Bounds } from "./window";
 import { explain } from "./insights";
+import { Coverage, observed, type Diagnostics } from "./Coverage";
 
 type Sample = {
   elapsed: number;
@@ -45,6 +46,11 @@ type Sample = {
   gap: boolean;
 };
 type Row = {
+  samples: number;
+  memorySamples: number;
+  workingPeak: number | null;
+  readSeconds: number;
+  writeSeconds: number;
   key: string;
   pid: number;
   name: string;
@@ -68,6 +74,7 @@ type Row = {
   state: string;
 };
 type View = {
+  diagnostics: Diagnostics;
   groups: {
     root: string | null;
     pid: number | null;
@@ -894,7 +901,10 @@ function App() {
                   <div className="tools">
                     <MousePointer2 />
                     <strong>{num(v.duration)} с</strong>
-                    <span>CPU в среднем {num(v.average)}%</span>
+                    <span>
+                      CPU в среднем{" "}
+                      {v.average == null ? "—" : num(v.average) + "%"}
+                    </span>
                     <span>Покрытие {num(v.coverage, 0)}%</span>
                     {v.gaps > 0 && <b>Разрывы · {v.gaps}</b>}
                     <div className="spacer" />
@@ -907,6 +917,7 @@ function App() {
                     </button>
                   </div>
                 </section>
+                <Coverage view={v} />
                 <details className="runs">
                   <summary>Что видно за выбранный период</summary>
                   {explain(v).map((f) => (
@@ -1343,11 +1354,38 @@ function App() {
               ],
               ["Средний CPU", detail.cpu == null ? "—" : num(detail.cpu) + "%"],
               ["Пик частной памяти", mem(detail.peak)],
-              ["Чтение", num(detail.read) + " МиБ/с"],
-              ["Запись", num(detail.write) + " МиБ/с"],
+              ["Пик рабочего набора", mem(detail.workingPeak)],
+              [
+                "Замеры памяти",
+                detail.samples
+                  ? detail.memorySamples + " из " + detail.samples
+                  : "—",
+              ],
+              [
+                "Чтение",
+                detail.read == null ? "—" : num(detail.read) + " МиБ/с",
+              ],
+              [
+                "Запись",
+                detail.write == null ? "—" : num(detail.write) + " МиБ/с",
+              ],
+              [
+                "Покрытие чтения",
+                detail.samples && v
+                  ? observed(detail.readSeconds, v.duration)
+                  : "—",
+              ],
+              [
+                "Покрытие записи",
+                detail.samples && v
+                  ? observed(detail.writeSeconds, v.duration)
+                  : "—",
+              ],
               [
                 "Покрытие CPU",
-                detail.seen == null ? "—" : num(detail.seen) + " с",
+                detail.seen == null || !v
+                  ? "—"
+                  : observed(detail.seen, v.duration),
               ],
             ].map(([l, x]) => (
               <div key={l}>
