@@ -558,6 +558,24 @@ aside strong {
   text-align: right;
   max-width: 60%;
 }
+.finding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.finding small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 1.45;
+}
+.finding button {
+  flex-shrink: 0;
+}
 .runs {
   background: white;
   border: 1px solid var(--line);

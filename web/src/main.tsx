@@ -29,8 +29,10 @@ import {
 } from "lucide-react";
 import "./main.css";
 import { fit, zoom, type Bounds } from "./window";
+import { explain } from "./insights";
 
 type Sample = {
+  elapsed: number;
   seq: number;
   time: number;
   offset: number | null;
@@ -787,6 +789,26 @@ function App() {
                     </button>
                   </div>
                 </section>
+                <details className="runs">
+                  <summary>Что видно за выбранный период</summary>
+                  {explain(v).map((f) => (
+                    <div className="finding" key={f.title}>
+                      <div>
+                        <strong>{f.title}</strong>
+                        <small>{f.limit}</small>
+                      </div>
+                      <button
+                        disabled={selecting}
+                        onClick={() => {
+                          hold();
+                          fetchRows(filter, 0, f.from, f.to);
+                        }}
+                      >
+                        Показать на графике <ArrowUpRight />
+                      </button>
+                    </div>
+                  ))}
+                </details>
                 <details className="runs">
                   <summary>
                     Вклад запусков за весь интервал · {v.groups.length}

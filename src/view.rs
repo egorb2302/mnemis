@@ -110,7 +110,10 @@ pub fn render_table(
     let mut points = vec![];
     for t in &h.ticks {
         if (from..=to).contains(&t.frame.seq) {
-            points.push(point(prev, t))
+            let mut sample = point(prev, t);
+            sample["elapsed"] =
+                json!((t.frame.start - h.ticks.front().unwrap().frame.start) as f64 / 1e6);
+            points.push(sample)
         }
         prev = Some(t.as_ref())
     }
