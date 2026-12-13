@@ -1,4 +1,10 @@
 export type Bounds = [number, number];
+export function startTime(ms: number, timeOnly: boolean) {
+  const date = new Date(ms);
+  return timeOnly
+    ? date.toISOString().slice(11, 19)
+    : date.toLocaleString("ru-RU", { timeZone: "UTC" });
+}
 
 export function nearest(values: number[], x: number) {
   let l = 0,

@@ -208,6 +208,7 @@ fn sorting_precedes_pagination_and_keeps_unknown_rates_last() {
             "",
             page,
             Table {
+                instant: false,
                 sort,
                 collapsed: None,
             },
@@ -226,6 +227,45 @@ fn sorting_precedes_pagination_and_keeps_unknown_rates_last() {
     assert_eq!(sorted("private", 0).unwrap()["rows"][1]["pid"], 205);
     assert_eq!(sorted("read", 1).unwrap()["rows"][4]["pid"], 2);
     assert!(sorted("other", 0).is_err());
+}
+#[test]
+fn point_table_uses_only_end_sample_and_adjacent_deltas() {
+    use mnemis::view::{Table, render_sorted};
+    let mut h = History::new().unwrap();
+    for i in [1, 2, 4] {
+        let mut f = tick(i);
+        if i == 1 {
+            let mut other = f.rows[0].clone();
+            other.pid = 99;
+            f.rows.push(other);
+        } else {
+            f.rows[0].sample.as_mut().unwrap().1.mem = None
+        }
+        h.push(f, false)
+    }
+    let s = h.overview().unwrap();
+    let point = |b| {
+        render_sorted(
+            &s,
+            None,
+            None,
+            Some((1, b)),
+            "",
+            0,
+            Table {
+                instant: true,
+                collapsed: None,
+                sort: "average",
+            },
+        )
+        .unwrap()
+    };
+    let v = point(2);
+    assert_eq!(v["count"], 1);
+    assert_eq!(v["rows"][0]["now"]["cpu"], 25.0);
+    assert!(v["rows"][0]["now"]["peak"].is_null());
+    assert_eq!(v["rows"][0]["peak"], 1_000_000);
+    assert!(point(4)["rows"][0]["now"]["cpu"].is_null());
 }
 #[test]
 fn coverage_excludes_guards_and_separates_missing_counters() {

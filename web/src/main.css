@@ -368,6 +368,10 @@ aside {
 .tools button:hover {
   background: #e8f1fb;
 }
+.pointTime {
+  color: #174e83;
+  padding: 10px 0;
+}
 .compact {
   flex-wrap: wrap;
   min-height: 67px;

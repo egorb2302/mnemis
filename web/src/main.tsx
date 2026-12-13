@@ -47,6 +47,7 @@ type Sample = {
   gap: boolean;
 };
 type Row = {
+  now: Pick<Row, "cpu" | "peak" | "workingPeak" | "read" | "write"> | null;
   samples: number;
   memorySamples: number;
   workingPeak: number | null;
@@ -83,6 +84,7 @@ const orders = {
   write: "Запись",
 };
 type View = {
+  instant: boolean;
   sort: keyof typeof orders;
   diagnostics: Diagnostics;
   groups: {
@@ -186,6 +188,7 @@ const mem = (n: number | null) =>
     : n >= 2 ** 30
       ? num(n / 2 ** 30, 2) + " ГиБ"
       : num(n / 2 ** 20) + " МиБ";
+import { startTime } from "./window";
 const clock = (s: Sample) =>
   s.offset == null
     ? new Date(s.time * 1000).toLocaleTimeString("ru-RU")
@@ -577,6 +580,7 @@ function App() {
   const selection = useRef(0);
   const seconds = useRef(60);
   const sort = useRef("contribution");
+  const instant = useRef(false);
   const libraryVersion = useRef(0);
   const lastReply = useRef("");
   const tree = useRef(false),
@@ -619,7 +623,11 @@ function App() {
       const r = await window.__TAURI__.core.invoke("request", {
         payload: {
           op,
-          sort: sort.current,
+          instant: instant.current,
+          sort:
+            instant.current && sort.current === "contribution"
+              ? "average"
+              : sort.current,
           ...fields,
           ...(tree.current && ["open", "live", "inspect"].includes(op)
             ? { collapsed: op === "open" ? [] : [...collapsed.current] }
@@ -1254,6 +1262,17 @@ function App() {
                   </span>
                   <button
                     disabled={selecting}
+                    aria-pressed={v.instant}
+                    onClick={() => {
+                      hold();
+                      instant.current = !v.instant;
+                      fetchRows(filter);
+                    }}
+                  >
+                    {v.instant ? "За период" : "В точке"}
+                  </button>
+                  <button
+                    disabled={selecting || v.instant}
                     onClick={() => {
                       hold();
                       tree.current = !v.tree;
@@ -1282,11 +1301,19 @@ function App() {
                       fetchRows(filter);
                     }}
                   >
-                    {Object.entries(orders).map(([key, title]) => (
-                      <option key={key} value={key}>
-                        ↓ {title}
-                      </option>
-                    ))}
+                    {Object.entries(orders)
+                      .filter(([key]) => !v.instant || key !== "contribution")
+                      .map(([key, title]) => (
+                        <option key={key} value={key}>
+                          ↓{" "}
+                          {v.instant
+                            ? title
+                                .replace("Средний ", "")
+                                .replace("Пик частной памяти", "Частная память")
+                                .replace("Пик рабочего набора", "Рабочий набор")
+                            : title}
+                        </option>
+                      ))}
                   </select>
                   <div className="spacer" />
                   <label className="search">
@@ -1303,18 +1330,29 @@ function App() {
                     )}
                   </label>
                 </div>
+                {v.instant && (
+                  <p className="pointTime">
+                    В точке · {clock(v.points.find((p) => p.seq === v.to)!)}.
+                    Таблица показывает последний замер выделения. Карточка и
+                    сводки охватывают весь период.
+                  </p>
+                )}
                 <section className="rows">
                   <div className="row head">
                     <span>Процесс</span>
-                    <span>CPU ср.</span>
+                    <span>{v.instant ? "CPU" : "CPU ср."}</span>
                     <span>
                       {v.sort === "working"
-                        ? "Пик РН"
+                        ? v.instant
+                          ? "Рабочий набор"
+                          : "Пик РН"
                         : v.sort === "read" || v.sort === "write"
                           ? orders[v.sort] + ", МиБ/с"
-                          : "Пик частной"}
+                          : v.instant
+                            ? "Частная"
+                            : "Пик частной"}
                     </span>
-                    <span>Видно, с</span>
+                    <span>{v.instant ? "Пуск UTC" : "Видно, с"}</span>
                     <span>Состояние</span>
                     <span />
                   </div>
@@ -1376,15 +1414,23 @@ function App() {
                           </strong>
                           <small>{r.pid}</small>
                         </span>
-                        <span>{r.cpu == null ? "—" : num(r.cpu) + "%"}</span>
+                        <span>
+                          {(r.now ?? r).cpu == null
+                            ? "—"
+                            : num((r.now ?? r).cpu) + "%"}
+                        </span>
                         <span>
                           {v.sort === "working"
-                            ? mem(r.workingPeak)
+                            ? mem((r.now ?? r).workingPeak)
                             : v.sort === "read" || v.sort === "write"
-                              ? num(r[v.sort], 2)
-                              : mem(r.peak)}
+                              ? num((r.now ?? r)[v.sort], 2)
+                              : mem((r.now ?? r).peak)}
                         </span>
-                        <span>{num(r.seen)}</span>
+                        <span>
+                          {v.instant
+                            ? startTime(r.started, true)
+                            : num(r.seen)}
+                        </span>
                         <span className={r.state === "виден" ? "green" : ""}>
                           {r.state}
                         </span>
@@ -1397,11 +1443,13 @@ function App() {
                   )}
                 </section>
                 <footer>
-                  {v.tree
-                    ? "Ветви упорядочены по максимальному значению внутри ветви. Серым показаны родители вне выборки."
-                    : "По убыванию · " +
-                      orders[v.sort] +
-                      ". Данные без значения показаны в конце."}{" "}
+                  {v.instant
+                    ? "Показаны только экземпляры, наблюдавшиеся в выбранной точке."
+                    : v.tree
+                      ? "Ветви упорядочены по максимальному значению внутри ветви. Серым показаны родители вне выборки."
+                      : "По убыванию · " +
+                        orders[v.sort] +
+                        ". Данные без значения показаны в конце."}{" "}
                   * Ввод-вывод рассчитан по доступным процессам.
                 </footer>
               </>
@@ -1698,7 +1746,7 @@ function App() {
               {error && <small role="alert">{error}</small>}
             </section>
             {[
-              ["Запущен", new Date(detail.started).toLocaleString("ru-RU")],
+              ["Запущен (UTC)", startTime(detail.started, false)],
               ["Родитель", detail.parent || "Неизвестен"],
               [
                 "Замеры от начала интервала",

@@ -155,12 +155,14 @@ pub fn render_table(
         search,
         page,
         Table {
+            instant: false,
             collapsed,
             sort: "contribution",
         },
     )
 }
 pub struct Table<'a> {
+    pub instant: bool,
     pub collapsed: Option<&'a [String]>,
     pub sort: &'a str,
 }
@@ -174,7 +176,12 @@ pub fn render_sorted(
     table: Table<'_>,
 ) -> io::Result<Value> {
     use crate::tree;
-    let Table { collapsed, sort } = table;
+    let Table {
+        collapsed,
+        sort,
+        instant,
+    } = table;
+    let collapsed = if instant { None } else { collapsed };
     let score: fn(&crate::history::Stats) -> Option<f64> = match sort {
         "contribution" => |r| (r.cpu.us > 0).then_some(r.cpu.integral),
         "average" => |r| r.cpu.avg(),
@@ -238,6 +245,43 @@ pub fn render_sorted(
         prev = Some(t.as_ref())
     }
     let q = search.to_lowercase();
+    let mut current = std::collections::HashMap::new();
+    if instant {
+        let pos = h.ticks.partition_point(|t| t.frame.seq < b);
+        let previous = pos
+            .checked_sub(1)
+            .map(|i| &h.ticks[i])
+            .filter(|t| t.segment == right.segment);
+        let before: std::collections::HashMap<_, _> = previous
+            .into_iter()
+            .flat_map(|t| t.rows.iter().copied())
+            .collect();
+        for &(key, r) in &right.rows {
+            let mut sample = crate::history::Stats::default();
+            if let Some([m, w]) = r.mem {
+                sample.peak = Some(m);
+                sample.working_peak = Some(w)
+            }
+            if let Some(&old) = before.get(&key)
+                && let Some(dt) = span(old.at, r.at)
+            {
+                if previous.is_some_and(|t| t.frame.cores == right.frame.cores)
+                    && let Some(value) = crate::history::cpu(old, r, right.frame.cores)
+                {
+                    sample.cpu.add(value, dt)
+                }
+                if let Some((x, y)) = old.io.zip(r.io) {
+                    for j in 0..2 {
+                        if let Some(delta) = y[j].checked_sub(x[j]) {
+                            sample.bytes[j] = delta as f64;
+                            sample.io_us[j] = dt;
+                        }
+                    }
+                }
+            }
+            current.insert(key, sample);
+        }
+    }
     let mut descendants = std::collections::HashMap::<_, usize>::new();
     for &key in stats.keys() {
         let mut current = key;
@@ -249,7 +293,8 @@ pub fn render_sorted(
             current = parent;
         }
     }
-    let mut matches: Vec<_> = stats
+    let table_stats = if instant { &current } else { &stats };
+    let mut matches: Vec<_> = table_stats
         .iter()
         .filter(|(k, _)| {
             q.is_empty()
@@ -288,10 +333,11 @@ pub fn render_sorted(
             chain.reverse();
         }
         let r=stats.get(&key).unwrap_or(&empty);
+        let now=current.get(&key).map(|v|json!({"cpu":v.cpu.avg(),"peak":v.peak,"workingPeak":v.working_peak,"read":rate(v.bytes[0],v.io_us[0]),"write":rate(v.bytes[1],v.io_us[1])}));
         let parent=c.parent_at(hi).and_then(|k|h.cards.get(&k).map(|p|format!("{} · {}",p.name,k.0)));
         let offset=|t:u64|t.saturating_sub(lo) as f64/1e6;
         json!({
-            "pid":key.0,"key":tree::id(key),"name":c.name,"parent":parent,
+            "pid":key.0,"key":tree::id(key),"name":c.name,"parent":parent,"now":now,
             "samples":r.samples,"memorySamples":r.memory_samples,"workingPeak":r.working_peak,
             "readSeconds":r.io_us[0] as f64/1e6,"writeSeconds":r.io_us[1] as f64/1e6,
             "label":label,"manual":c.label.is_some(),"chain":chain,"descendants":descendants.get(&key).copied().unwrap_or_default(),
@@ -304,6 +350,6 @@ pub fn render_sorted(
         })
     }).collect();
     Ok(
-        json!({"sort":sort,"diagnostics":diagnostics.report(sys.us),"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
+        json!({"instant":instant,"sort":sort,"diagnostics":diagnostics.report(sys.us),"groups":groups,"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
     )
 }

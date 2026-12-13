@@ -1,5 +1,16 @@
 import { test, expect } from "bun:test";
-import { fit, zoom } from "../src/window";
+import { fit, zoom, startTime } from "../src/window";
+test("launch stays in UTC across selections with changing offsets", () => {
+  const started = Date.UTC(2026, 9, 25, 1, 30);
+  const samples = [
+    { started, offset: 120 },
+    { started, offset: 60 },
+  ];
+  expect(samples.map((p) => startTime(p.started, true))).toEqual([
+    "01:30:00",
+    "01:30:00",
+  ]);
+});
 const full = Array.from({ length: 1200 }, (_, i) => i + 300);
 test("move inside retained bounds", () => {
   expect(fit(full, 0, 60)).toEqual([300, 360]);

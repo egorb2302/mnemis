@@ -502,6 +502,7 @@ impl Channel {
                 q["search"].as_str().unwrap_or(""),
                 q["page"].as_u64().unwrap_or(0) as usize,
                 view::Table {
+                    instant: q["instant"] == true,
                     collapsed: collapsed.as_deref(),
                     sort: q["sort"].as_str().unwrap_or("contribution"),
                 },
