@@ -411,7 +411,32 @@ aside {
   padding: 0 18px;
   gap: 0;
 }
-.row + .row,
+.process {
+  position: relative;
+}
+.process .fold {
+  position: absolute;
+  left: calc(12px + var(--indent));
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 26px;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.process .fold:hover {
+  background: #dbeafe;
+}
+.row.branch > span:first-child {
+  padding-left: calc(24px + var(--indent));
+  gap: 6px;
+}
+.row.ancestor {
+  color: var(--muted);
+  background: #f7f9fc;
+}
+.process,
 .entry + .entry,
 .prefs > div + div {
   border-top: 1px solid #edf0f4;

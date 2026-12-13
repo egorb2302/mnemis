@@ -334,13 +334,18 @@ impl Channel {
             } else {
                 None
             };
-            out["view"] = view::render_window(
+            let collapsed = q
+                .get("collapsed")
+                .map(|v| serde_json::from_value::<Vec<String>>(v.clone()))
+                .transpose()?;
+            out["view"] = view::render_table(
                 s,
                 window,
                 seconds,
                 bounds,
                 q["search"].as_str().unwrap_or(""),
                 q["page"].as_u64().unwrap_or(0) as usize,
+                collapsed.as_deref(),
             )?;
         }
         Ok(out)

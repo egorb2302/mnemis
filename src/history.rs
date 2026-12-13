@@ -226,6 +226,7 @@ pub struct Stats {
     pub samples: u32,
     pub continuous_mem: u32,
     pub peak: Option<u64>,
+    pub first_seen: Option<u64>,
     pub last_seen: Option<u64>,
 }
 impl History {
@@ -255,6 +256,7 @@ impl History {
                 if (lo..=hi).contains(&b.at) {
                     let r = out.entry(k).or_default();
                     r.samples += 1;
+                    r.first_seen.get_or_insert(b.at);
                     r.last_seen = Some(b.at);
                     if adjacent.is_none()
                         || before.get(&k).and_then(|a| span(a.at, b.at)).is_none()

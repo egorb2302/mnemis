@@ -10,6 +10,9 @@ import {
   Search,
   Maximize2,
   ChevronRight,
+  ChevronDown,
+  ListTree,
+  List,
   ChevronLeft,
   X,
   Cpu,
@@ -45,7 +48,14 @@ type Row = {
   name: string;
   parent: string | null;
   cpu: number | null;
-  seen: number;
+  seen: number | null;
+  depth: number;
+  children: number;
+  ancestor: boolean;
+  folded: boolean;
+  started: number;
+  first: number | null;
+  last: number | null;
   peak: number | null;
   read: number | null;
   write: number | null;
@@ -53,6 +63,8 @@ type Row = {
 };
 type View = {
   timeline: number[];
+  tree: boolean;
+  hits: number;
   points: Sample[];
   rows: Row[];
   count: number;
@@ -327,6 +339,8 @@ function App() {
   const [selecting, setSelecting] = useState(false);
   const selection = useRef(0);
   const seconds = useRef(60);
+  const tree = useRef(false),
+    collapsed = useRef(new Set<string>());
   const busy = useRef(false),
     queued = useRef<Array<{ tag: string; run: () => void }>>([]),
     pinned = useRef(false),
@@ -362,6 +376,9 @@ function App() {
         payload: {
           op,
           ...fields,
+          ...(tree.current && ["open", "live", "inspect"].includes(op)
+            ? { collapsed: op === "open" ? [] : [...collapsed.current] }
+            : {}),
           ...(op === "live" ? { seconds: seconds.current } : {}),
         },
       });
@@ -376,6 +393,7 @@ function App() {
         hold();
         setTab(0);
         active.current = 0;
+        collapsed.current.clear();
         setItem(opened);
         setFilter("");
         query.current = "";
@@ -416,6 +434,7 @@ function App() {
     }
     selection.current++;
     setSelecting(false);
+    collapsed.current.clear();
     active.current = next;
     setTab(next);
     setDetail(undefined);
@@ -487,6 +506,16 @@ function App() {
       to,
       selection: selection.current,
     });
+  }
+  function toggleBranch(row: Row) {
+    const ids = collapsed.current;
+    if (row.folded) ids.delete(row.key);
+    else if (ids.size >= 1024) {
+      setError("Разверни одну из ветвей перед сворачиванием следующей");
+      return;
+    } else ids.add(row.key);
+    hold();
+    fetchRows(filter, page);
   }
   function find(text: string) {
     setFilter(text);
@@ -731,7 +760,29 @@ function App() {
                 </section>
                 <div className="bar compact">
                   <h2>Процессы</h2>
-                  <span className="count">{v.count}</span>
+                  <span className="count" title="Найдено процессов">
+                    {v.hits}
+                  </span>
+                  <button
+                    disabled={selecting}
+                    onClick={() => {
+                      hold();
+                      tree.current = !v.tree;
+                      fetchRows(filter);
+                    }}
+                  >
+                    {v.tree ? (
+                      <>
+                        <List />
+                        Список
+                      </>
+                    ) : (
+                      <>
+                        <ListTree />
+                        Дерево
+                      </>
+                    )}
+                  </button>
                   <div className="spacer" />
                   <label className="search">
                     <Search />
@@ -757,37 +808,68 @@ function App() {
                     <span />
                   </div>
                   {v.rows.map((r) => (
-                    <button
+                    <div
+                      className="process"
                       key={r.key}
-                      className="row"
-                      onClick={() => {
-                        hold();
-                        setDetail(r);
-                      }}
+                      style={
+                        {
+                          "--indent": Math.min(7, r.depth) * 12 + "px",
+                        } as React.CSSProperties
+                      }
                     >
-                      <span>
-                        <span className="badge">
-                          {r.name[0]?.toUpperCase()}
+                      {v.tree && r.children > 0 && !filter && (
+                        <button
+                          className="fold"
+                          disabled={selecting}
+                          aria-expanded={!r.folded}
+                          aria-label={
+                            (r.folded ? "Развернуть " : "Свернуть ") + r.name
+                          }
+                          onClick={() => toggleBranch(r)}
+                        >
+                          {r.folded ? <ChevronRight /> : <ChevronDown />}
+                        </button>
+                      )}
+                      <button
+                        className={
+                          "row" +
+                          (v.tree ? " branch" : "") +
+                          (r.ancestor ? " ancestor" : "")
+                        }
+                        onClick={() => {
+                          hold();
+                          setDetail(r);
+                        }}
+                      >
+                        <span>
+                          <span
+                            className="badge"
+                            title={r.parent ?? "Родитель неизвестен"}
+                          >
+                            {r.name[0]?.toUpperCase()}
+                          </span>
+                          <strong>{r.name}</strong>
+                          <small>{r.pid}</small>
                         </span>
-                        <strong>{r.name}</strong>
-                        <small>{r.pid}</small>
-                      </span>
-                      <span>{num(r.cpu)}%</span>
-                      <span>{mem(r.peak)}</span>
-                      <span>{num(r.seen)}</span>
-                      <span className={r.state === "виден" ? "green" : ""}>
-                        {r.state}
-                      </span>
-                      <ChevronRight />
-                    </button>
+                        <span>{r.cpu == null ? "—" : num(r.cpu) + "%"}</span>
+                        <span>{mem(r.peak)}</span>
+                        <span>{num(r.seen)}</span>
+                        <span className={r.state === "виден" ? "green" : ""}>
+                          {r.state}
+                        </span>
+                        <ChevronRight />
+                      </button>
+                    </div>
                   ))}
                   {!v.rows.length && (
                     <div className="empty">Нет подходящих процессов</div>
                   )}
                 </section>
                 <footer>
-                  Сортировка по вкладу CPU за интервал. * Ввод-вывод рассчитан
-                  по доступным процессам.
+                  {v.tree
+                    ? "Ветви упорядочены по наибольшему вкладу процесса в CPU. Серым показаны родители вне выборки."
+                    : "Сортировка по вкладу CPU за интервал."}{" "}
+                  * Ввод-вывод рассчитан по доступным процессам.
                 </footer>
               </>
             )}
@@ -917,12 +999,22 @@ function App() {
               PID {detail.pid} · {detail.state}
             </p>
             {[
+              ["Запущен", new Date(detail.started).toLocaleString("ru-RU")],
               ["Родитель", detail.parent || "Неизвестен"],
-              ["Средний CPU", num(detail.cpu) + "%"],
+              [
+                "Замеры от начала интервала",
+                detail.first == null
+                  ? "—"
+                  : num(detail.first) + " – " + num(detail.last) + " с",
+              ],
+              ["Средний CPU", detail.cpu == null ? "—" : num(detail.cpu) + "%"],
               ["Пик частной памяти", mem(detail.peak)],
               ["Чтение", num(detail.read) + " МиБ/с"],
               ["Запись", num(detail.write) + " МиБ/с"],
-              ["Время наблюдения", num(detail.seen) + " с"],
+              [
+                "Покрытие CPU",
+                detail.seen == null ? "—" : num(detail.seen) + " с",
+              ],
             ].map(([l, x]) => (
               <div key={l}>
                 {l}

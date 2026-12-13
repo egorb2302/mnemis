@@ -55,6 +55,22 @@ pub fn render_window(
     search: &str,
     page: usize,
 ) -> io::Result<Value> {
+    render_table(s, window, seconds, selection, search, page, None)
+}
+
+pub fn render_table(
+    s: &Snapshot,
+    window: Option<(u64, u64)>,
+    seconds: Option<u64>,
+    selection: Option<(u64, u64)>,
+    search: &str,
+    page: usize,
+    collapsed: Option<&[String]>,
+) -> io::Result<Value> {
+    use crate::tree;
+    if collapsed.is_some_and(|ids| ids.len() > 1024 || ids.iter().any(|k| k.len() > 32)) {
+        return Err(io::Error::other("Слишком много свёрнутых ветвей"));
+    }
     let (first, last) = s.bounds();
     let all: Vec<_> = s
         .view()
@@ -110,11 +126,29 @@ pub fn render_window(
             .total_cmp(&x.1.cpu.integral)
             .then(x.0.cmp(y.0))
     });
-    let rows:Vec<_>=matches.iter().skip(200*page).take(200).map(|(key,r)|{
- let c=&h.cards[key];let parent=c.parent_at(hi).and_then(|k|h.cards.get(&k).map(|p|format!("{} · {}",p.name,k.0)));
- json!({"pid":key.0,"key":format!("{}-{}",key.0,key.1),"name":c.name,"parent":parent,"cpu":r.cpu.avg(),"seen":r.cpu.us as f64/1e6,"peak":r.peak,"read":rate(r.bytes[0],r.io_us[0]),"write":rate(r.bytes[1],r.io_us[1]),"state":c.state(r.last_seen,right.frame.start,hi)})
- }).collect();
+    let ranked: Vec<_> = matches.iter().map(|(key, _)| **key).collect();
+    let nodes = match collapsed {
+        Some(ids) => tree::ordered(h, hi, &ranked, if q.is_empty() { ids } else { &[] }),
+        None => ranked.into_iter().map(tree::Node::leaf).collect(),
+    };
+    let empty = crate::history::Stats::default();
+    let rows:Vec<_>=nodes.iter().skip(200*page).take(200).map(|node|{
+        let key=node.key;
+        let c=&h.cards[&key];
+        let r=stats.get(&key).unwrap_or(&empty);
+        let parent=c.parent_at(hi).and_then(|k|h.cards.get(&k).map(|p|format!("{} · {}",p.name,k.0)));
+        let offset=|t:u64|t.saturating_sub(lo) as f64/1e6;
+        json!({
+            "pid":key.0,"key":tree::id(key),"name":c.name,"parent":parent,
+            "depth":node.depth,"children":node.children,"folded":node.folded,"ancestor":node.ancestor,
+            "started":(key.1/10000) as i64-11644473600000,
+            "first":r.first_seen.map(offset),"last":r.last_seen.map(offset),
+            "cpu":r.cpu.avg(),"seen":r.last_seen.map(|_|r.cpu.us as f64/1e6),
+            "peak":r.peak,"read":rate(r.bytes[0],r.io_us[0]),"write":rate(r.bytes[1],r.io_us[1]),
+            "state":if r.samples==0 {"вне периода"}else{c.state(r.last_seen,right.frame.start,hi)}
+        })
+    }).collect();
     Ok(
-        json!({"timeline":all,"points":points,"rows":rows,"count":matches.len(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
+        json!({"timeline":all,"points":points,"rows":rows,"count":nodes.len(),"hits":matches.len(),"tree":collapsed.is_some(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
     )
 }

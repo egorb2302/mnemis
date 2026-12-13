@@ -59,6 +59,47 @@ fn overview_shares_frames_and_keeps_exact_bounds_after_eviction() {
     assert_eq!(snap.view().freeze(4, 16, None).unwrap().bounds(), (4, 16));
 }
 #[test]
+fn tree_keeps_instance_identity_and_ignores_future_links() {
+    let mut h = History::new().unwrap();
+    for i in 0..=2 {
+        let mut f = tick(i);
+        let mut child = f.rows[0].clone();
+        child.pid = 2;
+        child.parent = 1;
+        child.name = "child".into();
+        child.sample.as_mut().unwrap().0 = 8;
+        if i == 0 {
+            f.rows.clear()
+        }
+        if i == 2 {
+            f.rows[0].sample.as_mut().unwrap().0 = 9;
+            f.rows[0].name = "replacement".into();
+        }
+        f.rows.push(child);
+        h.push(f, false)
+    }
+    let s = h.overview().unwrap();
+    let show = |i, q: &str, ids: &[String]| {
+        mnemis::view::render_table(&s, None, None, Some((i, i)), q, 0, Some(ids)).unwrap()
+    };
+    let early = show(0, "", &[]);
+    assert_eq!(early["count"], 1);
+    assert!(early["rows"][0]["parent"].is_null());
+    let late = show(2, "", &[]);
+    assert_eq!(late["count"], 3);
+    assert_eq!(late["rows"][2]["key"], "1-9");
+    assert_eq!(late["rows"][0]["key"], "1-7");
+    assert!(late["rows"][0]["seen"].is_null());
+    assert_eq!(late["rows"][1]["depth"], 1);
+    let ids = ["1-7".to_string()];
+    assert_eq!(show(2, "", &ids)["count"], 2);
+    let search = show(2, "child", &ids);
+    assert_eq!(search["hits"], 1);
+    assert_eq!(search["rows"][0]["ancestor"], true);
+    assert_eq!(search["rows"][1]["key"], "2-8");
+    assert_eq!(search["rows"][1]["parent"], "task · 1");
+}
+#[test]
 fn io_partial() {
     let mut h = History::new().unwrap();
     for i in [0, 1] {
