@@ -144,6 +144,16 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
         )
         .is_err()
     );
+    let demo = c.respond(&Value::Null, blank(), "open", "demo", "", None)?;
+    let rendered = demo.to_string();
+    for marker in [id, "Review", "check", "Build", "mnemis-view-", "\"task\""] {
+        assert!(!rendered.contains(marker), "leaked {marker}");
+    }
+    assert!(c.previous.is_none());
+    assert!(
+        c.respond(&edit, blank(), "series", id, revision, range)
+            .is_err()
+    );
     let deleted = c.respond(
         &json!({"original":"Review","originalNote":"check","confirm":"Review"}),
         blank(),
@@ -241,7 +251,10 @@ fn reopen_real_window() -> mnemis::library::Result<()> {
         exit_after_save: false,
     };
     let session = app.recorder.session();
-    for _ in 0..2 {
+    let cycles =
+        std::env::var("MNEMIS_WINDOW_CYCLES").map_or(2, |value| value.parse::<usize>().unwrap());
+    assert!((1..=20).contains(&cycles));
+    for _ in 0..cycles {
         let start = app.recorder.frames();
         let mut desktop = Desktop::spawn(&app, ui.clone())?;
         for _ in 0..3 {
