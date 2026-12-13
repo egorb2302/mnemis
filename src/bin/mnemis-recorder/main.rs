@@ -106,9 +106,7 @@ impl App {
         }
         let old = self.tray.shortcut;
         if settings.shortcut != self.settings.shortcut
-            || old != settings.shortcut
-                && settings.paused == self.settings.paused
-                && settings.duration == self.settings.duration
+            || old != settings.shortcut && settings == self.settings
         {
             self.tray.bind(settings.shortcut)?
         }
@@ -118,6 +116,9 @@ impl App {
         }
         if settings.paused != self.settings.paused {
             self.recorder.pause(settings.paused)
+        }
+        if settings.automatic != self.settings.automatic {
+            self.recorder.automatic(settings.automatic);
         }
         self.settings = settings;
         self.refresh();
@@ -460,6 +461,7 @@ fn run() -> mnemis::library::Result<()> {
     settings.clean = false;
     settings.save(&dir)?;
     let recorder = Recorder::start(dir.clone(), settings.paused)?;
+    recorder.automatic(settings.automatic);
     if let Err(e) = hotkey {
         tray.notify(&e.to_string(), true)
     } else if unexpected {

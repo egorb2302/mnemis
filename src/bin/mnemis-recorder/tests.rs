@@ -59,6 +59,24 @@ fn tray_capture_and_cleanup() {
     })
     .unwrap();
     fs::remove_file(&dir).unwrap();
+    with_app(|app| {
+        app.tray.bind(0).unwrap();
+        let mut conflict = Tray::new(second.0).unwrap();
+        conflict.bind(key).unwrap();
+        app.change(Settings {
+            automatic: true,
+            ..app.settings
+        })
+        .unwrap();
+        app.change(Settings {
+            automatic: false,
+            ..app.settings
+        })
+        .unwrap();
+        assert!(!Settings::read(&dir).unwrap().automatic);
+        drop(conflict);
+        app.tray.bind(key).unwrap();
+    });
     action(PAUSE);
     action(30);
     action(PAUSE);

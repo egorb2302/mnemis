@@ -60,6 +60,44 @@ fn natural(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
     v.try_into()
         .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, v))
 }
+fn manual_size(db: &Connection) -> Result<u64> {
+    Ok(db.query_row("SELECT coalesce(sum(bytes),0) FROM incident WHERE id NOT IN (SELECT id FROM automatic WHERE kept=0)",[],|r|natural(r,0))?)
+}
+fn reserve_auto(db: &Connection, now: u64, bytes: u64, quota: u64) -> Result<()> {
+    let sec = 10_000_000;
+    db.execute(
+        "DELETE FROM auto_rate WHERE stamp<=?1",
+        [i64::try_from(now.saturating_sub(3600 * sec))?],
+    )?;
+    let (n, last): (u64, u64) = db.query_row(
+        "SELECT count(*),coalesce(max(stamp),0) FROM auto_rate",
+        [],
+        |r| Ok((natural(r, 0)?, natural(r, 1)?)),
+    )?;
+    if n >= 6 || (n > 0 && now.saturating_sub(last) < 300 * sec) {
+        return Err("Лимит автоотметок".into());
+    }
+    db.execute("INSERT INTO auto_rate VALUES(?1)", [i64::try_from(now)?])?;
+    let mut query=db.prepare("SELECT id,bytes,captured FROM incident JOIN automatic USING(id) WHERE kept=0 ORDER BY captured DESC,id DESC")?;
+    let mut size = bytes;
+    let mut expired = false;
+    for (i, row) in query
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, natural(r, 1)?, natural(r, 2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .enumerate()
+    {
+        let (id, len, at) = row;
+        size = size.saturating_add(len);
+        expired |= i >= 19 || size > quota || now.saturating_sub(at) >= 7 * 86400 * sec;
+        if expired {
+            db.execute("DELETE FROM incident WHERE id=?1", [id])?;
+        }
+    }
+    Ok(())
+}
 fn snapshot_ids(db: &Connection) -> Result<Vec<String>> {
     let mut statement = db.prepare("SELECT id FROM incident ORDER BY id")?;
     Ok(statement
@@ -100,12 +138,15 @@ PRAGMA user_version=1;")?,
 1=>(),
 _=>return Err(VERSION.into())}
         tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS incident_note(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE,body TEXT NOT NULL,updated INTEGER NOT NULL);
+            "CREATE TABLE IF NOT EXISTS automatic(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE, reasons INTEGER NOT NULL, interrupted INTEGER NOT NULL DEFAULT 0, kept INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS auto_rate(stamp INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS incident_note(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE,body TEXT NOT NULL,updated INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS process_label(
             id TEXT NOT NULL REFERENCES incident ON DELETE CASCADE,
             pid INTEGER NOT NULL, born INTEGER NOT NULL, name TEXT NOT NULL,
             updated INTEGER NOT NULL, PRIMARY KEY(id,pid,born)) WITHOUT ROWID;",
         )?;
+        tx.execute("DELETE FROM incident WHERE captured<=?1 AND id IN (SELECT id FROM automatic WHERE kept=0)",[i64::try_from(utc().saturating_sub(7*86400*10_000_000))?])?;
         tx.commit()?;
         Ok(Self { db, dir })
     }
@@ -150,7 +191,43 @@ _=>return Err(VERSION.into())}
         Ok(())
     }
     pub fn save(&mut self, s: &Snapshot, title: &str) -> Result<Receipt> {
-        self.store(s, title, available, QUOTA)
+        self.store(s, title, available, QUOTA, None)
+    }
+    pub fn save_auto(&mut self, s: &Snapshot, reasons: u8) -> Result<Receipt> {
+        self.store(
+            s,
+            &format!("Авто · {}", crate::automatic::names(reasons)),
+            available,
+            128 << 20,
+            Some(reasons),
+        )
+    }
+    pub fn update_auto(&self, id: &str, reasons: u8, interrupted: bool) -> Result<()> {
+        self.db.execute("UPDATE automatic SET reasons=reasons | ?2, interrupted=max(interrupted,?3) WHERE id=?1",params![id,reasons,interrupted])?;
+        Ok(())
+    }
+    pub fn auto_info(&self, id: &str) -> Result<Option<(u8, bool, bool)>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT reasons,interrupted,kept FROM automatic WHERE id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?)
+    }
+    pub fn keep(&mut self, id: &str) -> Result<()> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if tx.execute("UPDATE automatic SET kept=1 WHERE id=?1 AND kept=0", [id])? != 1 {
+            return Err("Автоснимок недоступен".into());
+        }
+        if manual_size(&tx)? > QUOTA {
+            return Err("Нет места в ручной библиотеке".into());
+        }
+        tx.commit()?;
+        Ok(())
     }
     fn store(
         &mut self,
@@ -158,6 +235,7 @@ _=>return Err(VERSION.into())}
         title: &str,
         space: fn(&Path) -> io::Result<u64>,
         quota: u64,
+        auto: Option<u8>,
     ) -> Result<Receipt> {
         let title = title.trim();
         if title.is_empty() || title.chars().count() > 120 || title.chars().any(char::is_control) {
@@ -176,9 +254,7 @@ _=>return Err(VERSION.into())}
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let used: u64 = tx.query_row("SELECT coalesce(sum(bytes),0) FROM incident", [], |r| {
-            natural(r, 0)
-        })?;
+        let used = if auto.is_some() { 0 } else { manual_size(&tx)? };
         let prior: Option<Vec<u8>> = tx
             .query_row("SELECT digest FROM incident WHERE id=?1", [&id], |r| {
                 r.get(0)
@@ -191,6 +267,9 @@ _=>return Err(VERSION.into())}
                 return Err("Конфликт идентификаторов".into());
             }
         } else {
+            if auto.is_some() {
+                reserve_auto(&tx, utc(), bytes, quota)?;
+            }
             total = used
                 .checked_add(bytes)
                 .filter(|n| *n <= quota)
@@ -210,6 +289,12 @@ _=>return Err(VERSION.into())}
                     digest.as_slice()
                 ],
             )?;
+            if let Some(reasons) = auto {
+                tx.execute(
+                    "INSERT INTO automatic(id,reasons) VALUES (?1,?2)",
+                    params![id, reasons],
+                )?;
+            }
             tx.execute("INSERT INTO metadata VALUES (?1,?2)", params![id, title])?;
             let mut labels = tx.prepare("INSERT INTO process_label VALUES (?1,?2,?3,?4,?5)")?;
             let now = utc();
@@ -341,7 +426,7 @@ _=>return Err(VERSION.into())}
             return Err("Слишком длинный запрос".into());
         }
         let mut entries = self.list()?;
-        let used = entries.iter().map(|e| e.bytes).sum();
+        let used = manual_size(&self.db)?;
         let needle = query.trim().to_lowercase();
         if !needle.is_empty() {
             let mut ids = std::collections::HashSet::<String>::new();
@@ -389,6 +474,7 @@ _=>return Err(VERSION.into())}
             return Err("Список снимков изменился. Сброс отменён.".into());
         }
         tx.execute("DELETE FROM incident", [])?;
+        tx.execute("DELETE FROM auto_rate", [])?;
         tx.commit()?;
         Ok(())
     }

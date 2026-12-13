@@ -14,6 +14,7 @@ use std::{
 
 struct State {
     history: History,
+    auto: crate::automatic::Auto,
     paused: bool,
     sleeping: bool,
     generation: u64,
@@ -53,6 +54,8 @@ fn sample(source: Source, shared: Shared) {
         let mut state = lock.lock().unwrap();
         if state.active() && state.generation == epoch {
             state.history.push(frame, generation != epoch);
+            let State { auto, history, .. } = &mut *state;
+            auto.observe(history);
             state.last_progress = Instant::now();
             generation = epoch;
         }
@@ -95,6 +98,7 @@ impl Recorder {
         let shared = Arc::new((
             Mutex::new(State {
                 history,
+                auto: crate::automatic::Auto::new(dir.clone())?,
                 paused,
                 sleeping: false,
                 generation: 0,
@@ -142,6 +146,7 @@ impl Recorder {
     }
     fn update(&self, change: impl FnOnce(&mut State)) {
         let mut s = self.shared.0.lock().unwrap();
+        s.auto.reset();
         change(&mut s);
         s.generation += 1;
         s.last_progress = Instant::now();
@@ -190,7 +195,7 @@ impl Recorder {
             .map(|m| m[0]);
         let queue_bytes = self.queue.iter().map(|s| s.view().size).sum::<usize>();
         serde_json::json!({
-            "version":env!("CARGO_PKG_VERSION"),"seconds":duration as f64/1e6,
+            "automatic":state.auto.status(),"version":env!("CARGO_PKG_VERSION"),"seconds":duration as f64/1e6,
             "buffer":h.size+h.cards.len()*320,"queueBytes":queue_bytes,"private":private,
             "evicted":h.evicted,"gaps":h.gaps,"jumps":h.jumps,
             "unidentified":h.ticks.iter().map(|t|t.unknown.len()).sum::<usize>(),
@@ -226,8 +231,14 @@ impl Recorder {
     pub fn queued(&self) -> usize {
         self.queue.len()
     }
+    pub fn automatic(&self, enabled: bool) {
+        let mut s = self.shared.0.lock().unwrap();
+        s.auto.reset();
+        s.auto.since = self.clock.elapsed().as_micros() as u64;
+        s.auto.enabled = enabled;
+    }
     pub fn completed(&self) -> u64 {
-        self.completed
+        self.completed + self.shared.0.lock().unwrap().auto.saved()
     }
     pub fn failed_id(&self) -> Option<u128> {
         self.queue

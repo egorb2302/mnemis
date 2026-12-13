@@ -115,6 +115,14 @@ type View = {
 type Status = {
   configuredKey: number;
   health?: {
+    automatic: {
+      enabled: boolean;
+      saved: number;
+      pending: number;
+      suppressed: number;
+      last: string;
+      active: string;
+    };
     version: string;
     seconds: number;
     buffer: number;
@@ -142,6 +150,7 @@ type Status = {
 };
 import { Editor } from "./Editor";
 type Item = {
+  auto?: { reasons: string; gap: boolean; kept: boolean };
   note: string;
   id: string;
   title: string;
@@ -619,7 +628,15 @@ function App() {
   async function request(op: string, fields: Op = {}, opened?: Item) {
     if (busy.current) {
       if (
-        ["annotate", "delete", "list", "consent", "resetPrompt"].includes(op) ||
+        [
+          "annotate",
+          "delete",
+          "list",
+          "consent",
+          "resetPrompt",
+          "automatic",
+          "keep",
+        ].includes(op) ||
         op === "series" ||
         op === "label" ||
         op === "inspect" ||
@@ -629,7 +646,10 @@ function App() {
         op === "duration" ||
         op === "shortcut"
       )
-        enqueue(op, () => void request(op, fields));
+        enqueue(
+          op === "keep" ? "keep:" + fields.source : op,
+          () => void request(op, fields),
+        );
       return false;
     }
     busy.current = true;
@@ -1534,11 +1554,31 @@ function App() {
                     <button className="entry" onClick={() => open(x)}>
                       <Clock3 />
                       <strong title={x.title}>{x.title}</strong>
+                      {x.auto && (
+                        <small>
+                          {x.auto.reasons}
+                          {x.auto.gap ? " · прервано" : ""}
+                          {x.auto.kept ? " · оставлен" : ""}
+                        </small>
+                      )}
                       {x.gaps > 0 && <small>Разрывы · {x.gaps}</small>}
                       <span>{x.time}</span>
                       <div className="spacer" />
                       {x.to - x.from} с<span>{mem(x.bytes)}</span>
                       <ChevronRight />
+                    </button>
+                    <button
+                      hidden={!x.auto || x.auto.kept}
+                      style={!x.auto || x.auto.kept ? { display: "none" } : {}}
+                      onClick={() =>
+                        request("keep", {
+                          source: x.id,
+                          search: libraryQuery.current,
+                          page: libraryPage.current,
+                        })
+                      }
+                    >
+                      Оставить
                     </button>
                     <button
                       disabled={writing}
@@ -1563,6 +1603,42 @@ function App() {
               <h1>Настройки</h1>
             </div>
             <section className="prefs">
+              <div>
+                <strong>Автоотметки · эксперимент</strong>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={s.health?.automatic.enabled ?? false}
+                    onChange={(e) =>
+                      request("automatic", { enabled: e.target.checked })
+                    }
+                  />{" "}
+                  Включить
+                </label>
+              </div>
+              <div>
+                <span>
+                  Сохраняются до 60 секунд до события с момента включения и сам
+                  всплеск. CPU ≥ 95% за 10 с, доступно менее 5% RAM и 1 ГиБ за
+                  15 с либо commit ≥ 95% за 15 с. До 6 снимков в час с паузой 5
+                  минут. Старые автоснимки удаляются при достижении 20 записей,
+                  128 МиБ или 7 дней. Нажми «Оставить» в библиотеке для переноса
+                  в ручные.
+                </span>
+              </div>
+              {s.health && (
+                <div>
+                  <span>
+                    За сеанс · сохранено {s.health.automatic.saved} · в очереди{" "}
+                    {s.health.automatic.pending} · пропущено{" "}
+                    {s.health.automatic.suppressed}
+                    <br />
+                    {s.health.automatic.active &&
+                      "Активно · " + s.health.automatic.active + " · "}
+                    {s.health.automatic.last}
+                  </span>
+                </div>
+              )}
               <div>
                 <strong>Длительность быстрой отметки</strong>
                 <select

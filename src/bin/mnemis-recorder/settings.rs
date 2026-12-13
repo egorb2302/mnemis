@@ -9,6 +9,7 @@ pub struct Settings {
     pub duration: u64,
     pub shortcut: u8,
     pub clean: bool,
+    pub automatic: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -17,6 +18,7 @@ impl Default for Settings {
             duration: 120,
             shortcut: 8,
             clean: true,
+            automatic: false,
         }
     }
 }
@@ -56,7 +58,9 @@ impl Settings {
                 duration @ (30 | 60 | 120),
                 shortcut @ (0 | 8 | 9 | 10),
                 clean @ 0..=1,
-            ] => Ok(Self {
+                tail @ ..,
+            ] if matches!(tail, [] | [1]) => Ok(Self {
+                automatic: !tail.is_empty(),
                 paused: *paused != 0,
                 duration: *duration as u64,
                 shortcut: *shortcut,
@@ -79,6 +83,9 @@ impl Settings {
             self.shortcut,
             self.clean as u8,
         ])?;
+        if self.automatic {
+            f.write_all(&[1])?;
+        }
         f.sync_all()?;
         drop(f);
         fs::rename(tmp, dir.join("recorder.v1"))

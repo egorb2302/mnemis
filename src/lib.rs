@@ -1,3 +1,4 @@
+pub mod automatic;
 mod codec;
 mod groups;
 pub mod history;

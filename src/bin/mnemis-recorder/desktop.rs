@@ -60,6 +60,7 @@ fn welcome_result(result: io::Result<bool>, success: bool) -> io::Result<bool> {
 type Result<T> = std::result::Result<T, String>;
 enum Operation {
     ResetPrompt,
+    Automatic(bool),
     Enqueue(Arc<Snapshot>),
     Retry,
     Label(u128, mnemis::history::Key, Option<String>),
@@ -206,6 +207,10 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
+            Operation::Automatic(automatic) => self.change(Settings {
+                automatic,
+                ..self.settings
+            })?,
             Operation::ResetPrompt => {
                 if self.recorder.queued() > 0 {
                     return Err("Сначала заверши очередь сохранений".into());
@@ -354,6 +359,8 @@ impl Channel {
             );
         }
         let action = match op {
+            "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("Нет режима")?),
+            "keep" => Operation::Status,
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
             "resetPrompt" => Operation::ResetPrompt,
@@ -384,7 +391,7 @@ impl Channel {
     ) -> mnemis::library::Result<Value> {
         let mut out = json!({"status":reply.state});
         match op {
-            "list" | "annotate" | "delete" => {
+            "list" | "annotate" | "delete" | "keep" => {
                 self.previous = None;
                 self.cache = None;
                 self.last_save = None;
@@ -398,21 +405,26 @@ impl Channel {
                     if !*active {
                         return Err("Сеанс завершён".into());
                     }
-                    let old = q["original"].as_str().ok_or("Нет исходного названия")?;
-                    let original_note = q["originalNote"].as_str().ok_or("Нет исходной заметки")?;
-                    if op == "delete" {
-                        if q["confirm"].as_str() != Some(old) {
-                            return Err("Введи название снимка".into());
-                        }
-                        db.delete_checked(source, old, original_note)?;
+                    if op == "keep" {
+                        db.keep(source)?;
                     } else {
-                        db.annotate(
-                            source,
-                            old,
-                            original_note,
-                            q["title"].as_str().ok_or("Нет названия")?,
-                            q["note"].as_str().ok_or("Нет заметки")?,
-                        )?;
+                        let old = q["original"].as_str().ok_or("Нет исходного названия")?;
+                        let original_note =
+                            q["originalNote"].as_str().ok_or("Нет исходной заметки")?;
+                        if op == "delete" {
+                            if q["confirm"].as_str() != Some(old) {
+                                return Err("Введи название снимка".into());
+                            }
+                            db.delete_checked(source, old, original_note)?;
+                        } else {
+                            db.annotate(
+                                source,
+                                old,
+                                original_note,
+                                q["title"].as_str().ok_or("Нет названия")?,
+                                q["note"].as_str().ok_or("Нет заметки")?,
+                            )?;
+                        }
                     }
                 }
                 let (mut entries, used) = db.search(search)?;
@@ -423,7 +435,8 @@ impl Channel {
                     .min(entries.len().saturating_sub(1) / 200);
                 let mut items = Vec::new();
                 for e in entries.iter().skip(200 * page).take(200) {
-                    items.push(json!({"id":e.id,"title":e.title,"note":db.note(&e.id)?,"time":e.local_time,"from":e.from,"to":e.to,"bytes":e.bytes,"gaps":e.gaps}));
+                    let info=db.auto_info(&e.id)?.map(|(bits,gap,kept)|json!({"reasons":mnemis::automatic::names(bits),"gap":gap,"kept":kept}));
+                    items.push(json!({"auto":info,"id":e.id,"title":e.title,"note":db.note(&e.id)?,"time":e.local_time,"from":e.from,"to":e.to,"bytes":e.bytes,"gaps":e.gaps}));
                 }
                 out["used"] = json!(used);
                 out["page"] = json!(page);

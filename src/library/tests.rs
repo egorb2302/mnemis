@@ -51,6 +51,29 @@ fn fixture() -> Snapshot {
     h.recent(20_000_100).unwrap()
 }
 #[test]
+fn automatic_retention_preserves_manual_and_kept() -> Result<()> {
+    let dir = Temp::new();
+    let mut db = Library::open(&dir.0)?;
+    let manual = db.save(&fixture(), "Manual")?;
+    let first = db.save_auto(&fixture(), 1)?;
+    assert!(db.save_auto(&fixture(), 2).is_err());
+    db.update_auto(&first.id, 4, true)?;
+    assert_eq!(db.auto_info(&first.id)?, Some((5, true, false)));
+    db.keep(&first.id)?;
+    for _ in 0..21 {
+        db.db.execute("DELETE FROM auto_rate", [])?;
+        db.save_auto(&fixture(), 2)?;
+    }
+    assert_eq!(db.list()?.len(), 22);
+    db.db.execute("UPDATE incident SET captured=1", [])?;
+    db.db.execute("DELETE FROM auto_rate", [])?;
+    db.save_auto(&fixture(), 1)?;
+    assert_eq!(db.list()?.len(), 3);
+    db.load(&manual.id)?;
+    db.load(&first.id)?;
+    Ok(())
+}
+#[test]
 fn annotations_survive_restart_and_search_uses_local_labels() -> Result<()> {
     let dir = Temp::new();
     let mut db = Library::open(&dir.0)?;
@@ -170,14 +193,17 @@ fn quota_and_space() -> Result<()> {
     let dir = Temp::new();
     let mut l = Library::open(&dir.0)?;
     let s = fixture();
-    assert!(l.store(&s, "test", |_| Ok(0), QUOTA).is_err());
-    assert!(l.store(&s, "test", available, 1).is_err());
+    assert!(l.store(&s, "test", |_| Ok(0), QUOTA, None).is_err());
+    assert!(l.store(&s, "test", available, 1, None).is_err());
     assert!(l.list()?.is_empty());
     let mut buf = Vec::new();
     s.encode(&mut buf)?;
-    assert!(l.store(&s, "test", available, buf.len() as u64)?.warning);
     assert!(
-        l.store(&fixture(), "test", available, buf.len() as u64)
+        l.store(&s, "test", available, buf.len() as u64, None)?
+            .warning
+    );
+    assert!(
+        l.store(&fixture(), "test", available, buf.len() as u64, None)
             .is_err()
     );
     assert_eq!(l.list()?.len(), 1);
