@@ -13,6 +13,11 @@ use std::{
 };
 
 pub const POLL: u32 = WM_APP + 14;
+pub const WINDOW_FAILURE: &str = "Окно Mnemis недоступно. Проверь файлы сборки и WebView2 Runtime. Пауза, сохранение и выход доступны через трей.";
+pub fn available(path: &std::path::Path) -> bool {
+    path.is_file()
+        && (!cfg!(target_env = "gnu") || path.with_file_name("WebView2Loader.dll").is_file())
+}
 pub fn welcome(path: PathBuf) -> io::Result<bool> {
     let channel = Channel::welcome()?;
     let mut child = Command::new(path)
@@ -23,12 +28,24 @@ pub fn welcome(path: PathBuf) -> io::Result<bool> {
     let input = child.stdout.take().unwrap();
     let output = child.stdin.take().unwrap();
     let result = channel.serve(input, output, true);
-    if result.is_err() && child.try_wait()?.is_none() {
+    let attempts = if result.is_ok() { 500 } else { 50 };
+    for _ in 0..attempts {
+        if child.try_wait()?.is_some() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    if child.try_wait()?.is_none() {
         let _ = child.kill();
     }
-    let status = child.wait()?;
+    welcome_result(result, child.wait()?.success())
+}
+fn welcome_result(result: io::Result<bool>, success: bool) -> io::Result<bool> {
+    if !success {
+        return Err(io::Error::other("Окно Mnemis завершилось с ошибкой"));
+    }
     match result {
-        Ok(true) if status.success() => Ok(true),
+        Ok(true) => Ok(true),
         Err(e)
             if matches!(
                 e.kind(),
@@ -70,6 +87,9 @@ pub struct Desktop {
 impl Desktop {
     pub fn start(app: &App) -> io::Result<Self> {
         let path = std::env::current_exe()?.with_file_name("mnemis-ui.exe");
+        if !available(&path) {
+            return Err(io::Error::other(WINDOW_FAILURE));
+        }
         Self::spawn(app, path)
     }
     fn spawn(app: &App, path: PathBuf) -> io::Result<Self> {
@@ -154,6 +174,16 @@ pub fn dispatch(app: &mut App) {
         .send(app.reply(call.op).map_err(|e| e.to_string()));
 }
 impl App {
+    pub fn check_window(&mut self) {
+        if let Some(win) = &mut self.desktop
+            && let Ok(Some(status)) = win.child.try_wait()
+        {
+            self.desktop = None;
+            if !status.success() {
+                self.tray.notify(WINDOW_FAILURE, true);
+            }
+        }
+    }
     pub fn open_window(&mut self) -> bool {
         if let Some(win) = &mut self.desktop
             && win.running()
@@ -166,7 +196,10 @@ impl App {
                 self.desktop = Some(win);
                 true
             }
-            Err(_) => false,
+            Err(_) => {
+                self.tray.notify(WINDOW_FAILURE, true);
+                false
+            }
         }
     }
     fn reply(&mut self, op: Operation) -> mnemis::library::Result<Reply> {

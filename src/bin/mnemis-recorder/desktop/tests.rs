@@ -218,6 +218,16 @@ fn demo_bridge() -> mnemis::library::Result<()> {
     Ok(())
 }
 #[test]
+fn welcome_requires_explicit_consent_and_clean_exit() {
+    for kind in [io::ErrorKind::BrokenPipe, io::ErrorKind::UnexpectedEof] {
+        assert!(!welcome_result(Err(kind.into()), true).unwrap());
+        assert!(welcome_result(Err(kind.into()), false).is_err());
+    }
+    assert!(welcome_result(Ok(true), false).is_err());
+    assert!(!welcome_result(Ok(false), true).unwrap());
+    assert!(welcome_result(Ok(true), true).unwrap());
+}
+#[test]
 fn onboarding_only_allows_demo_until_explicit_consent() -> io::Result<()> {
     let mut c = Channel::welcome()?;
     for op in [
@@ -289,5 +299,24 @@ fn reopen_real_window() -> mnemis::library::Result<()> {
         drop(desktop);
         assert_eq!(app.recorder.session(), session);
     }
+    app.act(SAVE)?;
+    let limit = Instant::now() + Duration::from_secs(8);
+    while app.recorder.saving() {
+        assert!(Instant::now() < limit);
+        if let Some(result) = app.recorder.poll() {
+            result?;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(app.recorder.completed(), 1);
+    let dir = app.dir.clone();
+    drop(app);
+    let db = Library::open(&dir)?;
+    let saved = db.list()?;
+    assert_eq!(saved.len(), 1);
+    db.load(&saved[0].id)?;
+    drop(db);
+    fs::remove_file(dir.join("history.sqlite3"))?;
+    fs::remove_dir(dir)?;
     Ok(())
 }

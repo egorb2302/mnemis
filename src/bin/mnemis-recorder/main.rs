@@ -124,6 +124,7 @@ impl App {
         Ok(())
     }
     fn tick(&mut self) {
+        self.check_window();
         if let Some(result) = self.recorder.poll() {
             match result {
                 Err(e) => {
@@ -423,21 +424,26 @@ fn run() -> mnemis::library::Result<()> {
     }
     let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA недоступен")?)
         .join("Mnemis");
+    let ui = std::env::current_exe()?.with_file_name("mnemis-ui.exe");
+    let mut show_window = desktop::available(&ui);
     let mut settings = match Settings::read(&dir) {
         Ok(s) => s,
         Err(e) => {
             if e.kind() != io::ErrorKind::NotFound {
                 return Err(e.into());
             }
-            let ui = std::env::current_exe()?.with_file_name("mnemis-ui.exe");
-            if ui.is_file() {
-                if !desktop::welcome(ui)? {
-                    return Ok(());
+            if show_window {
+                match desktop::welcome(ui) {
+                    Ok(true) => (),
+                    Ok(false) => return Ok(()),
+                    Err(_) => show_window = false,
                 }
-            } else if dialog(
-                "Посмотри, какие процессы работали во время замедления.\n\nMnemis раз в секунду записывает имена процессов, PID, связи, CPU, память и ввод-вывод. История до 20 минут хранится в памяти. Снимки остаются на компьютере в %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 сохраняет последние 2 минуты. Меню открывается правой кнопкой на значке в трее. Автозапуск выключен.\n\nНачать запись при каждом ручном запуске?",
-                MB_YESNO | MB_ICONINFORMATION,
-            ) != IDYES
+            }
+            if !show_window
+                && dialog(
+                    "Окно Mnemis недоступно. Проверь файлы сборки и WebView2 Runtime. Можно работать через значок в трее без окна. Закрой запрос или выбери «Нет», чтобы выйти без записи.\n\nMnemis раз в секунду записывает имена процессов, PID, связи, CPU, память и ввод-вывод. История до 20 минут хранится в памяти. Снимки остаются на компьютере в %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 сохраняет последние 2 минуты. Меню открывается правой кнопкой на значке в трее. Автозапуск выключен.\n\nНачать запись при каждом ручном запуске?",
+                MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2,
+                ) != IDYES
             {
                 return Ok(());
             }
@@ -482,11 +488,10 @@ fn run() -> mnemis::library::Result<()> {
         })
     });
     let mut msg = MSG::default();
-    if std::env::current_exe()?
-        .with_file_name("mnemis-ui.exe")
-        .is_file()
-    {
+    if show_window {
         with_app(|a| a.open_window());
+    } else {
+        with_app(|a| a.tray.notify(desktop::WINDOW_FAILURE, true));
     }
     let result = loop {
         unsafe {
