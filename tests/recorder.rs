@@ -92,7 +92,7 @@ fn busy_duplicate_and_exit_flush() {
     let mut r = Recorder::start(dir.0.clone(), false).unwrap();
     until(|| r.frames() > 0);
     assert_eq!(r.capture(60).unwrap(), Capture::Started);
-    assert_eq!(r.capture(60).unwrap(), Capture::Busy);
+    assert_eq!(r.capture(60).unwrap(), Capture::Duplicate);
     until(|| r.poll().is_some_and(|s| s.is_ok()));
     assert_eq!(r.capture(60).unwrap(), Capture::Duplicate);
     r.clear().unwrap();
@@ -100,6 +100,39 @@ fn busy_duplicate_and_exit_flush() {
     assert_eq!(r.capture(30).unwrap(), Capture::Started);
     drop(r);
     assert_eq!(Library::open(&dir.0).unwrap().list().unwrap().len(), 2)
+}
+#[test]
+fn queue_preserves_order_through_failure_and_drop() {
+    let dir = Temp::new();
+    fs::write(&dir.0, b"busy").unwrap();
+    let mut r = Recorder::start(dir.0.clone(), false).unwrap();
+    until(|| r.frames() > 0);
+    let snapshots: Vec<_> = (0..4)
+        .map(|_| std::sync::Arc::new(r.preview().unwrap()))
+        .collect();
+    for (i, s) in snapshots.iter().take(3).enumerate() {
+        assert_eq!(
+            r.enqueue(s.clone()).unwrap(),
+            if i == 0 {
+                Capture::Started
+            } else {
+                Capture::Queued
+            }
+        );
+    }
+    assert!(r.enqueue(snapshots[3].clone()).is_err());
+    until(|| r.poll().is_some_and(|s| s.is_err()));
+    assert_eq!(r.queued(), 3);
+    assert!(r.pending());
+    fs::remove_file(&dir.0).unwrap();
+    r.retry_save().unwrap();
+    until(|| {
+        r.poll()
+            .is_some_and(|s| s.unwrap().receipt.id == format!("{:032x}", snapshots[0].id()))
+    });
+    assert_eq!(r.queued(), 2);
+    drop(r);
+    assert_eq!(Library::open(&dir.0).unwrap().list().unwrap().len(), 3);
 }
 #[test]
 fn failed_write_retries_original_session() {

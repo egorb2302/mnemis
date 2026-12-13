@@ -145,7 +145,7 @@ impl App {
                         ),
                         false,
                     );
-                    if self.exit_after_save {
+                    if self.exit_after_save && !self.recorder.saving() {
                         unsafe { PostQuitMessage(0) }
                     }
                 }
@@ -187,8 +187,8 @@ impl App {
             }
             SAVE => match self.recorder.capture(s.duration)? {
                 Capture::Started => (),
-                Capture::Duplicate => self.tray.notify("Эта отметка уже сохранена.", false),
-                Capture::Busy => self.tray.notify("Сохранение уже идёт.", false),
+                Capture::Duplicate => self.tray.notify("Повторная отметка пропущена.", false),
+                Capture::Queued => self.tray.notify("Снимок в очереди на запись.", false),
                 Capture::Paused => self.tray.notify("Сначала продолжи запись.", false),
                 Capture::RetryPending => self
                     .tray
@@ -205,7 +205,7 @@ impl App {
             }
             RETRY => self.recorder.retry_save()?,
             DISCARD => {
-                self.recorder.discard();
+                self.recorder.discard()?;
                 self.refresh()
             }
             30 | 60 | 120 => {
@@ -232,11 +232,13 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
     APP.with(|app| app.try_borrow_mut().ok()?.as_mut().map(f))
 }
 fn action(id: usize) {
-    let failed = with_app(|a| a.recorder.pending()).unwrap_or(false);
+    let failed = with_app(|a| a.recorder.failed_id()).flatten();
     let ask = match id {
         CLEAR => Some("Очистить живую историю? Сохранённые снимки останутся в библиотеке."),
-        DISCARD => Some("Удалить несохранённый снимок из памяти?"),
-        QUIT if failed => Some("Снимок не удалось записать. Выйти и потерять его?"),
+        DISCARD => Some("Пропустить первый снимок с ошибкой и продолжить запись остальных?"),
+        QUIT if failed.is_some() => {
+            Some("Сохранение остановлено. Выйти и потерять все несохранённые снимки в очереди?")
+        }
         QUIT if with_app(|a| a.recorder.saving()).unwrap_or(false) => {
             Some("Идёт сохранение. Выйти после его завершения?")
         }
@@ -247,7 +249,7 @@ fn action(id: usize) {
     {
         return;
     }
-    if id == QUIT && !failed && with_app(|a| a.recorder.pending()).unwrap_or(false) {
+    if matches!(id, QUIT | DISCARD) && failed != with_app(|a| a.recorder.failed_id()).flatten() {
         return;
     }
     if let Some(result) = with_app(|a| a.act(id)) {

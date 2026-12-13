@@ -116,6 +116,9 @@ type Status = {
   duration: number;
   key: number;
   failed: boolean;
+  queued: number;
+  completed: number;
+  failure?: string;
 };
 import { Editor } from "./Editor";
 type Item = {
@@ -146,8 +149,7 @@ type Reply = {
   view?: View;
   items?: Item[];
   count?: number;
-  saved?: string;
-  warning?: boolean;
+  accepted?: string;
 };
 type Op = Record<string, unknown>;
 declare global {
@@ -402,6 +404,7 @@ function App() {
   const selection = useRef(0);
   const seconds = useRef(60);
   const sort = useRef("contribution");
+  const libraryVersion = useRef(0);
   const tree = useRef(false),
     collapsed = useRef(new Set<string>());
   const busy = useRef(false),
@@ -429,6 +432,7 @@ function App() {
         op === "inspect" ||
         op === "pause" ||
         op === "save" ||
+        op === "retry" ||
         op === "duration" ||
         op === "shortcut"
       )
@@ -451,6 +455,17 @@ function App() {
       if (r.error) throw Error(r.error);
       if (op === "consent") return true;
       setStatus(r.status);
+      if (
+        op === "status" &&
+        active.current === 1 &&
+        queued.current.length === 0 &&
+        libraryVersion.current !== r.status.completed
+      ) {
+        void request("list", {
+          search: libraryQuery.current,
+          page: libraryPage.current,
+        });
+      }
       if (r.status.welcome) pinned.current = true;
       if (op !== "status") setError("");
       else setError((prev) => (prev.includes("Связь") ? "" : prev));
@@ -476,6 +491,7 @@ function App() {
         fetchRows(filter);
       }
       if (r.items) {
+        libraryVersion.current = r.status.completed;
         if (op === "annotate" || op === "delete") setEditor(undefined);
         if (fields.search !== libraryQuery.current) return false;
         libraryPage.current = r.page ?? 0;
@@ -484,12 +500,8 @@ function App() {
         setCount(r.count || 0);
         setPage(libraryPage.current);
       }
-      if (r.saved) {
-        setNotice(
-          r.warning
-            ? "Сохранено. Библиотека заполнена на 80%"
-            : "Снимок сохранён",
-        );
+      if (r.accepted) {
+        setNotice("Снимок принят в очередь");
         setTimeout(() => setNotice(""), 3200);
       }
       return true;
@@ -753,7 +765,13 @@ function App() {
         )}
         {s?.failed && (
           <div className="error">
-            Не удалось сохранить отметку. Повтори сохранение через меню в трее.
+            Очередь остановлена ({s.queued}). {s.failure}
+            <button onClick={() => request("retry")}>Повторить запись</button>
+          </div>
+        )}
+        {!!s?.queued && !s.failed && (
+          <div role="status">
+            Сохранение · осталось снимков в очереди {s.queued}
           </div>
         )}
         {tab === 0 && (
@@ -793,7 +811,13 @@ function App() {
               {!item && (
                 <button
                   className="primary"
-                  disabled={!v || selecting || !!error}
+                  disabled={
+                    !v ||
+                    selecting ||
+                    !!error ||
+                    s?.failed ||
+                    (s?.queued ?? 0) >= 3
+                  }
                   onClick={() => {
                     if (selecting) return;
                     hold();

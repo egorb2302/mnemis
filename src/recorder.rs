@@ -62,7 +62,9 @@ pub struct Recorder {
     clock: Instant,
     sampler: Option<JoinHandle<()>>,
     writer: Option<JoinHandle<Outcome>>,
-    retry: Option<Arc<Snapshot>>,
+    queue: std::collections::VecDeque<Arc<Snapshot>>,
+    failure: Option<String>,
+    completed: u64,
     last: Option<Instant>,
     dir: PathBuf,
 }
@@ -79,7 +81,7 @@ pub struct Saved {
 pub enum Capture {
     Started,
     Duplicate,
-    Busy,
+    Queued,
     Paused,
     RetryPending,
 }
@@ -107,7 +109,9 @@ impl Recorder {
             clock,
             sampler: Some(sampler),
             writer: None,
-            retry: None,
+            queue: Default::default(),
+            failure: None,
+            completed: 0,
             last: None,
             dir,
         })
@@ -172,18 +176,57 @@ impl Recorder {
         self.writer.is_some()
     }
     pub fn pending(&self) -> bool {
-        self.retry.is_some()
+        self.failure.is_some()
     }
-    pub fn discard(&mut self) {
-        self.retry = None;
-        self.last = None
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
+    pub fn completed(&self) -> u64 {
+        self.completed
+    }
+    pub fn failed_id(&self) -> Option<u128> {
+        self.queue
+            .front()
+            .filter(|_| self.pending())
+            .map(|s| s.id())
+    }
+    pub fn discard(&mut self) -> io::Result<()> {
+        if self.pending() {
+            self.queue.pop_front();
+            self.last = None;
+            self.failure = None;
+            if !self.queue.is_empty() {
+                self.retry_save()?
+            }
+        }
+        Ok(())
+    }
+    pub fn enqueue(&mut self, snapshot: Arc<Snapshot>) -> io::Result<Capture> {
+        if self.pending() {
+            return Ok(Capture::RetryPending);
+        }
+        if self.queue.iter().any(|x| x.id() == snapshot.id()) {
+            return Ok(Capture::Duplicate);
+        }
+        let bytes = self.queue.iter().map(|x| x.view().size).sum::<usize>();
+        if self.queued() >= 3 || snapshot.view().size + bytes > crate::snapshot::BUDGET {
+            return Err(io::Error::other(
+                "Очередь заполнена. Дождись записи или выбери меньший интервал",
+            ));
+        }
+        self.queue.push_back(snapshot);
+        if self.saving() {
+            return Ok(Capture::Queued);
+        }
+        self.retry_save()?;
+        Ok(Capture::Started)
     }
     pub fn capture(&mut self, seconds: u64) -> io::Result<Capture> {
         let now = Instant::now();
         let at = now.duration_since(self.clock).as_micros() as u64;
-        if self.saving() {
-            return Ok(Capture::Busy);
-        }
         if self.pending() {
             return Ok(Capture::RetryPending);
         }
@@ -200,30 +243,38 @@ impl Recorder {
             }
             state.history.recent_for(at, seconds)?
         };
-        self.retry = Some(Arc::new(snapshot));
-        self.retry_save()?;
+        let accepted = self.enqueue(Arc::new(snapshot))?;
         self.last = Some(now);
-        Ok(Capture::Started)
+        Ok(accepted)
     }
     pub fn retry_save(&mut self) -> io::Result<()> {
         if self.saving() {
             return Err(io::Error::other("Сохранение уже идёт"));
         }
         let snapshot = self
-            .retry
-            .clone()
+            .queue
+            .front()
+            .cloned()
             .ok_or_else(|| io::Error::other("Нет снимка для повтора"))?;
         let dir = self.dir.clone();
-        self.writer = Some(thread::Builder::new().name("mnemis-writer".into()).spawn(
-            move || {
-                let title = format!("Быстрая отметка · {:08x}", snapshot.id() as u32);
-                let result = Library::open(dir)
-                    .and_then(|mut db| db.save(&snapshot, &title))
-                    .map_err(|e| e.to_string());
-                Outcome { snapshot, result }
-            },
-        )?);
-        self.retry = None;
+        self.writer = Some(
+            thread::Builder::new()
+                .name("mnemis-writer".into())
+                .spawn(move || {
+                    let (a, b) = snapshot.bounds();
+                    let title = if snapshot.marker().is_some() {
+                        format!("Быстрая отметка · {:08x}", snapshot.id() as u32)
+                    } else {
+                        format!("История · {a}–{b} с")
+                    };
+                    let result = Library::open(dir)
+                        .and_then(|mut db| db.save(&snapshot, &title))
+                        .map_err(|e| e.to_string());
+                    Outcome { snapshot, result }
+                })
+                .inspect_err(|e| self.failure = Some(e.to_string()))?,
+        );
+        self.failure = None;
         Ok(())
     }
     pub fn poll(&mut self) -> Option<Result<Saved, String>> {
@@ -233,18 +284,24 @@ impl Recorder {
         Some(self.finish())
     }
     fn finish(&mut self) -> Result<Saved, String> {
-        let Outcome { snapshot, result } = self
-            .writer
-            .take()
-            .unwrap()
-            .join()
-            .map_err(|_| "Поток сохранения остановлен")?;
+        let Outcome { snapshot, result } = self.writer.take().unwrap().join().map_err(|_| {
+            let error = "Поток сохранения остановлен".to_string();
+            self.failure = Some(error.clone());
+            error
+        })?;
         match result {
             Err(e) => {
-                self.retry = Some(snapshot);
+                self.failure = Some(e.clone());
                 Err(e)
             }
             Ok(receipt) => {
+                self.completed += 1;
+                self.queue.pop_front();
+                if !self.queue.is_empty() {
+                    self.retry_save().map_err(|e| {
+                        format!("Предыдущий снимок записан, следующий ожидает повтора. {e}")
+                    })?;
+                }
                 let (from, to) = snapshot.bounds();
                 let (a, b) = snapshot
                     .view()
@@ -253,7 +310,11 @@ impl Recorder {
                 Ok(Saved {
                     receipt,
                     duration_ms: (b.frame.end - a.frame.start) / 1000,
-                    lag_ms: snapshot.marker().unwrap().saturating_sub(b.frame.end) / 1000,
+                    lag_ms: snapshot
+                        .marker()
+                        .unwrap_or(b.frame.end)
+                        .saturating_sub(b.frame.end)
+                        / 1000,
                 })
             }
         }
@@ -265,7 +326,7 @@ impl Drop for Recorder {
         if let Some(t) = self.sampler.take() {
             let _ = t.join();
         }
-        if self.saving() {
+        while self.saving() {
             let _ = self.finish();
         }
     }

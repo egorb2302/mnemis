@@ -186,7 +186,7 @@ impl Menu {
         add(
             SAVE,
             &format!("Сохранить последние {} с", s.duration),
-            if s.paused || app.recorder.saving() || app.recorder.pending() {
+            if s.paused || app.recorder.queued() >= 3 || app.recorder.pending() {
                 MF_GRAYED
             } else {
                 0

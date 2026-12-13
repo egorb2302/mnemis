@@ -42,6 +42,8 @@ pub fn welcome(path: PathBuf) -> io::Result<bool> {
 }
 type Result<T> = std::result::Result<T, String>;
 enum Operation {
+    Enqueue(Arc<Snapshot>),
+    Retry,
     Label(u128, mnemis::history::Key, Option<String>),
     Status,
     Preview,
@@ -170,6 +172,15 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
+            Operation::Retry => self.recorder.retry_save()?,
+            Operation::Enqueue(s) => {
+                if self.exit_after_save {
+                    return Err("Идёт завершение приложения".into());
+                }
+                if self.recorder.enqueue(s)? == Capture::RetryPending {
+                    return Err("Сначала повтори сохранение снимка с ошибкой".into());
+                }
+            }
             Operation::Label(session, key, value) => self.recorder.label(session, key, value)?,
             Operation::Preview => {
                 if self.recorder.frames() > 0 {
@@ -190,7 +201,7 @@ impl App {
         }
         Ok(Reply {
             snapshot,
-            state: json!({"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending()}),
+            state: json!({"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed()}),
         })
     }
 }
@@ -201,7 +212,7 @@ struct Channel {
     dir: PathBuf,
     cache: Option<Snapshot>,
     previous: Option<Snapshot>,
-    last_save: Option<(u128, Snapshot)>,
+    last_save: Option<(u128, Arc<Snapshot>)>,
     active: Arc<Mutex<bool>>,
     source: String,
 }
@@ -302,6 +313,7 @@ impl Channel {
         }
         let action = match op {
             "live" => Operation::Preview,
+            "retry" => Operation::Retry,
             "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label" => {
                 Operation::Status
             }
@@ -449,17 +461,16 @@ impl Channel {
                         .as_ref()
                         .is_some_and(|(id, snap)| *id == s.id() && snap.bounds() == (a, b))
                     {
-                        self.last_save = Some((s.id(), s.view().freeze(a, b, None)?));
+                        self.last_save = Some((s.id(), Arc::new(s.view().freeze(a, b, None)?)));
                     }
                     let frozen = &self.last_save.as_ref().unwrap().1;
-                    let title = format!("История · {a}–{b} с");
                     let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
                     if !*active {
                         return Err("Сеанс завершён".into());
                     }
-                    let receipt = Library::open(&self.dir)?.save(frozen, &title)?;
-                    out["saved"] = json!(receipt.id);
-                    out["warning"] = json!(receipt.warning);
+                    drop(active);
+                    out["status"] = self.control(Operation::Enqueue(frozen.clone()))?.state;
+                    out["accepted"] = json!(format!("{:032x}", frozen.id()));
                     return Ok(out);
                 }
             }

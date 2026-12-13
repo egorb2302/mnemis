@@ -91,14 +91,32 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
         c.respond(&Value::Null, blank(), "inspect", "", "unknown", range)
             .is_err()
     );
+    let (tx, rx) = mpsc::sync_channel::<Call>(1);
+    c.tx = tx;
+    let dest = dir.clone();
+    let worker = thread::spawn(move || {
+        let mut recorder = Recorder::start(dest, true).unwrap();
+        for _ in 0..2 {
+            let call = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            let Operation::Enqueue(snapshot) = call.op else {
+                panic!()
+            };
+            recorder.enqueue(snapshot).unwrap();
+            assert!(call.result.send(Ok(blank())).is_ok());
+        }
+    });
     let mut save = || c.respond(&Value::Null, blank(), "save", "", rev, range);
     let first = save()?;
-    assert_eq!(first["saved"], save()?["saved"]);
+    assert_eq!(first["accepted"], save()?["accepted"]);
+    worker.join().unwrap();
     let db = Library::open(&dir)?;
     assert_eq!(db.list()?.len(), 1);
-    assert_eq!(db.load(first["saved"].as_str().unwrap())?.bounds(), (1, 3));
+    assert_eq!(
+        db.load(first["accepted"].as_str().unwrap())?.bounds(),
+        (1, 3)
+    );
     drop(db);
-    let id = first["saved"].as_str().unwrap();
+    let id = first["accepted"].as_str().unwrap();
     let saved = c.respond(&Value::Null, blank(), "open", id, "", None)?;
     let revision = saved["view"]["revision"].as_str().unwrap();
     let edit = json!({"key":"42-7","value":"Build"});
