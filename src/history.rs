@@ -1,5 +1,6 @@
 use crate::win::*;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 pub type Key = (u32, u64);
 #[derive(Default, Clone)]
 pub struct Card {
@@ -19,7 +20,7 @@ pub struct Tick {
 }
 pub struct History {
     pub id: u128,
-    pub ticks: VecDeque<Tick>,
+    pub ticks: VecDeque<Arc<Tick>>,
     pub cards: HashMap<Key, Card>,
     pub jumps: u64,
     pub gaps: u64,
@@ -99,12 +100,12 @@ impl History {
             + size_of::<Tick>()
             + unknown.capacity() * size_of::<u32>();
         let time = f.start;
-        self.ticks.push_back(Tick {
+        self.ticks.push_back(Arc::new(Tick {
             frame: f,
             segment: self.gaps,
             rows,
             unknown,
-        });
+        }));
         while self.ticks.len() > 1
             && (self.size + self.cards.len() * 320 > 32 * 1024 * 1024
                 || time.saturating_sub(self.ticks.front().unwrap().frame.start) >= 1_200_000_000)
@@ -233,7 +234,14 @@ impl History {
         let mut out = HashMap::<Key, Stats>::new();
         let mut prev: Option<&Tick> = None;
         let mut before: HashMap<Key, Counters> = HashMap::new();
-        for tick in &self.ticks {
+        let start = self
+            .ticks
+            .partition_point(|t| t.frame.start < lo)
+            .saturating_sub(2);
+        for tick in self.ticks.iter().skip(start) {
+            if prev.is_some_and(|p| p.frame.start > hi) {
+                break;
+            }
             let f = &tick.frame;
             let adjacent = prev.filter(|p| p.segment == tick.segment);
             let same = adjacent.is_some_and(|p| p.frame.cores == f.cores && f.cores > 0);

@@ -36,6 +36,28 @@ impl Snapshot {
     }
 }
 impl History {
+    pub fn overview(&self) -> io::Result<Snapshot> {
+        let first = self
+            .ticks
+            .front()
+            .ok_or_else(|| invalid("История пока пустая"))?;
+        let last = self.ticks.back().unwrap();
+        Ok(Snapshot {
+            id: uuid()?,
+            from: first.frame.seq,
+            to: last.frame.seq,
+            marker: None,
+            data: History {
+                id: self.id,
+                ticks: self.ticks.clone(),
+                cards: self.cards.clone(),
+                jumps: self.jumps,
+                gaps: last.segment - first.segment,
+                evicted: self.evicted,
+                size: self.size,
+            },
+        })
+    }
     pub fn interval(&self, from: u64, to: u64) -> io::Result<(&Tick, &Tick)> {
         if from > to {
             return Err(invalid("Границы интервала перепутаны"));
@@ -44,6 +66,7 @@ impl History {
             self.ticks
                 .iter()
                 .find(|t| t.frame.seq == s)
+                .map(AsRef::as_ref)
                 .ok_or_else(|| invalid("Граница отсутствует в истории"))
         };
         Ok((at(from)?, at(to)?))
@@ -72,7 +95,7 @@ impl History {
         }
         let mut size = 0usize;
         let mut cards = HashMap::new();
-        let mut ticks = VecDeque::new();
+        let mut ticks: VecDeque<std::sync::Arc<Tick>> = VecDeque::new();
         let limit = || invalid("Снимок превышает 16 МиБ. Выбери меньший интервал");
         let mut jumps = 0;
         for t in &self.ticks {
@@ -91,6 +114,7 @@ impl History {
             }
             let mut copy = t.clone();
             if guard {
+                let copy = std::sync::Arc::make_mut(&mut copy);
                 let edge = if s < from { a } else { b };
                 let keys: std::collections::HashSet<_> = edge.rows.iter().map(|r| r.0).collect();
                 copy.rows.retain(|r| keys.contains(&r.0));

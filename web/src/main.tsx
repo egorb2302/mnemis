@@ -25,6 +25,7 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import "./main.css";
+import { fit, zoom, type Bounds } from "./window";
 
 type Sample = {
   seq: number;
@@ -51,6 +52,7 @@ type Row = {
   state: string;
 };
 type View = {
+  timeline: number[];
   points: Sample[];
   rows: Row[];
   count: number;
@@ -135,11 +137,25 @@ function Timeline({
   view,
   choose,
   hold,
+  scale,
 }: {
   view: View;
   choose: (a: number, b: number) => void;
   hold: () => void;
+  scale: (factor: number, pivot: number) => void;
 }) {
+  const scrub = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrub.current!;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      scale(e.deltaY > 0 ? 2 : 0.5, (e.clientX - rect.left) / rect.width);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [scale]);
   const p = view.points,
     n = p.length - 1;
   const [cursor, setCursor] = useState<number>(),
@@ -248,6 +264,7 @@ function Timeline({
       })}
       <div
         className="scrub"
+        ref={scrub}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           hold();
@@ -309,6 +326,7 @@ function App() {
     [notice, setNotice] = useState("");
   const [selecting, setSelecting] = useState(false);
   const selection = useRef(0);
+  const seconds = useRef(60);
   const busy = useRef(false),
     queued = useRef<Array<{ tag: string; run: () => void }>>([]),
     pinned = useRef(false),
@@ -341,7 +359,11 @@ function App() {
     busy.current = true;
     try {
       const r = await window.__TAURI__.core.invoke("request", {
-        payload: { op, ...fields },
+        payload: {
+          op,
+          ...fields,
+          ...(op === "live" ? { seconds: seconds.current } : {}),
+        },
       });
       if (r.error) throw Error(r.error);
       setStatus(r.status);
@@ -421,7 +443,38 @@ function App() {
     revision: v?.revision,
     from: v?.from,
     to: v?.to,
+    window: v ? [v.points[0].seq, v.points.at(-1)!.seq] : undefined,
   };
+  const left = v?.points[0].seq ?? 0,
+    right = v?.points.at(-1)?.seq ?? 0;
+  const oldest = v?.timeline[0] ?? 0,
+    newest = v?.timeline.at(-1) ?? 0;
+  const span = right - left;
+  function move(window: Bounds) {
+    if (!v) return;
+    hold();
+    setSelecting(true);
+    void request("inspect", {
+      ...fixed,
+      window,
+      from: window[0],
+      to: window[1],
+      page: 0,
+      search: filter,
+      selection: ++selection.current,
+    });
+  }
+  function scale(factor: number, pivot = 0.5) {
+    if (!v || oldest === newest || (span <= 2 && factor < 1)) return;
+    move(zoom(v.timeline, [left, right], factor, pivot));
+  }
+  function preset(sec: number) {
+    if (!v) return;
+    if (!item && !frozen) {
+      seconds.current = sec;
+      navigate(0);
+    } else move(fit(v.timeline, right - sec, sec));
+  }
   function fetchRows(search: string, page = 0, from = v?.from, to = v?.to) {
     if (!v) return;
     setSelecting(true);
@@ -557,7 +610,9 @@ function App() {
                     ? clock(v.points.find((p) => p.seq === v.from)!) +
                       " – " +
                       clock(v.points.find((p) => p.seq === v.to)!)
-                    : "Последние 2 минуты"}
+                    : v
+                      ? clock(v.points[0]) + " – " + clock(v.points.at(-1)!)
+                      : "Сбор данных"}
                 </span>
               )}
               <div className="spacer" />
@@ -591,9 +646,71 @@ function App() {
             ) : (
               <>
                 <section>
+                  <div className="zoom">
+                    {[60, 300, 1200].map((sec) => (
+                      <button
+                        key={sec}
+                        className={
+                          !item && !frozen
+                            ? seconds.current === sec
+                              ? "chosen"
+                              : ""
+                            : span === sec
+                              ? "chosen"
+                              : ""
+                        }
+                        onClick={() => preset(sec)}
+                      >
+                        {sec / 60} мин
+                      </button>
+                    ))}
+                    <button
+                      aria-label="Раньше"
+                      disabled={left === oldest}
+                      onClick={() => move(fit(v.timeline, left - span, span))}
+                    >
+                      <ChevronLeft />
+                    </button>
+                    <input
+                      type="range"
+                      min={oldest}
+                      max={newest - span}
+                      value={left}
+                      disabled={span >= newest - oldest}
+                      aria-label="Начало видимого интервала"
+                      onChange={(e) =>
+                        move(fit(v.timeline, Number(e.target.value), span))
+                      }
+                    />
+                    <button
+                      aria-label="Позже"
+                      disabled={right === newest}
+                      onClick={() => move(fit(v.timeline, right, span))}
+                    >
+                      <ChevronRight />
+                    </button>
+                    <button
+                      aria-label="Уменьшить масштаб"
+                      disabled={span >= newest - oldest}
+                      onClick={() => scale(2)}
+                    >
+                      −
+                    </button>
+                    <button
+                      aria-label="Увеличить масштаб"
+                      disabled={span <= 2}
+                      onClick={() => scale(0.5)}
+                    >
+                      +
+                    </button>
+                    <button onClick={() => move([oldest, newest])}>
+                      Вся история
+                    </button>
+                  </div>
                   <Timeline
                     view={v}
                     hold={hold}
+                    scale={scale}
                     choose={(a, b) => fetchRows(filter, 0, a, b)}
                   />
                   <div className="tools">

@@ -45,7 +45,39 @@ pub fn render(
     search: &str,
     page: usize,
 ) -> io::Result<Value> {
-    let (from, to) = s.bounds();
+    render_window(s, None, None, selection, search, page)
+}
+pub fn render_window(
+    s: &Snapshot,
+    window: Option<(u64, u64)>,
+    seconds: Option<u64>,
+    selection: Option<(u64, u64)>,
+    search: &str,
+    page: usize,
+) -> io::Result<Value> {
+    let (first, last) = s.bounds();
+    let all: Vec<_> = s
+        .view()
+        .ticks
+        .iter()
+        .map(|t| t.frame.seq)
+        .filter(|v| (first..=last).contains(v))
+        .collect();
+    let (from, to) = if let Some(sec) = seconds {
+        if !(1..=1200).contains(&sec) {
+            return Err(io::Error::other("Недопустимый масштаб"));
+        }
+        (
+            all[all.partition_point(|v| *v < last.saturating_sub(sec))],
+            last,
+        )
+    } else {
+        window.unwrap_or((first, last))
+    };
+    if from < first || to > last || from > to {
+        return Err(io::Error::other("Окно вне записи"));
+    }
+    s.view().interval(from, to)?;
     let (a, b) = selection.unwrap_or((from, to));
     if a < from || b > to || a > b || search.len() > 512 || page > 4096 {
         return Err(io::Error::other(
@@ -63,7 +95,7 @@ pub fn render(
         if (from..=to).contains(&t.frame.seq) {
             points.push(point(prev, t))
         }
-        prev = Some(t)
+        prev = Some(t.as_ref())
     }
     let q = search.to_lowercase();
     let mut matches: Vec<_> = stats
@@ -83,6 +115,6 @@ pub fn render(
  json!({"pid":key.0,"key":format!("{}-{}",key.0,key.1),"name":c.name,"parent":parent,"cpu":r.cpu.avg(),"seen":r.cpu.us as f64/1e6,"peak":r.peak,"read":rate(r.bytes[0],r.io_us[0]),"write":rate(r.bytes[1],r.io_us[1]),"state":c.state(r.last_seen,right.frame.start,hi)})
  }).collect();
     Ok(
-        json!({"points":points,"rows":rows,"count":matches.len(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
+        json!({"timeline":all,"points":points,"rows":rows,"count":matches.len(),"from":a,"to":b,"duration":(hi-lo) as f64/1e6,"average":sys.avg(),"coverage":sys.coverage(hi-lo),"gaps":right.segment-left.segment,"revision":format!("{:032x}",s.id())}),
     )
 }

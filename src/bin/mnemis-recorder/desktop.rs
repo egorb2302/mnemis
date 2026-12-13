@@ -143,7 +143,7 @@ impl App {
             Operation::Status => (),
             Operation::Preview => {
                 if self.recorder.frames() > 0 {
-                    snapshot = Some(self.recorder.preview()?)
+                    snapshot = Some(self.recorder.overview()?)
                 }
             }
             Operation::Pause(v) => {
@@ -325,8 +325,19 @@ impl Channel {
             _ => return Ok(out),
         }
         if let Some(s) = &self.cache {
-            out["view"] = view::render(
+            let window = q
+                .get("window")
+                .map(|v| serde_json::from_value::<(u64, u64)>(v.clone()))
+                .transpose()?;
+            let seconds = if op == "live" {
+                Some(q["seconds"].as_u64().unwrap_or(60))
+            } else {
+                None
+            };
+            out["view"] = view::render_window(
                 s,
+                window,
+                seconds,
                 bounds,
                 q["search"].as_str().unwrap_or(""),
                 q["page"].as_u64().unwrap_or(0) as usize,

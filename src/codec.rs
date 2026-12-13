@@ -185,7 +185,7 @@ impl Snapshot {
             }
             keys.push(key);
         }
-        let mut ticks: VecDeque<Tick> = VecDeque::new();
+        let mut ticks: VecDeque<std::sync::Arc<Tick>> = VecDeque::new();
         for _ in 0..count(r, 1202)? {
             let segment = u64::get(r)?;
             let frame = Frame {
@@ -232,12 +232,12 @@ impl Snapshot {
                 }
                 rows.push((key, v))
             }
-            ticks.push_back(Tick {
+            ticks.push_back(std::sync::Arc::new(Tick {
                 frame,
                 segment,
                 rows,
                 unknown,
-            });
+            }));
         }
         let data = History {
             id: session,

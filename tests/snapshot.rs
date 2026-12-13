@@ -26,6 +26,39 @@ fn tick(i: u64) -> Frame {
     }
 }
 #[test]
+fn overview_shares_frames_and_keeps_exact_bounds_after_eviction() {
+    let mut h = History::new().unwrap();
+    for i in 0..=1200 {
+        let mut f = tick(i);
+        for pid in 2..=190 {
+            let mut r = f.rows[0].clone();
+            r.pid = pid;
+            f.rows.push(r);
+        }
+        h.push(f, false)
+    }
+    let snap = h.overview().unwrap();
+    assert_eq!(snap.bounds(), (1, 1200));
+    assert!(std::sync::Arc::ptr_eq(&snap.view().ticks[0], &h.ticks[0]));
+    let live = mnemis::view::render_window(&snap, None, Some(60), None, "", 0).unwrap();
+    assert_eq!(live["timeline"].as_array().unwrap().len(), 1200);
+    assert_eq!(live["from"], 1140);
+    assert_eq!(live["points"].as_array().unwrap().len(), 61);
+    let overview = mnemis::view::render_window(&snap, None, Some(1200), None, "", 0).unwrap();
+    assert_eq!(overview["points"].as_array().unwrap().len(), 1200);
+    assert!(serde_json::to_vec(&overview).unwrap().len() < mnemis::wire::RESPONSE);
+    h.push(tick(2500), false);
+    assert_eq!(h.ticks.len(), 1);
+    let early =
+        mnemis::view::render_window(&snap, Some((1, 61)), None, Some((4, 16)), "", 0).unwrap();
+    assert_eq!(early["from"], 4);
+    assert_eq!(early["to"], 16);
+    assert_eq!(early["points"][0]["seq"], 1);
+    assert!(mnemis::view::render_window(&snap, Some((1, 61)), None, Some((4, 62)), "", 0).is_err());
+    assert!(snap.view().freeze(1, 1200, None).is_err());
+    assert_eq!(snap.view().freeze(4, 16, None).unwrap().bounds(), (4, 16));
+}
+#[test]
 fn io_partial() {
     let mut h = History::new().unwrap();
     for i in [0, 1] {

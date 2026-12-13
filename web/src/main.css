@@ -587,3 +587,34 @@ aside strong {
     min-height: 64px;
   }
 }
+.zoom {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px 6px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.zoom input {
+  flex: 1;
+  min-width: 40px;
+  height: 4px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.zoom button {
+  min-height: 28px;
+  min-width: 30px;
+  padding: 0 9px;
+  border-color: transparent;
+  background: #f3f6fa;
+}
+.zoom button:not(:disabled):hover,
+.zoom button.chosen {
+  color: #185da0;
+  background: #e4efff;
+  border-color: #c3d9f3;
+}
+.zoom input:disabled {
+  cursor: default;
+}

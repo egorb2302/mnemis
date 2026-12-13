@@ -150,6 +150,9 @@ impl Recorder {
             .end;
         s.history.recent(end)
     }
+    pub fn overview(&self) -> io::Result<Snapshot> {
+        self.shared.0.lock().unwrap().history.overview()
+    }
     pub fn saving(&self) -> bool {
         self.writer.is_some()
     }
