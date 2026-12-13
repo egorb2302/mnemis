@@ -170,6 +170,7 @@ impl Snapshot {
                 .map(|i| keys.get(i as usize).copied().ok_or_else(bad))
                 .transpose()?;
             let c = Card {
+                label: None,
                 name,
                 parent,
                 linked_at: Option::get(r)?,

@@ -14,6 +14,7 @@ use std::{
 pub const POLL: u32 = WM_APP + 14;
 type Result<T> = std::result::Result<T, String>;
 enum Operation {
+    Label(u128, mnemis::history::Key, Option<String>),
     Status,
     Preview,
     Pause(bool),
@@ -141,6 +142,7 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
+            Operation::Label(session, key, value) => self.recorder.label(session, key, value)?,
             Operation::Preview => {
                 if self.recorder.frames() > 0 {
                     snapshot = Some(self.recorder.overview()?)
@@ -228,7 +230,7 @@ impl Channel {
         };
         let action = match op {
             "live" => Operation::Preview,
-            "status" | "list" | "open" | "inspect" | "save" => Operation::Status,
+            "status" | "list" | "open" | "inspect" | "save" | "label" => Operation::Status,
             "pause" => Operation::Pause(q["paused"].as_bool().ok_or("Не указано состояние")?),
             "duration" => match q["value"].as_u64() {
                 Some(v @ (30 | 60 | 120)) => Operation::Duration(v as usize),
@@ -282,7 +284,7 @@ impl Channel {
                 self.cache = Some(s);
                 self.source = source.into();
             }
-            "inspect" | "save" => {
+            "inspect" | "save" | "label" => {
                 if source.is_empty()
                     && self
                         .previous
@@ -294,6 +296,31 @@ impl Channel {
                 let s = self.cache.as_ref().ok_or("Обнови историю")?;
                 if format!("{:032x}", s.id()) != revision || source != self.source {
                     return Err("Интервал изменился. Обнови историю.".into());
+                }
+                if op == "label" {
+                    let raw = q["key"].as_str().ok_or("Не указан запуск")?;
+                    let (pid, born) = raw.split_once('-').ok_or("Неверный запуск")?;
+                    let key = (pid.parse::<u32>()?, born.parse::<u64>()?);
+                    let value: Option<String> =
+                        serde_json::from_value(q.get("value").ok_or("Нет метки")?.clone())?;
+                    s.view().check_label(key, value.as_deref())?;
+                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    if !*active {
+                        return Err("Сеанс завершён".into());
+                    }
+                    if source.is_empty() {
+                        drop(active);
+                        self.control(Operation::Label(s.view().id, key, value.clone()))?;
+                        self.cache.as_mut().unwrap().set_label(key, value)?;
+                        self.last_save = None;
+                    } else {
+                        Library::open(&self.dir)?.edit_label(
+                            self.cache.as_mut().unwrap(),
+                            key,
+                            value,
+                        )?;
+                    }
+                    return Ok(out);
                 }
                 if op == "save" {
                     if !self.source.is_empty() {

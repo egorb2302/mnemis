@@ -52,6 +52,10 @@ type Row = {
   depth: number;
   children: number;
   ancestor: boolean;
+  label: string | null;
+  chain: number[];
+  manual: boolean;
+  descendants: number;
   folded: boolean;
   started: number;
   first: number | null;
@@ -337,6 +341,14 @@ function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [selecting, setSelecting] = useState(false);
+  const [draft, setDraft] = useState(""),
+    [editing, setEditing] = useState(false),
+    [savingLabel, setSavingLabel] = useState(false);
+  function label(value: string | null) {
+    if (!detail || savingLabel) return;
+    setSavingLabel(true);
+    void request("label", { ...fixed, key: detail.key, value });
+  }
   const selection = useRef(0);
   const seconds = useRef(60);
   const tree = useRef(false),
@@ -361,6 +373,7 @@ function App() {
   async function request(op: string, fields: Op = {}, opened?: Item) {
     if (busy.current) {
       if (
+        op === "label" ||
         op === "inspect" ||
         op === "pause" ||
         op === "save" ||
@@ -403,6 +416,10 @@ function App() {
         setView(r.view);
         setPage(Number(fields.page || 0));
       }
+      if (op === "label") {
+        setDetail(undefined);
+        fetchRows(filter);
+      }
       if (r.items) {
         setItems(r.items);
         setCount(r.count || 0);
@@ -423,6 +440,7 @@ function App() {
     } finally {
       if (op === "inspect" && fields.selection === selection.current)
         setSelecting(false);
+      if (op === "label") setSavingLabel(false);
       busy.current = false;
       queued.current.shift()?.run();
     }
@@ -552,11 +570,11 @@ function App() {
   };
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDetail(undefined);
+      if (e.key === "Escape" && !savingLabel) setDetail(undefined);
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, []);
+  }, [savingLabel]);
   const status = error.includes("Связь")
     ? "Нет связи"
     : !s
@@ -787,7 +805,7 @@ function App() {
                   <label className="search">
                     <Search />
                     <input
-                      placeholder="Имя процесса или PID"
+                      placeholder="Имя, PID или метка"
                       value={filter}
                       onChange={(e) => find(e.target.value)}
                     />
@@ -838,6 +856,8 @@ function App() {
                         }
                         onClick={() => {
                           hold();
+                          setEditing(false);
+                          setDraft(r.manual ? (r.label ?? "") : "");
                           setDetail(r);
                         }}
                       >
@@ -848,7 +868,12 @@ function App() {
                           >
                             {r.name[0]?.toUpperCase()}
                           </span>
-                          <strong>{r.name}</strong>
+                          <strong
+                            title={r.label ? r.name + " · " + r.label : r.name}
+                          >
+                            {r.name}
+                            {r.label && <em className="runLabel">{r.label}</em>}
+                          </strong>
                           <small>{r.pid}</small>
                         </span>
                         <span>{r.cpu == null ? "—" : num(r.cpu) + "%"}</span>
@@ -989,15 +1014,89 @@ function App() {
         </div>
       )}
       {detail && (
-        <div className="shade" onClick={() => setDetail(undefined)}>
+        <div
+          className="shade"
+          onClick={() => !savingLabel && setDetail(undefined)}
+        >
           <aside onClick={(e) => e.stopPropagation()}>
-            <button className="icon" onClick={() => setDetail(undefined)}>
+            <button
+              className="icon"
+              disabled={savingLabel}
+              onClick={() => setDetail(undefined)}
+            >
               <X />
             </button>
             <h2>{detail.name}</h2>
             <p>
               PID {detail.pid} · {detail.state}
             </p>
+            <section className="labels">
+              <b>{detail.label ?? "Без метки"}</b>
+              {detail.label &&
+                (detail.manual ? (
+                  <small>Назван вручную</small>
+                ) : (
+                  <details>
+                    <summary>По дереву процессов</summary>PID{" "}
+                    {detail.chain.join(" → ")}
+                  </details>
+                ))}
+              {editing ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    label(draft.trim());
+                  }}
+                >
+                  <input
+                    aria-label="Метка запуска"
+                    placeholder="Например, сборка проекта"
+                    autoFocus
+                    maxLength={64}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <small>
+                    Потомков за интервал — {detail.descendants}. Общий терминал
+                    или IDE может объединять разные задачи. Вложенные метки
+                    сохранятся.
+                  </small>
+                  <small>
+                    {item
+                      ? "Изменения останутся в этом снимке."
+                      : "Метка действует в текущей истории и попадёт в новые снимки."}
+                  </small>
+                  <button disabled={!draft.trim() || savingLabel} type="submit">
+                    Сохранить метку
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingLabel}
+                    onClick={() => setEditing(false)}
+                  >
+                    Отмена
+                  </button>
+                </form>
+              ) : (
+                <section>
+                  <button
+                    disabled={savingLabel || selecting}
+                    onClick={() => setEditing(true)}
+                  >
+                    {detail.manual ? "Изменить метку" : "Назвать запуск"}
+                  </button>
+                  {detail.manual && (
+                    <button
+                      disabled={savingLabel || selecting}
+                      onClick={() => label(null)}
+                    >
+                      Снять метку
+                    </button>
+                  )}
+                </section>
+              )}
+              {error && <small role="alert">{error}</small>}
+            </section>
             {[
               ["Запущен", new Date(detail.started).toLocaleString("ru-RU")],
               ["Родитель", detail.parent || "Неизвестен"],

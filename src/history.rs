@@ -4,6 +4,7 @@ use std::sync::Arc;
 pub type Key = (u32, u64);
 #[derive(Default, Clone)]
 pub struct Card {
+    pub label: Option<String>,
     pub name: String,
     pub parent: Option<Key>,
     pub linked_at: Option<u64>,
@@ -31,6 +32,38 @@ pub fn span(a: u64, b: u64) -> Option<u64> {
     b.checked_sub(a).filter(|v| (1..=2500000).contains(v))
 }
 impl History {
+    pub fn check_label(&self, key: Key, value: Option<&str>) -> std::io::Result<()> {
+        let c = self
+            .cards
+            .get(&key)
+            .ok_or_else(|| std::io::Error::other("Запуск уже вне истории"))?;
+        if let Some(name) = value {
+            if name.trim() != name
+                || name.is_empty()
+                || name.chars().count() > 64
+                || name.chars().any(char::is_control)
+            {
+                return Err(std::io::Error::other(
+                    "Метка должна содержать от 1 до 64 символов без управляющих знаков",
+                ));
+            }
+            if c.label.is_none() && self.cards.values().filter(|c| c.label.is_some()).count() >= 500
+            {
+                return Err(std::io::Error::other("Достигнут предел в 500 меток"));
+            }
+        }
+        Ok(())
+    }
+    pub fn label_root(&self, mut key: Key, end: u64) -> Option<Key> {
+        for _ in 0..64 {
+            let card = self.cards.get(&key)?;
+            if card.label.is_some() {
+                return Some(key);
+            }
+            key = card.parent_at(end)?;
+        }
+        None
+    }
     pub fn new() -> std::io::Result<Self> {
         Ok(Self {
             id: uuid()?,

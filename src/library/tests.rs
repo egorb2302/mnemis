@@ -51,6 +51,49 @@ fn fixture() -> Snapshot {
     h.recent(20_000_100).unwrap()
 }
 #[test]
+fn nested_labels_are_private_to_each_snapshot() -> Result<()> {
+    let dir = Temp::new();
+    let mut db = Library::open(&dir.0)?;
+    let mut live = fixture();
+    let mut original = Vec::new();
+    live.encode(&mut original)?;
+    let root = (1, 1);
+    let child = (2, 2);
+    let leaf = (3, 3);
+    for bad in ["", "  ", "a\nb", &"я".repeat(65)] {
+        assert!(live.set_label(root, Some(bad.into())).is_err());
+    }
+    live.set_label(root, Some("Terminal".into()))?;
+    live.set_label(child, Some("Build".into()))?;
+    let id = db.save(&live, "Demo")?.id;
+    live.set_label(root, None)?;
+    assert_eq!(live.view().label_root(leaf, u64::MAX), Some(child));
+    drop(db);
+    let mut db = Library::open(&dir.0)?;
+    let mut saved = db.load(&id)?;
+    let data = crate::view::render(&saved, None, "build", 0)?;
+    assert_eq!(data["rows"][1]["chain"], serde_json::json!([2, 3]));
+    assert_eq!(data["rows"][0]["manual"], true);
+    assert_eq!(data["rows"][1]["manual"], false);
+    db.edit_label(&mut saved, child, None)?;
+    assert_eq!(db.load(&id)?.view().label_root(leaf, u64::MAX), Some(root));
+    db.edit_label(&mut saved, root, Some("Other".into()))?;
+    assert!(db.save(&live, "Demo")?.existing);
+    let loaded = db.load(&id)?;
+    assert_eq!(loaded.view().cards[&root].label.as_deref(), Some("Other"));
+    let mut after = Vec::new();
+    loaded.encode(&mut after)?;
+    assert_eq!(original, after);
+    db.delete(&id, "Demo")?;
+    assert_eq!(
+        db.db
+            .query_row("SELECT count(*) FROM process_label", [], |r| r
+                .get::<_, i64>(0))?,
+        0
+    );
+    Ok(())
+}
+#[test]
 fn roundtrip_and_lost_ack() -> Result<()> {
     let dir = Temp::new();
     let mut l = Library::open(&dir.0)?;

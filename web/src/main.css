@@ -558,6 +558,48 @@ aside strong {
   text-align: right;
   max-width: 60%;
 }
+.runLabel {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: #2469ad;
+  font-style: normal;
+}
+.labels {
+  background: #eff5fc;
+  padding: 14px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.labels,
+.labels form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.labels summary {
+  cursor: pointer;
+  color: #2469ad;
+}
+.labels button {
+  float: none;
+  margin-right: 6px;
+}
+.labels input {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #ccd8e5;
+  border-radius: 6px;
+  font: inherit;
+}
+.labels small {
+  line-height: 1.45;
+  color: #455972;
+}
+.labels [role="alert"] {
+  color: #a22d36;
+}
 .notice {
   position: fixed;
   bottom: 24px;

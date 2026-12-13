@@ -93,8 +93,54 @@ CREATE TABLE metadata(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE,
 PRAGMA user_version=1;")?,
 1=>(),
 _=>return Err(VERSION.into())}
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS process_label(
+            id TEXT NOT NULL REFERENCES incident ON DELETE CASCADE,
+            pid INTEGER NOT NULL, born INTEGER NOT NULL, name TEXT NOT NULL,
+            updated INTEGER NOT NULL, PRIMARY KEY(id,pid,born)) WITHOUT ROWID;",
+        )?;
         tx.commit()?;
         Ok(Self { db, dir })
+    }
+    pub fn edit_label(
+        &mut self,
+        s: &mut Snapshot,
+        key: crate::history::Key,
+        value: Option<String>,
+    ) -> Result<()> {
+        s.data.check_label(key, value.as_deref())?;
+        let id = format!("{:032x}", s.id());
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.query_row("SELECT 1 FROM incident WHERE id=?1", [&id], |_| Ok(()))?;
+        tx.execute(
+            "DELETE FROM process_label WHERE id=?1 AND pid=?2 AND born=?3",
+            params![id, key.0, i64::try_from(key.1)?],
+        )?;
+        if let Some(name) = &value {
+            tx.execute(
+                "INSERT INTO process_label VALUES (?1,?2,?3,?4,?5)",
+                params![
+                    id,
+                    key.0,
+                    i64::try_from(key.1)?,
+                    name,
+                    i64::try_from(utc())?
+                ],
+            )?;
+            if tx.query_row(
+                "SELECT count(*) FROM process_label WHERE id=?1",
+                [&id],
+                |r| r.get::<_, i64>(0),
+            )? > 500
+            {
+                return Err("Достигнут предел в 500 меток".into());
+            }
+        }
+        tx.commit()?;
+        s.set_label(key, value)?;
+        Ok(())
     }
     pub fn save(&mut self, s: &Snapshot, title: &str) -> Result<Receipt> {
         self.store(s, title, available, QUOTA)
@@ -158,6 +204,19 @@ _=>return Err(VERSION.into())}
                 ],
             )?;
             tx.execute("INSERT INTO metadata VALUES (?1,?2)", params![id, title])?;
+            let mut labels = tx.prepare("INSERT INTO process_label VALUES (?1,?2,?3,?4,?5)")?;
+            let now = utc();
+            for (key, c) in &s.data.cards {
+                if let Some(name) = &c.label {
+                    labels.execute(params![
+                        id,
+                        key.0,
+                        i64::try_from(key.1)?,
+                        name,
+                        i64::try_from(now)?
+                    ])?;
+                }
+            }
             let mut insert = tx.prepare("INSERT INTO incident_chunk VALUES (?1,?2,?3)")?;
             for (n, part) in buf.chunks(CHUNK).enumerate() {
                 insert.execute(params![id, n as i64, part])?;
@@ -204,14 +263,23 @@ _=>return Err(VERSION.into())}
                 index += 1;
             }
         }
-        tx.commit()?;
         if buf.len() != n || Sha256::digest(&buf).as_slice() != digest {
             return Err(CORRUPT.into());
         }
-        let s = Snapshot::decode(&mut buf.as_slice())?;
+        let mut s = Snapshot::decode(&mut buf.as_slice())?;
         if format!("{:032x}", s.id()) != id || s.bounds() != (from, to) || s.data.gaps != gaps {
             return Err(CORRUPT.into());
         }
+        {
+            let mut labels = tx.prepare(
+                "SELECT pid,born,substr(name,1,65) FROM process_label WHERE id=?1 LIMIT 501",
+            )?;
+            let mut rows = labels.query([id])?;
+            while let Some(row) = rows.next()? {
+                s.set_label((row.get(0)?, natural(row, 1)?), Some(row.get(2)?))?;
+            }
+        }
+        tx.commit()?;
         Ok(s)
     }
     pub fn list(&self) -> Result<Vec<Entry>> {

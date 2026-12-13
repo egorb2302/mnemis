@@ -18,6 +18,11 @@ fn invalid(reason: &str) -> Error {
     Error::new(ErrorKind::InvalidInput, reason.to_owned())
 }
 impl Snapshot {
+    pub fn set_label(&mut self, key: Key, value: Option<String>) -> io::Result<()> {
+        self.data.check_label(key, value.as_deref())?;
+        self.data.cards.get_mut(&key).unwrap().label = value;
+        Ok(())
+    }
     pub fn id(&self) -> u128 {
         self.id
     }
@@ -148,7 +153,8 @@ impl History {
                             .cards
                             .get(&key)
                             .ok_or_else(|| invalid("Нет карточки процесса"))?;
-                        size += 320 + source.name.len();
+                        size +=
+                            320 + source.name.len() + source.label.as_ref().map_or(0, String::len);
                         if size > BUDGET {
                             return Err(limit());
                         }

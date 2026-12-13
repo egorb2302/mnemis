@@ -78,16 +78,22 @@ fn tree_keeps_instance_identity_and_ignores_future_links() {
         f.rows.push(child);
         h.push(f, false)
     }
-    let s = h.overview().unwrap();
+    let mut s = h.overview().unwrap();
+    s.set_label((1, 7), Some("Проект".into())).unwrap();
     let show = |i, q: &str, ids: &[String]| {
         mnemis::view::render_table(&s, None, None, Some((i, i)), q, 0, Some(ids)).unwrap()
     };
     let early = show(0, "", &[]);
     assert_eq!(early["count"], 1);
     assert!(early["rows"][0]["parent"].is_null());
+    assert!(early["rows"][0]["label"].is_null());
     let late = show(2, "", &[]);
     assert_eq!(late["count"], 3);
     assert_eq!(late["rows"][2]["key"], "1-9");
+    assert!(late["rows"][2]["label"].is_null());
+    assert_eq!(late["rows"][1]["label"], "Проект");
+    assert_eq!(late["rows"][0]["descendants"], 1);
+    assert_eq!(show(2, "проект", &[])["hits"], 1);
     assert_eq!(late["rows"][0]["key"], "1-7");
     assert!(late["rows"][0]["seen"].is_null());
     assert_eq!(late["rows"][1]["depth"], 1);

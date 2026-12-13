@@ -16,6 +16,20 @@ fn sample() -> Snapshot {
                 utc: 10 * start,
                 cores: 4,
                 system: Some([10 * i, 0, 5 * i]),
+                rows: vec![mnemis::win::Raw {
+                    pid: 42,
+                    parent: 0,
+                    name: "task".into(),
+                    sample: Some((
+                        7,
+                        mnemis::win::Counters {
+                            at: start + 1,
+                            cpu: start,
+                            mem: None,
+                            io: None,
+                        },
+                    )),
+                }],
                 ..Default::default()
             },
             false,
@@ -65,6 +79,18 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     assert_eq!(db.list()?.len(), 1);
     assert_eq!(db.load(first["saved"].as_str().unwrap())?.bounds(), (1, 3));
     drop(db);
+    let id = first["saved"].as_str().unwrap();
+    let saved = c.respond(&Value::Null, blank(), "open", id, "", None)?;
+    let revision = saved["view"]["revision"].as_str().unwrap();
+    let edit = json!({"key":"42-7","value":"Build"});
+    assert!(c.respond(&edit, blank(), "label", id, rev, range).is_err());
+    assert!(
+        c.respond(&edit, blank(), "label", "", revision, range)
+            .is_err()
+    );
+    c.respond(&edit, blank(), "label", id, revision, range)?;
+    let reopened = c.respond(&Value::Null, blank(), "open", id, "", None)?;
+    assert_eq!(reopened["view"]["rows"][0]["label"], "Build");
     assert!(c.query(&json!({"op":"duration","value":8})).is_err());
     assert!(c.query(&json!({"op":"unknown"})).is_err());
     fs::remove_file(dir.join("history.sqlite3"))?;

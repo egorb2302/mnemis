@@ -114,10 +114,26 @@ pub fn render_table(
         prev = Some(t.as_ref())
     }
     let q = search.to_lowercase();
+    let mut descendants = std::collections::HashMap::<_, usize>::new();
+    for &key in stats.keys() {
+        let mut current = key;
+        for _ in 1..64 {
+            let Some(parent) = h.cards.get(&current).and_then(|c| c.parent_at(hi)) else {
+                break;
+            };
+            *descendants.entry(parent).or_default() += 1;
+            current = parent;
+        }
+    }
     let mut matches: Vec<_> = stats
         .iter()
         .filter(|(k, _)| {
-            q.is_empty() || h.cards[k].name.to_lowercase().contains(&q) || k.0.to_string() == q
+            q.is_empty()
+                || h.cards[k].name.to_lowercase().contains(&q)
+                || k.0.to_string() == q
+                || h.label_root(**k, hi)
+                    .and_then(|root| h.cards[&root].label.as_ref())
+                    .is_some_and(|name| name.to_lowercase().contains(&q))
         })
         .collect();
     matches.sort_by(|x, y| {
@@ -135,11 +151,24 @@ pub fn render_table(
     let rows:Vec<_>=nodes.iter().skip(200*page).take(200).map(|node|{
         let key=node.key;
         let c=&h.cards[&key];
+        let root=h.label_root(key,hi);
+        let label=root.and_then(|k|h.cards[&k].label.as_ref());
+        let mut chain=Vec::new();
+        if let Some(target)=root {
+            let mut cursor=key;
+            while cursor!=target {
+                chain.push(cursor.0);
+                cursor=h.cards[&cursor].parent_at(hi).unwrap();
+            }
+            chain.push(target.0);
+            chain.reverse();
+        }
         let r=stats.get(&key).unwrap_or(&empty);
         let parent=c.parent_at(hi).and_then(|k|h.cards.get(&k).map(|p|format!("{} · {}",p.name,k.0)));
         let offset=|t:u64|t.saturating_sub(lo) as f64/1e6;
         json!({
             "pid":key.0,"key":tree::id(key),"name":c.name,"parent":parent,
+            "label":label,"manual":c.label.is_some(),"chain":chain,"descendants":descendants.get(&key).copied().unwrap_or_default(),
             "depth":node.depth,"children":node.children,"folded":node.folded,"ancestor":node.ancestor,
             "started":(key.1/10000) as i64-11644473600000,
             "first":r.first_seen.map(offset),"last":r.last_seen.map(offset),

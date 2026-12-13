@@ -118,6 +118,21 @@ impl Recorder {
     pub fn session(&self) -> String {
         format!("{:032x}", self.shared.0.lock().unwrap().history.id)
     }
+    pub fn label(
+        &self,
+        session: u128,
+        key: crate::history::Key,
+        value: Option<String>,
+    ) -> io::Result<()> {
+        let mut state = self.shared.0.lock().unwrap();
+        let h = &mut state.history;
+        if h.id != session {
+            return Err(io::Error::other("История очищена. Вернись к записи"));
+        }
+        h.check_label(key, value.as_deref())?;
+        h.cards.get_mut(&key).unwrap().label = value;
+        Ok(())
+    }
     fn update(&self, change: impl FnOnce(&mut State)) {
         let mut s = self.shared.0.lock().unwrap();
         change(&mut s);

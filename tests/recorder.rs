@@ -57,6 +57,36 @@ fn pause_breaks_deltas_and_reset_replaces_session() {
     assert!(!dir.0.exists())
 }
 #[test]
+fn quick_capture_keeps_label_at_capture_time() {
+    let dir = Temp::new();
+    let mut r = Recorder::start(dir.0.clone(), false).unwrap();
+    until(|| r.frames() > 0);
+    let snap = r.overview().unwrap();
+    let session = snap.view().id;
+    let key = *snap
+        .view()
+        .cards
+        .keys()
+        .find(|k| k.0 == std::process::id())
+        .unwrap();
+    r.label(session, key, Some("Build".into())).unwrap();
+    assert_eq!(r.capture(60).unwrap(), Capture::Started);
+    r.label(session, key, None).unwrap();
+    assert!(r.overview().unwrap().view().cards[&key].label.is_none());
+    until(|| r.poll().is_some_and(|s| s.is_ok()));
+    r.clear().unwrap();
+    until(|| r.frames() > 0);
+    assert!(r.label(session, key, Some("Stale".into())).is_err());
+    let library = Library::open(&dir.0).unwrap();
+    let id = &library.list().unwrap()[0].id;
+    assert_eq!(
+        library.load(id).unwrap().view().cards[&key]
+            .label
+            .as_deref(),
+        Some("Build")
+    );
+}
+#[test]
 fn busy_duplicate_and_exit_flush() {
     let dir = Temp::new();
     let mut r = Recorder::start(dir.0.clone(), false).unwrap();
