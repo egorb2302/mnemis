@@ -111,6 +111,16 @@ type Item = {
   bytes: number;
   gaps: number;
 };
+const demoItem: Item = {
+  id: "demo",
+  title: "Демо",
+  time: "Синтетические данные",
+  from: 0,
+  to: 60,
+  bytes: 0,
+  gaps: 0,
+  note: "",
+};
 type Reply = {
   used?: number;
   page?: number;
@@ -584,6 +594,7 @@ function App() {
     }
     await request("open", { source: x.id }, x);
   }
+  const demo = item?.id === "demo";
   const live = !frozen && !s?.paused;
   const peak = v?.points
     .slice(1)
@@ -697,6 +708,9 @@ function App() {
                 </span>
               )}
               <div className="spacer" />
+              {!demo && (
+                <button onClick={() => open(demoItem)}>Разобрать пример</button>
+              )}
               {frozen && (
                 <button onClick={() => navigate(0)}>
                   <Radio />К записи
@@ -717,6 +731,33 @@ function App() {
                 </button>
               )}
             </div>
+            {demo && v && (
+              <div className="demoBar">
+                <div>
+                  {v.from === 15 && v.to === 33
+                    ? "«Сборка» исчезла между 32-й и 33-й секундами. Во время пика CPU работал её дочерний worker.exe. «Предпросмотр» остался виден."
+                    : "Какой из двух запусков runner.exe исчез до конца записи?"}
+                </div>
+                <button
+                  disabled={selecting}
+                  onClick={() => {
+                    setFilter("");
+                    query.current = "";
+                    collapsed.current.clear();
+                    setSelecting(true);
+                    void request("inspect", {
+                      ...fixed,
+                      window: [0, 60],
+                      from: 15,
+                      to: 33,
+                      selection: ++selection.current,
+                    });
+                  }}
+                >
+                  Показать ответ
+                </button>
+              </div>
+            )}
             {!v ? (
               <div className="empty">
                 <ChartNoAxesCombined />
@@ -1177,7 +1218,9 @@ function App() {
                     {detail.chain.join(" → ")}
                   </details>
                 ))}
-              {editing ? (
+              {demo ? (
+                <small>Демо · только просмотр</small>
+              ) : editing ? (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();

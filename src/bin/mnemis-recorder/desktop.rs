@@ -1,4 +1,5 @@
 use super::*;
+mod demo;
 #[cfg(test)]
 mod tests;
 use mnemis::{view, wire};
@@ -313,13 +314,20 @@ impl Channel {
                 self.cache = reply.snapshot;
             }
             "open" => {
-                let s = Library::open(&self.dir)?.load(source)?;
+                let s = if source == "demo" {
+                    demo::example()?
+                } else {
+                    Library::open(&self.dir)?.load(source)?
+                };
                 self.previous = None;
                 self.last_save = None;
                 self.cache = Some(s);
                 self.source = source.into();
             }
             "inspect" | "save" | "label" => {
+                if self.source == "demo" && op != "inspect" {
+                    return Err("Демо доступно только для просмотра".into());
+                }
                 if source.is_empty()
                     && self
                         .previous

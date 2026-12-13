@@ -603,6 +603,20 @@ aside strong {
   text-align: right;
   max-width: 60%;
 }
+.demoBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 12px 18px;
+  background: #e4efff;
+  border-radius: 12px;
+  color: #174e83;
+  margin-bottom: 12px;
+}
+.demoBar button {
+  flex-shrink: 0;
+}
 .finding {
   display: flex;
   align-items: center;

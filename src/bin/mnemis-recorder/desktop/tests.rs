@@ -61,6 +61,25 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
         snapshot: Some(sample()),
         ..blank()
     };
+    let demo = c.respond(&Value::Null, blank(), "open", "demo", "", None)?;
+    let rev = demo["view"]["revision"].as_str().unwrap();
+    let selected = c.respond(
+        &Value::Null,
+        blank(),
+        "inspect",
+        "demo",
+        rev,
+        Some((15, 33)),
+    )?;
+    assert_eq!(selected["view"]["rows"][0]["pid"], 4101);
+    assert_eq!(selected["view"]["rows"][0]["state"], "исчез");
+    for op in ["save", "label"] {
+        assert!(
+            c.respond(&Value::Null, blank(), op, "demo", rev, None)
+                .is_err()
+        )
+    }
+    assert!(!dir.exists());
     let data = c.respond(&Value::Null, live(), "live", "", "", None)?;
     let rev = data["view"]["revision"].as_str().unwrap();
     c.respond(&Value::Null, live(), "live", "", "", None)?;
