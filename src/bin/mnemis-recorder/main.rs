@@ -442,7 +442,7 @@ fn run() -> mnemis::library::Result<()> {
             if !show_window
                 && dialog(
                     "Окно Mnemis недоступно. Проверь файлы сборки и WebView2 Runtime. Можно работать через значок в трее без окна. Закрой запрос или выбери «Нет», чтобы выйти без записи.\n\nMnemis раз в секунду записывает имена процессов, PID, связи, CPU, память и ввод-вывод. История до 20 минут хранится в памяти. Снимки остаются на компьютере в %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 сохраняет последние 2 минуты. Меню открывается правой кнопкой на значке в трее. Автозапуск выключен.\n\nНачать запись при каждом ручном запуске?",
-                MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2,
+                    MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2,
                 ) != IDYES
             {
                 return Ok(());
