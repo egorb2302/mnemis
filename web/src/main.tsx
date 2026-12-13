@@ -554,6 +554,7 @@ function App() {
     [librarySearch, setLibrarySearch] = useState("");
   const libraryPage = useRef(0),
     libraryQuery = useRef("");
+  const largest = useRef(false);
   const [tab, setTab] = useState(0),
     [s, setStatus] = useState<Status>(),
     [v, setView] = useState<View>(),
@@ -605,7 +606,7 @@ function App() {
   async function request(op: string, fields: Op = {}, opened?: Item) {
     if (busy.current) {
       if (
-        ["annotate", "delete", "list", "consent"].includes(op) ||
+        ["annotate", "delete", "list", "consent", "resetPrompt"].includes(op) ||
         op === "series" ||
         op === "label" ||
         op === "inspect" ||
@@ -623,6 +624,7 @@ function App() {
       const r = await window.__TAURI__.core.invoke("request", {
         payload: {
           op,
+          largest: largest.current,
           instant: instant.current,
           sort:
             instant.current && sort.current === "contribution"
@@ -1427,9 +1429,7 @@ function App() {
                               : mem((r.now ?? r).peak)}
                         </span>
                         <span>
-                          {v.instant
-                            ? startTime(r.started, true)
-                            : num(r.seen)}
+                          {v.instant ? startTime(r.started, true) : num(r.seen)}
                         </span>
                         <span className={r.state === "виден" ? "green" : ""}>
                           {r.state}
@@ -1463,6 +1463,20 @@ function App() {
               <span>
                 {count} снимков · {mem(used)} из 512 МиБ
               </span>
+              <select
+                aria-label="Сортировка библиотеки"
+                defaultValue={largest.current ? "size" : "recent"}
+                onChange={(e) => {
+                  largest.current = e.target.value === "size";
+                  void request("list", {
+                    search: libraryQuery.current,
+                    page: 0,
+                  });
+                }}
+              >
+                <option value="recent">Сначала новые</option>
+                <option value="size">Сначала крупные</option>
+              </select>
               <div className="spacer" />
               <label className="search">
                 <Search />
@@ -1559,7 +1573,17 @@ function App() {
                 История в памяти<strong>До 20 минут</strong>
               </div>
               <div>
-                Место хранения снимков<strong>%LOCALAPPDATA%\\Mnemis</strong>
+                Место хранения снимков
+                <strong>{"%LOCALAPPDATA%\\Mnemis"}</strong>
+              </div>
+              <div>
+                <span>Удалить историю, снимки, метки, заметки и настройки</span>
+                <button
+                  disabled={!!s.queued}
+                  onClick={() => request("resetPrompt")}
+                >
+                  Сбросить Mnemis…
+                </button>
               </div>
             </section>
             {s.health && (

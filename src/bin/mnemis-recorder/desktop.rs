@@ -42,6 +42,7 @@ pub fn welcome(path: PathBuf) -> io::Result<bool> {
 }
 type Result<T> = std::result::Result<T, String>;
 enum Operation {
+    ResetPrompt,
     Enqueue(Arc<Snapshot>),
     Retry,
     Label(u128, mnemis::history::Key, Option<String>),
@@ -172,6 +173,14 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
+            Operation::ResetPrompt => {
+                if self.recorder.queued() > 0 {
+                    return Err("Сначала заверши очередь сохранений".into());
+                }
+                if unsafe { PostMessageW(self.tray.hwnd, RESET_PROMPT, 0, 0) } == 0 {
+                    return Err(io::Error::last_os_error().into());
+                }
+            }
             Operation::Retry => self.recorder.retry_save()?,
             Operation::Enqueue(s) => {
                 if self.exit_after_save {
@@ -314,6 +323,7 @@ impl Channel {
         let action = match op {
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
+            "resetPrompt" => Operation::ResetPrompt,
             "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label"
             | "series" => Operation::Status,
             "pause" => Operation::Pause(q["paused"].as_bool().ok_or("Не указано состояние")?),
@@ -372,7 +382,10 @@ impl Channel {
                         )?;
                     }
                 }
-                let (entries, used) = db.search(search)?;
+                let (mut entries, used) = db.search(search)?;
+                if q["largest"] == true {
+                    entries.sort_by_key(|e| std::cmp::Reverse(e.bytes))
+                }
                 let page = (q["page"].as_u64().unwrap_or(0) as usize)
                     .min(entries.len().saturating_sub(1) / 200);
                 let mut items = Vec::new();

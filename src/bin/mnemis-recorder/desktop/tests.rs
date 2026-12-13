@@ -160,6 +160,39 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     Ok(())
 }
 #[test]
+fn reset_removes_only_app_records_and_settings() -> mnemis::library::Result<()> {
+    let dir = std::env::temp_dir().join(format!("mnemis-reset-{:032x}", uuid()?));
+    Settings::default().save(&dir)?;
+    let mut snapshot = sample();
+    snapshot.set_label((42, 7), Some("Test".into()))?;
+    let mut db = Library::open(&dir)?;
+    let saved = db.save(&snapshot, "Trial")?;
+    db.annotate(&saved.id, "Trial", "", "Trial", "private")?;
+    drop(db);
+    fs::write(dir.join("unrelated"), b"keep")?;
+    fs::write(dir.join("recorder.v1.tmp"), b"tmp")?;
+    let stale = Settings::snapshot_ids(&dir)?;
+    assert_eq!(stale, std::slice::from_ref(&saved.id));
+    let second = Library::open(&dir)?.save(&sample(), "New")?;
+    assert!(Settings::reset(&dir, &stale).is_err());
+    Settings::read(&dir)?;
+    let current = Settings::snapshot_ids(&dir)?;
+    assert!(current.contains(&second.id) && current.contains(&saved.id));
+    Settings::reset(&dir, &current)?;
+    let db = Library::open(&dir)?;
+    assert!(db.list()?.is_empty());
+    assert!(db.note(&saved.id)?.is_empty());
+    assert!(db.load(&saved.id).is_err());
+    assert!(Settings::read(&dir).is_err());
+    assert!(!dir.join("recorder.v1.tmp").exists());
+    assert_eq!(fs::read(dir.join("unrelated"))?, b"keep");
+    drop(db);
+    fs::remove_file(dir.join("unrelated"))?;
+    fs::remove_file(dir.join("history.sqlite3"))?;
+    fs::remove_dir(dir)?;
+    Ok(())
+}
+#[test]
 fn onboarding_only_allows_demo_until_explicit_consent() -> io::Result<()> {
     let mut c = Channel::welcome()?;
     for op in [
@@ -198,6 +231,7 @@ fn reopen_real_window() -> mnemis::library::Result<()> {
     let dir = std::env::temp_dir().join(format!("mnemis-window-{id:x}"));
     let win = window(&format!("Mnemis.WindowTest.{id:x}"))?;
     let mut app = App {
+        reset_after_exit: None,
         desktop: None,
         recorder: Recorder::start(dir.clone(), false)?,
         dir,

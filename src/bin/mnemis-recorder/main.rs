@@ -24,8 +24,10 @@ use windows_sys::Win32::{
 };
 
 const CLASS: &str = "Mnemis.Recorder.v1";
+const RESET_PROMPT: u32 = WM_APP + 24;
 thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
 struct App {
+    reset_after_exit: Option<Vec<String>>,
     desktop: Option<desktop::Desktop>,
     recorder: Recorder,
     tray: Tray,
@@ -204,6 +206,14 @@ impl App {
                 self.tray.notify("Живая история очищена.", false)
             }
             RETRY => self.recorder.retry_save()?,
+            RESET => {
+                if self.recorder.queued() > 0 {
+                    return Err("Сначала заверши очередь сохранений".into());
+                }
+                self.desktop = None;
+                self.recorder.pause(true);
+                unsafe { PostQuitMessage(0) }
+            }
             DISCARD => {
                 self.recorder.discard()?;
                 self.refresh()
@@ -232,8 +242,22 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
     APP.with(|app| app.try_borrow_mut().ok()?.as_mut().map(f))
 }
 fn action(id: usize) {
+    let completed = with_app(|a| a.recorder.completed());
     let failed = with_app(|a| a.recorder.failed_id()).flatten();
+    let reset_ids = if id == RESET {
+        match with_app(|a| Settings::snapshot_ids(&a.dir)) {
+            Some(Ok(ids)) => Some(ids),
+            _ => {
+                dialog("Не удалось прочитать список снимков. Сброс отменён.", MB_OK);
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let prompt = reset_ids.as_ref().map(|ids| format!("Удалить ВСЕ снимки ({}), метки, заметки и настройки Mnemis? Живая история будет потеряна, приложение закроется. Это действие нельзя отменить. При следующем запуске потребуется согласие на запись.", ids.len()));
     let ask = match id {
+        RESET => prompt.as_deref(),
         CLEAR => Some("Очистить живую историю? Сохранённые снимки останутся в библиотеке."),
         DISCARD => Some("Пропустить первый снимок с ошибкой и продолжить запись остальных?"),
         QUIT if failed.is_some() => {
@@ -252,7 +276,20 @@ fn action(id: usize) {
     if matches!(id, QUIT | DISCARD) && failed != with_app(|a| a.recorder.failed_id()).flatten() {
         return;
     }
-    if let Some(result) = with_app(|a| a.act(id)) {
+    if id == RESET && completed != with_app(|a| a.recorder.completed()) {
+        dialog(
+            "Библиотека изменилась. Проверь новые снимки и повтори сброс.",
+            MB_OK,
+        );
+        return;
+    }
+    if let Some(result) = with_app(|a| {
+        let result = a.act(id)?;
+        if reset_ids.is_some() {
+            a.reset_after_exit = reset_ids;
+        }
+        Ok::<_, Box<dyn std::error::Error>>(result)
+    }) {
         match result {
             Ok(Some(text)) => {
                 dialog(&text, MB_OK | MB_ICONINFORMATION);
@@ -276,6 +313,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             _ => (),
         },
         OPEN => action(STATUS),
+        RESET_PROMPT => action(RESET),
         desktop::POLL => {
             with_app(desktop::dispatch);
         }
@@ -433,6 +471,7 @@ fn run() -> mnemis::library::Result<()> {
     let restart = unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) };
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
+            reset_after_exit: None,
             desktop: None,
             recorder,
             tray,
@@ -461,10 +500,14 @@ fn run() -> mnemis::library::Result<()> {
             }
         }
     };
-    let app = APP.with(|a| a.borrow_mut().take()).unwrap();
+    let mut app = APP.with(|a| a.borrow_mut().take()).unwrap();
     let mut settings = app.settings;
+    let reset = app.reset_after_exit.take();
     drop(app);
     result?;
+    if let Some(ids) = reset {
+        return Settings::reset(&dir, &ids);
+    }
     settings.clean = true;
     settings.save(&dir)?;
     Ok(())

@@ -60,6 +60,12 @@ fn natural(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
     v.try_into()
         .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, v))
 }
+fn snapshot_ids(db: &Connection) -> Result<Vec<String>> {
+    let mut statement = db.prepare("SELECT id FROM incident ORDER BY id")?;
+    Ok(statement
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
 fn version(db: &Connection) -> Result<i32> {
     Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
@@ -371,6 +377,20 @@ _=>return Err(VERSION.into())}
     pub fn delete(&mut self, id: &str, title: &str) -> Result<()> {
         let note = self.note(id)?;
         self.delete_checked(id, title, &note)
+    }
+    pub fn snapshot_ids(&self) -> Result<Vec<String>> {
+        snapshot_ids(&self.db)
+    }
+    pub fn clear_snapshots(&mut self, expected: &[String]) -> Result<()> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if snapshot_ids(&tx)? != expected {
+            return Err("Список снимков изменился. Сброс отменён.".into());
+        }
+        tx.execute("DELETE FROM incident", [])?;
+        tx.commit()?;
+        Ok(())
     }
     pub fn delete_checked(&mut self, id: &str, title: &str, original_note: &str) -> Result<()> {
         let tx = self

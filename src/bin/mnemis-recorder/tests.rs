@@ -32,6 +32,7 @@ fn tray_capture_and_cleanup() {
     drop(other);
     let recorder = Recorder::start(dir.clone(), false).unwrap();
     let app = App {
+        reset_after_exit: None,
         desktop: None,
         recorder,
         tray,

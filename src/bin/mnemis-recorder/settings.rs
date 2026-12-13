@@ -21,6 +21,31 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn snapshot_ids(dir: &Path) -> mnemis::library::Result<Vec<String>> {
+        if dir.join("history.sqlite3").try_exists()? {
+            return mnemis::library::Library::open(dir)?.snapshot_ids();
+        }
+        Ok(Vec::new())
+    }
+    pub fn reset(dir: &Path, expected: &[String]) -> mnemis::library::Result<()> {
+        if dir.join("history.sqlite3").try_exists()? {
+            mnemis::library::Library::open(dir)?.clear_snapshots(expected)?;
+        } else if !expected.is_empty() {
+            return Err("Библиотека недоступна. Сброс отменён.".into());
+        }
+        for file in ["recorder.v1.tmp", "recorder.v1"] {
+            match fs::remove_file(dir.join(file)) {
+                Ok(()) => (),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                Err(e) => {
+                    return Err(
+                        format!("Снимки очищены, настройки удалены не полностью. {e}").into(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
     pub fn read(dir: &Path) -> io::Result<Self> {
         let bytes = fs::read(dir.join("recorder.v1"))?;
         match bytes.as_slice() {

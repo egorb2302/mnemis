@@ -12,6 +12,7 @@ pub const LAST: usize = 5;
 pub const RETRY: usize = 6;
 pub const DISCARD: usize = 7;
 pub const QUIT: usize = 8;
+pub const RESET: usize = 9;
 pub const DISABLE: usize = 200;
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -208,6 +209,15 @@ impl Menu {
             0,
         )?;
         add(CLEAR, "Очистить живую историю…", 0)?;
+        add(
+            RESET,
+            "Удалить снимки и сбросить настройки…",
+            if app.recorder.queued() > 0 {
+                MF_GRAYED
+            } else {
+                0
+            },
+        )?;
         add(0, "", MF_SEPARATOR)?;
         for seconds in [30, 60, 120] {
             add(
