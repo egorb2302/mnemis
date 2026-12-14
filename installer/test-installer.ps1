@@ -1,4 +1,4 @@
-﻿param([string]$Setup = '')
+param([string]$Setup = '')
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot\..
 try {
@@ -21,6 +21,16 @@ try {
         $process = Start-Process -FilePath $Setup -ArgumentList $Arguments -Wait -PassThru -WindowStyle Hidden
         if ($process.ExitCode -ne 0) { throw "Installer failed with code $($process.ExitCode): $($Arguments -join ' ')" }
     }
+    # Verify that a corrupted copy fails the embedded payload integrity check.
+    $tampered = Join-Path $root 'tampered-setup.exe'
+    Copy-Item -LiteralPath $Setup -Destination $tampered
+    $bytes = [IO.File]::ReadAllBytes($tampered)
+    $bytes[$bytes.Length - 25] = $bytes[$bytes.Length - 25] -bxor 0x01
+    [IO.File]::WriteAllBytes($tampered, $bytes)
+    $bad = Start-Process -FilePath $tampered -ArgumentList '--verify' -Wait -PassThru -WindowStyle Hidden
+    if ($bad.ExitCode -eq 0) { throw 'Tampered installer payload passed verification' }
+    Start-Sleep -Milliseconds 300
+    Remove-Item -Force $tampered -ErrorAction SilentlyContinue
     $common = @('--silent', '--no-shortcut', '--allow-running', '--install-dir', $install, '--data-dir', $data, '--registry-key', $key)
     Run-Setup ($common + '--keep-data')
     foreach ($name in 'mnemis-recorder.exe','mnemis-ui.exe','WebView2Loader.dll','mnemis.exe','mnemis-setup.exe','START.md','RELEASE-NOTES.md','README.md','manifest.json') {
@@ -42,9 +52,14 @@ try {
     $code = $LASTEXITCODE
     $ErrorActionPreference = $quiet
     if (!$code) { throw 'Uninstall registry entry remained' }
-    # Reinstall and remove data explicitly
+    # Reinstall and remove data explicitly through the installed uninstaller copy
     Run-Setup ($common + '--keep-data')
-    Run-Setup ($common + '--remove-data' + '--uninstall')
+    $installedSetup = Join-Path $install 'mnemis-setup.exe'
+    $uninstallArgs = @('--silent', '--allow-running', '--no-shortcut', '--install-dir', $install, '--data-dir', $data, '--registry-key', $key, '--remove-data', '--uninstall')
+    $process = Start-Process -FilePath $installedSetup -ArgumentList $uninstallArgs -Wait -PassThru -WindowStyle Hidden
+    if ($process.ExitCode -ne 0) { throw "Installed uninstaller failed with code $($process.ExitCode)" }
+    Start-Sleep -Seconds 4
+    if (Test-Path $install) { throw 'Install folder remained after self-delete uninstall' }
     if (Test-Path (Join-Path $data 'history.sqlite3')) { throw 'Remove-data uninstall kept user data' }
     Remove-Item -Recurse -Force $root
     'Installer checks passed'

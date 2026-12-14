@@ -4,7 +4,7 @@ Mnemis is a local performance recorder for Windows x64. If your PC slows down, p
 
 Mnemis runs without administrator privileges. English is the default language; English and Russian can be selected in **Settings** and are applied to the window, tray, dialogs, CLI, and launcher. Dates, numbers, and units follow the selected locale.
 
-**Guides in Russian** · [Quick start for 0.3.0](START.md) · [Personal build acceptance checklist](MVP-ACCEPTANCE.md) · [Measurements and load tests](MEASUREMENTS.md) · [Release notes](RELEASE-NOTES.md) · [Distribution and update architecture](DISTRIBUTION.md)
+**Guides in Russian** · [Quick start for 0.3.0](START.md) · [Personal build acceptance checklist](MVP-ACCEPTANCE.md) · [Measurements and load tests](MEASUREMENTS.md) · [Release notes](RELEASE-NOTES.md) · [Distribution and update architecture](DISTRIBUTION.md) · [Pilot and human acceptance procedures](PILOT.md)
 
 ## Getting started
 
@@ -170,7 +170,7 @@ Choose **View report** to open an external file in read-only mode without adding
 
 ## Installing on Windows x64
 
-`Mnemis-<version>-x64-setup.exe` installs into `%LOCALAPPDATA%\Programs\Mnemis` without administrator rights, adds a Start Menu shortcut and an uninstall entry, and keeps user data in `%LOCALAPPDATA%\Mnemis` across upgrades. If the WebView2 Runtime is missing, the installer explains that the tray recorder still works and gives the official download address. Payload files are verified with SHA-256 before and after extraction; a failed swap restores the previous installation. The uninstaller asks whether to keep or delete local user data. See [DISTRIBUTION.md](DISTRIBUTION.md) for the update and signing architecture and the release checklist.
+`Mnemis-<version>-x64-setup.exe` installs into `%LOCALAPPDATA%\Programs\Mnemis` without administrator rights, adds a Start Menu shortcut and an uninstall entry, and keeps user data in `%LOCALAPPDATA%\Mnemis` across upgrades. If the WebView2 Runtime is missing, the installer can run an offline `MicrosoftEdgeWebView2RuntimeInstallerX64.exe` placed next to it (or passed with `--webview2 PATH`), and otherwise explains that the tray recorder still works and gives the official download address. Payload files are verified with SHA-256 before and after extraction; a failed swap restores the previous installation. The uninstaller asks whether to keep or delete local user data. See [DISTRIBUTION.md](DISTRIBUTION.md) for the update and signing architecture and the release checklist.
 
 ### Reading the console table
 

@@ -28,6 +28,7 @@ struct Args {
     shortcut: bool,
     require_webview2: bool,
     allow_running: bool,
+    webview2: Option<PathBuf>,
     mode: Mode,
 }
 #[derive(PartialEq)]
@@ -49,6 +50,7 @@ fn parse(args: &[String]) -> Result<(Args, Option<(PathBuf, PathBuf)>), String> 
         shortcut: true,
         require_webview2: false,
         allow_running: false,
+        webview2: None,
         mode: Mode::Install,
     };
     let mut pack: Option<(PathBuf, PathBuf)> = None;
@@ -72,7 +74,7 @@ fn parse(args: &[String]) -> Result<(Args, Option<(PathBuf, PathBuf)>), String> 
             NO_SHORTCUT => parsed.shortcut = false,
             "--require-webview2" => parsed.require_webview2 = true,
             "--allow-running" => parsed.allow_running = true,
-            "--source" | "--install-dir" | "--data-dir" | "--registry-key" => {
+            "--source" | "--install-dir" | "--data-dir" | "--registry-key" | "--webview2" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{} needs a value", args[i]));
                 }
@@ -82,6 +84,7 @@ fn parse(args: &[String]) -> Result<(Args, Option<(PathBuf, PathBuf)>), String> 
                     "--install-dir" => parsed.install_dir = Some(PathBuf::from(value)),
                     "--data-dir" => parsed.data_dir = Some(PathBuf::from(value)),
                     "--registry-key" => parsed.registry_key = Some(value),
+                    "--webview2" => parsed.webview2 = Some(PathBuf::from(value)),
                     _ => unreachable!(),
                 }
                 i += 1;
@@ -127,10 +130,10 @@ fn schedule_self_delete(exe: &Path, dir: &Path) {
     let command = format!(
         "ping -n 2 127.0.0.1 >nul & del /f /q \"{exe}\" >nul 2>nul & rmdir \"{dir}\" >nul 2>nul"
     );
-    let _ = Command::new("cmd.exe")
-        .args(["/C", &command])
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
+    let mut child = Command::new("cmd.exe");
+    std::os::windows::process::CommandExt::raw_arg(&mut child, "/C");
+    std::os::windows::process::CommandExt::raw_arg(&mut child, &command);
+    let _ = child.creation_flags(CREATE_NO_WINDOW).spawn();
 }
 fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -219,6 +222,24 @@ fn pack_installer(source: &Path, output: &Path) -> Result<(), String> {
     );
     Ok(())
 }
+fn find_webview2_installer(args: &Args) -> Option<PathBuf> {
+    if let Some(path) = &args.webview2 {
+        return path.is_file().then(|| path.clone());
+    }
+    let exe = std::env::current_exe().ok()?;
+    let sibling = exe.with_file_name("MicrosoftEdgeWebView2RuntimeInstallerX64.exe");
+    sibling.is_file().then_some(sibling)
+}
+fn install_webview2(path: &Path) -> Result<(), String> {
+    let status = Command::new(path)
+        .args(["/silent", "/install"])
+        .status()
+        .map_err(|e| format!("Could not start the WebView2 Runtime installer: {e}"))?;
+    if !status.success() {
+        return Err("The WebView2 Runtime installer exited with an error. Install WebView2 manually and try again.".into());
+    }
+    Ok(())
+}
 fn run_install(args: &Args, paths: &Paths, interactive: bool) {
     let files = match load_payload(args) {
         Ok(mut files) => {
@@ -254,23 +275,29 @@ fn run_install(args: &Args, paths: &Paths, interactive: bool) {
             return;
         }
     }
-    match webview2_version() {
-        Some(version) => {
-            if !args.silent && args.mode == Mode::Install && interactive {
-                let _ = version;
+    if webview2_version().is_none()
+        && let Some(installer) = find_webview2_installer(args)
+    {
+        match install_webview2(&installer) {
+            Ok(()) => {}
+            Err(error) => {
+                if args.require_webview2 {
+                    fail(interactive, &error);
+                }
+                eprintln!("Mnemis setup: {error}");
             }
         }
-        None => {
-            let message = "WebView2 Runtime was not found. The recorder still runs in the system tray, but the Mnemis window needs WebView2 Runtime. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and run the window again.";
-            if interactive {
-                if message_box(message, MB_OKCANCEL | MB_ICONWARNING) != IDOK {
-                    return;
-                }
-            } else if args.require_webview2 {
-                fail(false, message);
-            } else {
-                eprintln!("Mnemis setup: {message}");
+    }
+    if webview2_version().is_none() {
+        let message = "WebView2 Runtime was not found. The recorder still runs in the system tray, but the Mnemis window needs WebView2 Runtime. Place MicrosoftEdgeWebView2RuntimeInstallerX64.exe next to this installer or pass --webview2 PATH, or install it from https://developer.microsoft.com/microsoft-edge/webview2/ and run the window again.";
+        if interactive {
+            if message_box(message, MB_OKCANCEL | MB_ICONWARNING) != IDOK {
+                return;
             }
+        } else if args.require_webview2 {
+            fail(false, message);
+        } else {
+            eprintln!("Mnemis setup: {message}");
         }
     }
     if let Err(error) = install_package(&files, VERSION, paths, args.shortcut, false) {

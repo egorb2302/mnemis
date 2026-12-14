@@ -30,7 +30,7 @@ Portable archives are built by `portable.ps1`; installers are built by `installe
 
 ## WebView2
 
-The installer checks the machine-wide and per-user WebView2 Runtime registry entries. When the runtime is absent it explains that the recorder still works from the system tray, the window requires WebView2 Runtime, and gives the official download address (`https://developer.microsoft.com/microsoft-edge/webview2/`). `--require-webview2` makes silent installs fail when it is missing. No download or network request is made by the installer itself. A future offline package can place `MicrosoftEdgeWebView2RuntimeInstallerX64.exe` next to the installer and run it separately; no runtime binary is bundled in this repository.
+The installer checks the machine-wide and per-user WebView2 Runtime registry entries. When the runtime is absent it looks for `MicrosoftEdgeWebView2RuntimeInstallerX64.exe` next to the installer or at `--webview2 PATH`, runs it with `/silent /install`, and re-checks the registry. If no offline installer is present it explains that the recorder still works from the system tray, the window requires WebView2 Runtime, and gives the official download address (`https://developer.microsoft.com/microsoft-edge/webview2/`). `--require-webview2` makes silent installs fail when the runtime is still missing. No download or network request is made by the installer itself; the runtime binary is not bundled in this repository, so an offline package can ship it alongside the setup executable.
 
 ## Uninstall and user data
 

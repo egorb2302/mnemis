@@ -36,7 +36,7 @@ Engineering alpha release. Windows 10 x64 is the verified platform; Windows 11 a
 
 ### Distribution
 
-- `Mnemis-0.3.0-x64-setup.exe` is a per-user Windows x64 installer with an integrity-checked embedded payload, WebView2 Runtime detection with guidance when missing, upgrade that preserves `%LOCALAPPDATA%\Mnemis`, rollback to the previous installation if an update fails, and recovery from an interrupted swap.
+- `Mnemis-0.3.0-x64-setup.exe` is a per-user Windows x64 installer with an integrity-checked embedded payload, WebView2 Runtime detection with offline installer pickup (`MicrosoftEdgeWebView2RuntimeInstallerX64.exe` beside the setup or `--webview2 PATH`) and guidance when missing, upgrade that preserves `%LOCALAPPDATA%\Mnemis`, rollback to the previous installation if an update fails, and recovery from an interrupted swap. Windows file version information is embedded in the executables (0.3.0).
 - The uninstaller removes the program files and uninstall entry and explicitly asks whether to keep or delete local user data. Silent mode defaults to keeping data unless `--remove-data` is passed.
 - The portable ZIP remains available for a no-install run.
 - Standalone report viewer: `viewer/dist/viewer.html` is a single offline HTML file with strict report v1 validation in a Web Worker, drag and drop, file picker, interactive timeline, process inspection, coverage and gaps, and no network access.

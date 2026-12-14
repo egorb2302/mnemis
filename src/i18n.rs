@@ -418,6 +418,50 @@ pub fn tr(lang: Language, key: &'static str) -> &'static str {
             Language::En => "With saving",
             Language::Ru => "С сохранением",
         },
+        "cli.show_missing" => match lang {
+            Language::En => "Boundary missing from the history",
+            Language::Ru => "Граница отсутствует в истории",
+        },
+        "cli.show_summary" => match lang {
+            Language::En => {
+                "\nSystem CPU {cpu}%  ·  Coverage {coverage}%  ·  Gaps over the recording {gaps}  ·  Clock jumps {jumps}  ·  Frames evicted {evicted}"
+            }
+            Language::Ru => {
+                "\nCPU системы {cpu}%  ·  Покрытие {coverage}%  ·  Пробелы за запись {gaps}  ·  Скачки часов {jumps}  ·  Вытеснено кадров {evicted}"
+            }
+        },
+        "cli.show_interval" => match lang {
+            Language::En => {
+                "{left}–{right} s  ·  Showing {shown} of {total} by CPU contribution  ·  * CPU coverage below 80%"
+            }
+            Language::Ru => {
+                "{left}–{right} с  ·  Показано {shown} из {total} по вкладу CPU  ·  * покрытие CPU ниже 80%"
+            }
+        },
+        "cli.show_columns" => match lang {
+            Language::En => {
+                "    PID   CPU %   sec CPU    Δ MiB    read/s   write/s   status     process ← parent"
+            }
+            Language::Ru => {
+                "    PID   CPU %   сек CPU    Δ МиБ    чтение/с  запись/с   статус     процесс ← родитель"
+            }
+        },
+        "cli.snapshot_open" => match lang {
+            Language::En => "Snapshot {id}  ·  {a}–{b} s",
+            Language::Ru => "Снимок {id}  ·  {a}–{b} с",
+        },
+        "visible" => match lang {
+            Language::En => "visible",
+            Language::Ru => "виден",
+        },
+        "disappeared" => match lang {
+            Language::En => "disappeared",
+            Language::Ru => "завершился",
+        },
+        "unknown" => match lang {
+            Language::En => "unknown",
+            Language::Ru => "неизвестно",
+        },
         _ => key,
     }
 }

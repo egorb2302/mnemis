@@ -185,8 +185,9 @@ fn run() -> mnemis::library::Result<()> {
     Ok(())
 }
 fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
+    let lang = mnemis::i18n::current_language();
     let Ok((left, right)) = h.interval(from, to) else {
-        println!("Boundary missing from the history");
+        println!("{}", mnemis::i18n::tr(lang, "cli.show_missing"));
         return;
     };
     let lo = left.frame.start;
@@ -194,12 +195,13 @@ fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
     let (sys, stats) = h.range(lo, hi);
     let fmt = |x: Option<f64>| x.map_or_else(|| "—".into(), |v| format!("{v:.2}"));
     println!(
-        "\nSystem CPU {}%  ·  Coverage {}%  ·  Gaps over the recording {}  ·  Clock jumps {}  ·  Frames evicted {}",
-        fmt(sys.avg()),
-        fmt(sys.coverage(hi - lo)),
-        h.gaps,
-        h.jumps,
-        h.evicted
+        "{}",
+        mnemis::i18n::tr(lang, "cli.show_summary")
+            .replace("{cpu}", &fmt(sys.avg()))
+            .replace("{coverage}", &fmt(sys.coverage(hi - lo)))
+            .replace("{gaps}", &h.gaps.to_string())
+            .replace("{jumps}", &h.jumps.to_string())
+            .replace("{evicted}", &h.evicted.to_string())
     );
     if !suite {
         let mut rows: Vec<_> = stats
@@ -217,15 +219,14 @@ fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
                 .then(a.0.cmp(b.0))
         });
         println!(
-            "{}–{} s  ·  Showing {} of {} by CPU contribution  ·  * CPU coverage below 80%",
-            left.frame.seq,
-            right.frame.seq,
-            rows.len().min(15),
-            rows.len()
+            "{}",
+            mnemis::i18n::tr(lang, "cli.show_interval")
+                .replace("{left}", &left.frame.seq.to_string())
+                .replace("{right}", &right.frame.seq.to_string())
+                .replace("{shown}", &rows.len().min(15).to_string())
+                .replace("{total}", &rows.len().to_string())
         );
-        println!(
-            "    PID   CPU %   sec CPU    Δ MiB    read/s   write/s   status     process ← parent"
-        );
+        println!("{}", mnemis::i18n::tr(lang, "cli.show_columns"));
         for (k, r) in rows.into_iter().take(15) {
             let c = &h.cards[k];
             let delta = r
@@ -242,7 +243,7 @@ fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
                 fmt(delta),
                 fmt(rate(r.bytes[0], r.io_us[0])),
                 fmt(rate(r.bytes[1], r.io_us[1])),
-                c.state(r.last_seen, right.frame.start, hi),
+                mnemis::i18n::tr(lang, c.state(r.last_seen, right.frame.start, hi)),
                 c.name,
                 c.parent_at(hi)
                     .and_then(|p| h.cards.get(&p).map(|a| format!("{} ({})", a.name, p.0)))

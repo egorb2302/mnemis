@@ -32,12 +32,7 @@ import { fit, zoom, type Bounds } from "./window";
 import { explain } from "./insights";
 import { ProcessChart, type Series } from "./ProcessChart";
 import { Coverage, observed, type Diagnostics } from "./Coverage";
-import {
-  BridgeError,
-  errorFromReply,
-  isConnectionCode,
-  connectionMessage,
-} from "./errors";
+import { BridgeError, errorFromReply, isConnectionCode } from "./errors";
 import {
   formatNumber,
   memory,
@@ -1654,7 +1649,7 @@ function App() {
                               : mem((r.now ?? r).peak)}
                         </span>
                         <span>
-                          {v.instant ? startTime(r.started, true) : num(r.seen)}
+                          {v.instant ? startTime(r.started, true, localeOf(lang)) : num(r.seen)}
                         </span>
                         <span className={r.state === "visible" ? "green" : ""}>
                           {r.state}
@@ -2150,7 +2145,7 @@ function App() {
               {warning && <small role="alert">{warning}</small>}
             </section>
             {[
-              ["Started (UTC)", startTime(detail.started, false)],
+              ["Started (UTC)", startTime(detail.started, false, localeOf(lang))],
               ["Parent", detail.parent || t("Unknown")],
               [
                 "Samples from the interval start",

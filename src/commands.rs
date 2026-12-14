@@ -28,6 +28,9 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
     let lang = current_language();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => println!("{}", tr(lang, "cli.help")),
+        Some("-V" | "--version") if args.len() == 1 => {
+            println!("Mnemis {}", env!("CARGO_PKG_VERSION"))
+        }
         Some("export") if matches!(args.len(), 3 | 5) => {
             let db = Library::local()?;
             let s = db.load(&args[1])?;
@@ -80,7 +83,13 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         Some("open") if args.len() == 2 || (args.len() == 3 && args[2] == "--inspect") => {
             let s = Library::local()?.load(&args[1])?;
             let (a, b) = s.bounds();
-            println!("Snapshot {}  ·  {}–{} s", args[1], a, b);
+            println!(
+                "{}",
+                tr(lang, "cli.snapshot_open")
+                    .replace("{id}", &args[1])
+                    .replace("{a}", &a.to_string())
+                    .replace("{b}", &b.to_string())
+            );
             show(s.view(), a, b, "", false);
             if args.len() == 3 {
                 inspect(s.view(), a, b, false)?

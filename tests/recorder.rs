@@ -135,6 +135,35 @@ fn queue_preserves_order_through_failure_and_drop() {
     assert_eq!(Library::open(&dir.0).unwrap().list().unwrap().len(), 3);
 }
 #[test]
+fn launcher_label_applies_to_live_history_and_pause_rejects_unknown_runs() {
+    let dir = Temp::new();
+    let r = Recorder::start(dir.0.clone(), true).unwrap();
+    assert!(r.label_launch(1, 2, "Paused".into()).is_err());
+    r.pause(false);
+    until(|| r.frames() > 0);
+    let snap = r.overview().unwrap();
+    let key = *snap
+        .view()
+        .cards
+        .keys()
+        .find(|k| k.0 == std::process::id())
+        .unwrap();
+    r.label_launch(key.0, key.1, "Project build".into())
+        .unwrap();
+    let snap = r.overview().unwrap();
+    assert_eq!(
+        snap.view().cards[&key].label.as_deref(),
+        Some("Project build")
+    );
+    r.label_launch(999_999, 123_456, "Soon".into()).unwrap();
+    until(|| r.frames() > 1);
+    assert!(r.label_launch(key.0, key.1, "Changed".into()).is_ok());
+    assert_eq!(
+        r.overview().unwrap().view().cards[&key].label.as_deref(),
+        Some("Changed")
+    );
+}
+#[test]
 fn failed_write_retries_original_session() {
     let dir = Temp::new();
     fs::write(&dir.0, b"not a directory").unwrap();

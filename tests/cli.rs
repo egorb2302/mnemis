@@ -75,4 +75,27 @@ fn cli_help_follows_the_persisted_language_and_environment() {
     let text = String::from_utf8_lossy(&russian.stdout);
     assert!(text.contains("Использование") || text.contains("mnemis run --label"));
     assert!(text.contains("секунды") || text.contains("Секунды"));
+    let version = Command::new(env!("CARGO_BIN_EXE_mnemis"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&version.stdout).contains("Mnemis 0.3.0"));
+    let dir = std::env::temp_dir().join(format!(
+        "mnemis-cli-ru-{:032x}",
+        mnemis::win::uuid().unwrap()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let ru = Command::new(env!("CARGO_BIN_EXE_mnemis"))
+        .arg("2")
+        .env("LOCALAPPDATA", &dir)
+        .env("MNEMIS_LANG", "ru")
+        .output()
+        .unwrap();
+    assert!(ru.status.success());
+    let out = String::from_utf8_lossy(&ru.stdout);
+    assert!(out.contains("CPU системы"), "{out}");
+    let app = dir.join("Mnemis");
+    let _ = fs::remove_file(app.join("history.sqlite3"));
+    let _ = fs::remove_dir(app);
+    let _ = fs::remove_dir(dir);
 }
