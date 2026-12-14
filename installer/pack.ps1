@@ -45,8 +45,21 @@ try {
     $name = "Mnemis-$version-x64-setup.exe"
     $output = Join-Path $PSScriptRoot "..\target\$name"
     if (Test-Path $output) { Remove-Item -Force $output }
-    Invoke-Native 'Pack installer' { & $setup --pack $staging $output }
-    Invoke-Native 'Verify installer payload' { & $output --verify }
+    function Invoke-Setup {
+        param([string]$Path, [string[]]$Arguments)
+        $out = Join-Path $PSScriptRoot '..\target\setup-out.txt'
+        $err = Join-Path $PSScriptRoot '..\target\setup-err.txt'
+        $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+        $text = (Get-Content $out -Raw -Encoding UTF8) + (Get-Content $err -Raw -Encoding UTF8)
+        Remove-Item -Force $out, $err -ErrorAction SilentlyContinue
+        if ($process.ExitCode -ne 0) { throw "Setup command failed with exit code $($process.ExitCode): $text" }
+        return $text
+    }
+    $packed = Invoke-Setup $setup @('--pack', (Resolve-Path $staging).Path, $output)
+    $packed.Trim() | ForEach-Object { $_ }
+    $verified = Invoke-Setup $output @('--verify')
+    if ($verified -notmatch 'Payload verified') { throw 'Installer payload verification did not confirm the files' }
+    $verified.Trim() | ForEach-Object { $_ }
     $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash
     $sums = Join-Path $PSScriptRoot "..\target\Mnemis-$version-x64-setup.sha256"
     "$hash *$name" | Out-File -FilePath $sums -Encoding ascii
