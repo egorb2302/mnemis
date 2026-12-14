@@ -137,7 +137,7 @@ function Timeline({
             patternUnits="userSpaceOnUse"
             patternTransform="rotate(45)"
           >
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#ffffff26" strokeWidth="2" />
+            <line x1="0" y1="0" x2="0" y2="8" stroke="var(--strong)" strokeWidth="2" />
           </pattern>
         </defs>
         {g.map(([a, b]) => (
@@ -150,8 +150,8 @@ function Timeline({
             fill="url(#gapHatch)"
           />
         ))}
-        <line x1="0" x2="1000" y1="170" y2="170" stroke="#ffffff1f" />
-        <line x1="0" x2="1000" y1="95" y2="95" stroke="#ffffff0d" />
+        <line x1="0" x2="1000" y1="170" y2="170" stroke="var(--line)" />
+        <line x1="0" x2="1000" y1="95" y2="95" stroke="var(--soft)" />
         {marks.map(([t, kind], i) => (
           <g key={`m-${i}`}>
             <line
@@ -159,7 +159,7 @@ function Timeline({
               x2={(t / model.duration) * 1000}
               y1={0}
               y2={170}
-              stroke="#d6ff3f"
+              stroke="var(--chart)"
               strokeWidth="1"
               strokeDasharray="3 4"
               opacity="0.55"
@@ -172,7 +172,7 @@ function Timeline({
             key={i}
             points={points.join(" ")}
             fill="none"
-            stroke="#d6ff3f"
+            stroke="var(--chart)"
             strokeWidth="2"
             vectorEffect="non-scaling-stroke"
             strokeLinejoin="round"
@@ -183,7 +183,7 @@ function Timeline({
           x2={(s.a / model.duration) * 1000}
           y1={0}
           y2={170}
-          stroke="#f2f2f2"
+          stroke="var(--text)"
           strokeWidth="1.5"
           vectorEffect="non-scaling-stroke"
         />
@@ -276,11 +276,11 @@ function ProcessInspector({
       <div className="charts">
         <div>
           <small>CPU of process {process.id}</small>
-          <Sparkline values={cpuSeries} color="#d6ff3f" duration={model.duration} />
+          <Sparkline values={cpuSeries} color="var(--chart)" duration={model.duration} />
         </div>
         <div>
           <small>Private memory, MiB</small>
-          <Sparkline values={memorySeries} color="#b9b9b9" duration={model.duration} />
+          <Sparkline values={memorySeries} color="var(--mid)" duration={model.duration} />
         </div>
       </div>
     </section>
@@ -432,16 +432,12 @@ function App() {
     >
       <header>
         <div className="brand">
-          <div className="logo">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <img className="logo" src="__IRIS__" alt="" />
           Mnemis
         </div>
         <span className="tag">Report viewer</span>
         <div className="spacer" />
+        <select defaultValue={document.documentElement.dataset.appearance} data-appearance="" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
         {model && (
           <>
             <button onClick={() => input.current?.click()}>Open another…</button>

@@ -56,10 +56,8 @@ if (!existsSync(modules)) {
   }
 }
 
-/* The report viewer is part of the site too; build it if it is missing. */
 const viewerHtml = join(root, "viewer", "dist", "viewer.html");
-if (!existsSync(viewerHtml)) {
-  console.log("viewer/dist/viewer.html missing, building viewer with Bun...");
+{
   const result = Bun.spawnSync([process.execPath, "viewer/build.mjs"], {
     cwd: root,
     stdout: "inherit",
@@ -90,7 +88,9 @@ if (!existsSync(join(assets, "og.png"))) {
   fail("site/assets/og.png is missing. Run node site/src/make-og.mjs first.");
 }
 copyFileSync(join(assets, "og.png"), join(dist, "assets", "og.png"));
-copyFileSync(join(assets, "favicon.svg"), join(dist, "assets", "favicon.svg"));
+for (const file of ["theme.css", "theme.js"])
+  copyFileSync(join(root, "brand", file), join(dist, "assets", file));
+copyFileSync(join(root, "brand", "pulse-iris.svg"), join(dist, "assets", "favicon.svg"));
 copyFileSync(viewerHtml, join(dist, "viewer.html"));
 copyFileSync(join(root, "README.md"), join(dist, "docs", "README.md"));
 
@@ -190,7 +190,7 @@ function sparkline(report, metric, stroke) {
     .join("");
   const gapId = `spark-gap-${metric}-${report.durationMs}`;
   const defs = gapRanges.length
-    ? `<defs><pattern id="${gapId}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff26" stroke-width="2"/></pattern></defs>`
+    ? `<defs><pattern id="${gapId}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--strong)" stroke-width="2"/></pattern></defs>`
     : "";
   const gaps = gapRanges
     .map(
@@ -202,9 +202,9 @@ function sparkline(report, metric, stroke) {
 }
 
 const sparkMeta = {
-  "build-spike": ["cpu", "#d6ff3f"],
-  "memory-growth": ["memory", "#b9b9b9"],
-  "missing-data": ["cpu", "#8a8a8a"],
+  "build-spike": ["cpu", "var(--chart)"],
+  "memory-growth": ["memory", "var(--mid)"],
+  "missing-data": ["cpu", "var(--muted)"],
 };
 const arrow =
   '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';

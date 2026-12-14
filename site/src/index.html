@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mnemis · See what was running when your PC slowed down</title>
   <meta name="description" content="Mnemis is a local performance recorder for Windows x64. It keeps up to 20 minutes of CPU, memory, and I/O activity in memory and saves a snapshot after a slowdown with Ctrl+Alt+F8. No account and no telemetry">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0a0a0a">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7fb">
+  <script src="assets/theme.js"></script>
+  <link rel="stylesheet" href="assets/theme.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mnemis">
   <meta property="og:title" content="Mnemis · See what was running when your PC slowed down">
@@ -14,7 +16,7 @@
   <meta property="og:image" content="assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Mnemis wordmark over a dark instrument tape with a lime CPU spike">
+  <meta property="og:image:alt" content="Pulse Iris logo and a violet CPU spike on the Mnemis timeline">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Mnemis · See what was running when your PC slowed down">
   <meta name="twitter:description" content="A local performance recorder for Windows x64 that keeps the last minutes of activity after a slowdown">
@@ -26,7 +28,7 @@
 <body>
   <div id="preloader" aria-hidden="true">
     <div class="pre-inner">
-      <span class="logo logo-lg"><i></i><i></i><i></i><i></i></span>
+      <img class="logo logo-lg" width="26" height="26" src="assets/favicon.svg" alt="">
       <span class="pre-name">Mnemis</span>
       <span class="pre-line"><i></i></span>
     </div>
@@ -37,7 +39,7 @@
   <header class="site-header" id="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="Mnemis home">
-        <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <img class="logo" width="26" height="26" src="assets/favicon.svg" alt="">
         <span>Mnemis</span>
       </a>
       <nav class="desktop-nav" aria-label="Primary">
@@ -191,7 +193,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="screens-title">The built interface, captured</h2>
-          <p>Screens from the current Windows build in design direction C: a hairline grid, one large verdict number, and lime only on the selection and the primary action. The History view opens the built-in synthetic demo with 19 frames over 18 s, 99% peak system CPU, and 93.1% average system CPU.</p>
+          <p>Mnemis opens in light mode. Choose Light, Dark or System in Settings to match your workspace. The History view opens the built-in synthetic demo with 19 frames over 18 s, 99% peak system CPU, and 93.1% average system CPU.</p>
         </div>
         <figure class="shot shot-main">
           <a href="assets/shots/app-history.png" target="_blank" rel="noopener">
@@ -510,11 +512,12 @@
     <div class="wrap footer-inner">
       <div class="footer-brand">
         <a class="brand" href="#top" aria-label="Mnemis home">
-          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <img class="logo" width="26" height="26" src="assets/favicon.svg" alt="">
           <span>Mnemis</span>
         </a>
         <p>A local performance recorder for Windows x64. Keeps the last minutes of activity so you can see what happened after a slowdown.</p>
         <p class="footer-meta">Mnemis 0.3.0 · Engineering alpha · No public release yet</p>
+        <label>Theme <select data-appearance="" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
       </div>
       <div class="footer-col">
         <h2>Product</h2>

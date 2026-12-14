@@ -15,27 +15,13 @@
 }
 :root {
   font: 13px/1.45 "Schibsted", "Segoe UI", sans-serif;
-  color: #f2f2f2;
-  background: #0a0a0a;
-  --bg: #0a0a0a;
-  --text: #f2f2f2;
-  --mid: #b9b9b9;
-  --muted: #8a8a8a;
-  --line: #ffffff1f;
-  --soft: #ffffff12;
-  --lime: #d6ff3f;
-  --accent: #d6ff3f;
-  --mono: #cfcfcf;
-  --ink: #f2f2f2;
-  --blue: #d6ff3f;
-  --warn: #e8c07a;
-  --danger: #ff8a7a;
+  color: var(--text);
+  background: var(--bg);
   --ui: "Schibsted", "Segoe UI", sans-serif;
   --code: "Martian", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  scrollbar-color: #3a3a3a transparent;
+  scrollbar-color: var(--strong) transparent;
   scrollbar-width: thin;
-  color-scheme: dark;
 }
 body,
 h1,
@@ -76,7 +62,7 @@ select {
     border-color 0.15s cubic-bezier(0.215, 0.61, 0.355, 1);
 }
 button:hover {
-  background: #ffffff0d;
+  background: var(--soft);
   color: var(--text);
 }
 button:disabled {
@@ -86,7 +72,7 @@ button:disabled {
 button:focus-visible,
 select:focus-visible,
 .search:focus-within {
-  outline: 2px solid var(--lime);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 svg {
@@ -116,7 +102,7 @@ nav,
 }
 header {
   height: 56px;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   padding: 0 18px;
   gap: 0;
@@ -131,26 +117,6 @@ header {
   font-weight: 800;
   gap: 9px;
   margin-right: 28px;
-}
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 14px;
-}
-.logo i {
-  background: var(--lime);
-  width: 3px;
-  height: 8px;
-}
-.logo i:nth-child(2) {
-  height: 14px;
-}
-.logo i:nth-child(3) {
-  height: 11px;
-}
-.logo i:last-child {
-  height: 6px;
 }
 nav {
   height: 100%;
@@ -185,7 +151,7 @@ nav .active:after {
   left: 0;
   right: 0;
   height: 2px;
-  background: var(--lime);
+  background: var(--accent);
 }
 nav button:hover,
 header .icon:hover {
@@ -202,7 +168,7 @@ header .icon:hover {
 .status i {
   width: 7px;
   height: 7px;
-  background: var(--lime);
+  background: var(--accent);
   border-radius: 50%;
 }
 .quiet {
@@ -262,17 +228,17 @@ h2 {
   font-weight: 700;
 }
 .primary {
-  background: var(--lime);
-  color: #0a0a0a;
-  border-color: var(--lime);
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent-text);
   min-height: 34px;
   padding: 0 18px;
   font-weight: 700;
 }
 .primary:hover {
-  background: #e3ff6a;
-  color: #0a0a0a;
-  border-color: #e3ff6a;
+  background: var(--accent-hover);
+  color: var(--on-accent);
+  border-color: var(--accent-hover);
 }
 section,
 aside {
@@ -429,30 +395,30 @@ section {
   pointer-events: none;
 }
 .scrub > i {
-  border-left: 1px solid #ffffff0d;
+  border-left: 1px solid var(--soft);
 }
 .gap {
   background: repeating-linear-gradient(
     130deg,
-    #ffffff14 0 3px,
+    var(--soft) 0 3px,
     transparent 3px 7px
   );
 }
 .selection {
-  background: #d6ff3f12;
-  border-inline: 1px solid var(--lime);
+  background: var(--selection);
+  border-inline: 1px solid var(--accent-text);
 }
 .cursor {
   width: 1px;
-  background: #ffffff8c;
+  background: var(--cursor);
 }
 .cursor em {
   font-size: 10.5px;
   font-style: normal;
   font-family: var(--code);
   font-variation-settings: "wdth" 75;
-  background: var(--lime);
-  color: #0a0a0a;
+  background: var(--accent);
+  color: var(--on-accent);
   position: absolute;
   transform: translateX(-50%);
   padding: 2px 6px;
@@ -496,7 +462,7 @@ section {
 }
 .tools button:hover {
   background: none;
-  color: var(--lime);
+  color: var(--accent-text);
 }
 .pointTime {
   color: var(--mid);
@@ -559,10 +525,10 @@ section {
   gap: 0;
   font-family: var(--code);
   font-variation-settings: "wdth" 75;
-  color: var(--mono);
+  color: var(--mid);
 }
 .row:hover {
-  background: #ffffff08;
+  background: var(--hover);
   color: var(--text);
 }
 .process {
@@ -580,7 +546,7 @@ section {
   background: transparent;
 }
 .process .fold:hover {
-  background: #ffffff12;
+  background: var(--soft);
 }
 .row.branch > span:first-child {
   padding-left: calc(24px + var(--indent));
@@ -656,7 +622,7 @@ dialog {
   margin: auto;
   border: 1px solid var(--line);
   border-radius: 0;
-  background: #0f0f0f;
+  background: var(--surface);
   width: min(460px, 90vw);
   padding: 22px;
   color: inherit;
@@ -675,7 +641,7 @@ dialog::backdrop {
 .editor textarea {
   font: inherit;
   padding: 9px 10px;
-  background: #111111;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 0;
@@ -764,7 +730,7 @@ aside {
   border-radius: 0;
   overflow: auto;
   overflow-wrap: anywhere;
-  background: #0f0f0f;
+  background: var(--surface);
 }
 aside p {
   color: var(--muted);
@@ -789,7 +755,7 @@ aside strong {
   display: grid;
   place-items: center;
   padding: 32px;
-  background: #0a0a0a;
+  background: var(--bg);
 }
 .welcome section {
   width: min(640px, 100%);
@@ -819,7 +785,7 @@ aside strong {
 }
 .welcome summary {
   cursor: pointer;
-  color: var(--lime);
+  color: var(--accent-text);
 }
 .welcome details p {
   margin-top: 12px;
@@ -843,7 +809,7 @@ aside strong {
 .welcomeBrand svg {
   width: 20px;
   height: 20px;
-  color: var(--lime);
+  color: var(--accent-text);
 }
 .welcomeActions button {
   min-height: 40px;
@@ -856,7 +822,7 @@ aside strong {
   gap: 15px;
   padding: 11px 18px;
   background: transparent;
-  border-left: 2px solid var(--lime);
+  border-left: 2px solid var(--accent-text);
   border-radius: 0;
   color: var(--mid);
   font-size: 12px;
@@ -886,14 +852,14 @@ aside strong {
   font-family: var(--code);
   font-variation-settings: "wdth" 75;
   font-weight: 500;
-  color: var(--lime);
+  color: var(--accent-text);
   margin-right: 10px;
 }
 .finding button {
   flex-shrink: 0;
 }
 .scrub:focus-visible {
-  outline: 2px solid var(--lime);
+  outline: 2px solid var(--accent-text);
   outline-offset: 3px;
 }
 .readings table {
@@ -991,7 +957,7 @@ aside strong {
   font-family: var(--code);
   font-variation-settings: "wdth" 75;
   font-size: 11.5px;
-  color: var(--mono);
+  color: var(--mid);
 }
 .groupLine > :first-child {
   text-align: left;
@@ -1005,7 +971,7 @@ aside strong {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 11px;
-  color: var(--lime);
+  color: var(--accent-text);
   font-style: normal;
 }
 .processChart {
@@ -1026,7 +992,7 @@ aside strong {
 }
 .processChart summary {
   cursor: pointer;
-  color: var(--lime);
+  color: var(--accent-text);
   font-size: 12px;
 }
 .processChart details p {
@@ -1037,7 +1003,7 @@ aside strong {
   background: transparent;
   padding: 14px 18px;
   border: 1px solid var(--line);
-  border-left: 2px solid var(--lime);
+  border-left: 2px solid var(--accent-text);
   border-radius: 0;
   margin-bottom: 0;
 }
@@ -1049,7 +1015,7 @@ aside strong {
 }
 .labels summary {
   cursor: pointer;
-  color: var(--lime);
+  color: var(--accent-text);
   font-size: 12px;
 }
 .labels button {
@@ -1059,7 +1025,7 @@ aside strong {
 .labels input {
   min-width: 0;
   padding: 9px 10px;
-  background: #111111;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 0;
@@ -1078,8 +1044,8 @@ aside strong {
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--lime);
-  color: #0a0a0a;
+  background: var(--accent);
+  color: var(--on-accent);
   gap: 10px;
   padding: 10px 18px;
   border-radius: 0;
@@ -1154,7 +1120,7 @@ aside strong {
   flex: 1;
   min-width: 40px;
   height: 4px;
-  accent-color: var(--lime);
+  accent-color: var(--accent-text);
   cursor: pointer;
 }
 .zoom button {
@@ -1166,9 +1132,9 @@ aside strong {
 }
 .zoom button:not(:disabled):hover,
 .zoom button.chosen {
-  color: #0a0a0a;
-  background: var(--lime);
-  border-color: var(--lime);
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent-text);
 }
 .zoom input:disabled {
   cursor: default;
@@ -1302,7 +1268,7 @@ aside strong {
 .twins svg {
   width: 100%;
   height: auto;
-  background: #0f0f0f;
+  background: var(--surface);
   border: 1px solid var(--soft);
   overflow: hidden;
 }
@@ -1311,11 +1277,11 @@ aside strong {
 }
 .savedRow input[type="checkbox"] {
   margin-left: 14px;
-  accent-color: var(--lime);
+  accent-color: var(--accent-text);
 }
 .bar button {
   overflow-wrap: anywhere;
 }
 input[type="checkbox"] {
-  accent-color: var(--lime);
+  accent-color: var(--accent-text);
 }

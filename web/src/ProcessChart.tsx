@@ -86,18 +86,18 @@ export function ProcessChart({
           );
         }}
       >
-        <path d="M4 82H316" stroke="#ffffff1f" />
+        <path d="M4 82H316" stroke="var(--line)" />
         <path
           d={path}
           fill="none"
-          stroke="#d6ff3f"
+          stroke="var(--chart)"
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <path d={active} stroke="#d6ff3f" strokeWidth="3" />
+        <path d={active} stroke="var(--chart)" strokeWidth="3" />
         <path
           d={"M" + x(now) + " 1V99"}
-          stroke="#8a8a8a"
+          stroke="var(--muted)"
           strokeDasharray="3 3"
         />
       </svg>

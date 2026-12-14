@@ -251,7 +251,7 @@
         y1: 0,
         x2: 0,
         y2: 8,
-        stroke: "#ffffff26",
+        stroke: "var(--strong)",
         "stroke-width": 2,
       }),
     );
@@ -265,7 +265,7 @@
           x2: W,
           y1: y,
           y2: y,
-          stroke: "#ffffff12",
+          stroke: "var(--soft)",
           "vector-effect": "non-scaling-stroke",
         }),
       );
@@ -333,7 +333,7 @@
             built.lastX.toFixed(2) +
             "," +
             CPU_BOTTOM,
-          fill: "#d6ff3f",
+          fill: "var(--chart)",
           "fill-opacity": "0.06",
         }),
       );
@@ -341,7 +341,7 @@
         svgEl("polyline", {
           points: built.points,
           fill: "none",
-          stroke: "#d6ff3f",
+          stroke: "var(--chart)",
           "stroke-width": 2,
           "stroke-linejoin": "miter",
           "vector-effect": "non-scaling-stroke",
@@ -359,7 +359,7 @@
         svgEl("polyline", {
           points: built.points,
           fill: "none",
-          stroke: "#b9b9b9",
+          stroke: "var(--mid)",
           "stroke-width": 1.6,
           "stroke-linejoin": "miter",
           "vector-effect": "non-scaling-stroke",
@@ -377,7 +377,7 @@
         svgEl("polyline", {
           points: built.points,
           fill: "none",
-          stroke: "#6f6f6f",
+          stroke: "var(--series)",
           "stroke-width": 1.5,
           "stroke-linejoin": "miter",
           "vector-effect": "non-scaling-stroke",
@@ -393,7 +393,7 @@
           x2: x,
           y1: 0,
           y2: H,
-          stroke: "#d6ff3f",
+          stroke: "var(--chart)",
           "stroke-width": 1,
           "stroke-dasharray": "3 4",
           opacity: 0.55,
@@ -648,12 +648,12 @@
       "</span><span>" +
       pct(a.peakCpu) +
       " peak</span></div>" +
-      sparkSvg(id, 1, "#d6ff3f") +
+      sparkSvg(id, 1, "var(--chart)") +
       "</div>" +
       '<div class="spark"><div class="sparkLabel"><span>Private memory, MiB</span><span>' +
       (a.peakPriv == null ? "-" : a.peakPriv.toLocaleString("en-US") + " MiB peak") +
       "</span></div>" +
-      sparkSvg(id, 2, "#b9b9b9") +
+      sparkSvg(id, 2, "var(--mid)") +
       "</div>" +
       "</div>";
     var close = inspector.querySelector("[data-close-inspector]");

@@ -27,6 +27,8 @@ The recorder starts the viewer as a separate process and passes data through two
 | Clear live history | Discard the in-memory history. Saved snapshots and snapshots waiting for a retry remain available. |
 | Exit Mnemis | Stop the recorder. During a normal shutdown, it waits for pending saves to finish. |
 
+Pulse Iris uses a light theme by default. Choose **Settings → Appearance → Light, Dark or System**. System follows Windows automatically. The theme is stored locally in the window profile. The standalone viewer and the website also offer a theme selector.
+
 In **Settings**, change the shortcut to **Ctrl+Alt+F9** or **Ctrl+Alt+F10**, or disable it. The tray and viewer share the shortcut and capture duration. If another application has claimed the shortcut, use the tray menu. **Language** switches between English and Russian immediately and is saved in `recorder.v1`; older 0.2.0 settings files are read with English defaults.
 
 Quick captures and selected intervals share a queue of up to three snapshots with an estimated combined limit of 16 MiB. A queued snapshot still needs to be written to disk. If a write fails, the queue stops while sampling continues. Retry from the viewer or tray, or skip the failed snapshot from the tray.
@@ -216,7 +218,7 @@ node site/tests/site.mjs
 
 ### Building without the viewer
 
-The local GNU setup uses MinGW and Zig 0.17.1 to build bundled SQLite. It expects Zig at `.tools\zig\ziglang\zig.exe`. The local tools are excluded from the repository. On a machine with Rust MSVC and the Windows linker configured, skip the first line.
+The local GNU setup uses MinGW and Zig 0.17.1 to build bundled SQLite. It expects Zig at `.tools\zig\ziglang\zig.exe`. The local tools are excluded from the repository. For Rust MSVC, use a Developer PowerShell with the Windows linker and SDK resource compiler (rc.exe) available and skip the first line. To regenerate the checked-in Windows icons from brand/pulse-iris.svg, run node brand/icons.mjs with Edge and the web dependencies installed.
 
 ```powershell..\dev.ps1
 cargo test --locked

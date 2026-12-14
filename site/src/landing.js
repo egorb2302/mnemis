@@ -170,7 +170,7 @@
           x2: W,
           y1: y,
           y2: y,
-          stroke: "#ffffff12",
+          stroke: "var(--soft)",
           "vector-effect": "non-scaling-stroke",
         }),
       );
@@ -187,7 +187,7 @@
     svg.appendChild(
       svgEl("polygon", {
         points: "0," + baseY + " " + pointString + " " + W + "," + baseY,
-        fill: "#d6ff3f",
+        fill: "var(--chart)",
         "fill-opacity": "0.06",
       }),
     );
@@ -203,7 +203,7 @@
         y: 0,
         width: sx2 - sx1,
         height: H,
-        fill: "#d6ff3f",
+        fill: "var(--chart)",
         "fill-opacity": "0.1",
       }),
     );
@@ -214,7 +214,7 @@
           x2: x,
           y1: 0,
           y2: H,
-          stroke: "#d6ff3f",
+          stroke: "var(--chart)",
           "stroke-width": 1.2,
           "vector-effect": "non-scaling-stroke",
         }),
@@ -225,7 +225,7 @@
       svgEl("polyline", {
         points: pointString,
         fill: "none",
-        stroke: "#d6ff3f",
+        stroke: "var(--chart)",
         "stroke-width": 2,
         "stroke-linejoin": "miter",
         "vector-effect": "non-scaling-stroke",

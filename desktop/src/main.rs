@@ -20,6 +20,16 @@ impl Client {
     }
 }
 #[tauri::command]
+fn appearance(window: tauri::WebviewWindow, mode: String) -> Result<(), String> {
+    let theme = match mode.as_str() {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        "system" => None,
+        _ => return Err("Unknown theme".into()),
+    };
+    window.set_theme(theme).map_err(|error| error.to_string())
+}
+#[tauri::command]
 async fn request(
     mut payload: Value,
     state: tauri::State<'_, Mutex<Client>>,
@@ -79,7 +89,7 @@ fn main() {
             session: session.to_owned(),
             id: 0,
         }))
-        .invoke_handler(tauri::generate_handler![request])
+        .invoke_handler(tauri::generate_handler![request, appearance])
         .run(tauri::generate_context!())
         .expect("Mnemis UI");
 }

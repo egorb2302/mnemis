@@ -204,7 +204,10 @@ type Op = Record<string, unknown>;
 declare global {
   interface Window {
     __TAURI__: {
-      core: { invoke: (cmd: string, args: { payload: Op }) => Promise<Reply> };
+      core: {
+        invoke(cmd: "request", args: { payload: Op }): Promise<Reply>;
+        invoke(cmd: "appearance", args: { mode: string }): Promise<void>;
+      };
     };
   }
 }
@@ -216,27 +219,37 @@ const clock = (s: Sample, lang: Lang = "en") =>
   s.offset == null
     ? new Date(s.time * 1000).toLocaleTimeString(localeOf(lang))
     : new Date((s.time + 60 * s.offset) * 1000).toISOString().slice(11, 19);
+function syncWindowTheme() {
+  if ("__TAURI_INTERNALS__" in window) {
+    void window.__TAURI__.core.invoke("appearance", {
+      mode: document.documentElement.dataset.appearance ?? "light",
+    }).catch(() => undefined);
+  }
+}
+syncWindowTheme();
+document.addEventListener("appearancechange", syncWindowTheme);
+
 const charts = [
-  { label: "System CPU", key: "cpu", icon: Cpu, color: "#d6ff3f", unit: "%" },
+  { label: "System CPU", key: "cpu", icon: Cpu, color: "var(--chart)", unit: "%" },
   {
     label: "Available memory",
     key: "free",
     icon: MemoryStick,
-    color: "#8a8a8a",
+    color: "var(--muted)",
     unit: "",
   },
   {
     label: "Committed memory",
     key: "commit",
     icon: Layers3,
-    color: "#b9b9b9",
+    color: "var(--mid)",
     unit: "%",
   },
   {
     label: "I/O",
     key: "io",
     icon: ArrowLeftRight,
-    color: "#6e6e6e",
+    color: "var(--series)",
     unit: " MiB/s",
   },
 ] as const;
@@ -438,7 +451,6 @@ function Timeline({
           <div
             key={key}
             className="track"
-            style={{ "--accent": color } as React.CSSProperties}
           >
             <span>
               <Icon size={16} />
@@ -1083,12 +1095,7 @@ function App() {
     <>
       <header>
         <div className="brand">
-          <div className="logo">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <img className="logo" src="pulse-iris.svg" alt="" />
           Mnemis
         </div>
         {!s?.welcome && (
@@ -1913,6 +1920,14 @@ function App() {
                       {v ? "Ctrl + Alt + F" + v : t("Disabled")}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div>
+                <strong>{t("Appearance")}</strong>
+                <select data-appearance="" aria-label={t("Theme")} defaultValue={document.documentElement.dataset.appearance}>
+                  <option value="light">{t("Light")}</option>
+                  <option value="dark">{t("Dark")}</option>
+                  <option value="system">{t("System")}</option>
                 </select>
               </div>
               <div>

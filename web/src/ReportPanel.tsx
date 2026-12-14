@@ -88,7 +88,7 @@ export function ReportPanel({
           role="img"
           aria-label={t("CPU over time, 0 to 100 percent")}
           viewBox="0 0 1000 110"
-          style={{ width: "100%", height: 120, background: "#0a0a0a" }}
+          style={{ width: "100%", height: 120, background: "var(--bg)" }}
           preserveAspectRatio="none"
         >
           {d.gaps.map(([x, y]) => (
@@ -98,7 +98,7 @@ export function ReportPanel({
               y={0}
               width={((y - x) * 1000) / d.duration}
               height={110}
-              fill="#ffffff14"
+              fill="var(--soft)"
             />
           ))}
           {d.points.map(([x, y, cpu], i) =>
@@ -109,7 +109,7 @@ export function ReportPanel({
                 x2={(y * 1000) / d.duration}
                 y1={105 - cpu / 100}
                 y2={105 - cpu / 100}
-                stroke={i === d.index ? "#d6ff3f" : "#6e6e6e"}
+                stroke={i === d.index ? "var(--chart)" : "var(--series)"}
                 strokeWidth={4}
               />
             ),
@@ -119,7 +119,7 @@ export function ReportPanel({
             x2={(b * 1000) / d.duration}
             y1={0}
             y2={110}
-            stroke="#f2f2f2"
+            stroke="var(--text)"
             strokeWidth={2}
           />
         </svg>

@@ -114,9 +114,25 @@ try {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByText("Mnemis diagnostics").waitFor();
   await page.screenshot({ path: join(out, "audit-settings.png") });
+  const appearance = page.getByLabel("Theme", { exact: true });
+  const theme = () => page.locator("html").getAttribute("data-theme");
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert.equal(await theme(), "light");
+  await appearance.selectOption("system");
+  assert.equal(await theme(), "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForSelector('html[data-theme="light"]');
+  await appearance.selectOption("dark");
+  await page.reload();
+  assert.equal(await theme(), "dark");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  assert.equal(await appearance.inputValue(), "dark");
+  await page.screenshot({ path: join(out, "audit-dark.png") });
+  await appearance.selectOption("light");
   // Switch to Russian and verify the preference call is sent and labels change
   await page.getByLabel("Language").selectOption("ru");
   await page.getByText("Диагностика Mnemis").waitFor();
+  assert.equal(await page.getByLabel("Тема").inputValue(), "light");
   await page.getByRole("button", { name: "Сохранённое", exact: true }).click();
   await page.locator("strong", { hasText: "Project build" }).first().waitFor();
   await page.getByRole("button", { name: "Настройки", exact: true }).waitFor();

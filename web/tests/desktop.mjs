@@ -37,7 +37,7 @@ try {
     const url = new URL(route.request().url());
     if (
       url.origin === "https://mnemis.test" &&
-      ["/index.html", "/main.css", "/main.js"].includes(url.pathname)
+      ["/index.html", "/main.css", "/main.js", "/theme.js", "/theme.css", "/pulse-iris.svg"].includes(url.pathname)
     )
       return route.fulfill({ path: resolve("dist", url.pathname.slice(1)) });
     failed.push(url.origin);

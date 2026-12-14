@@ -238,6 +238,11 @@ const ru: Record<string, string> = {
     "Показания памяти относятся к последнему замеру. Окно и WebView2 не учитываются. Чтобы очистить буфер, выберите «Очистить живую историю» в трее.",
   "Closing the window leaves the recorder in the tray. To stop it, choose «Exit Mnemis» from the icon menu.":
     "Закрытие окна оставляет регистратор в трее. Чтобы остановить его, выберите «Выйти из Mnemis» в меню значка.",
+  Appearance: "Оформление",
+  Theme: "Тема",
+  Light: "Светлая",
+  Dark: "Тёмная",
+  System: "Системная",
   Language: "Язык",
   English: "Английский",
   Русский: "Русский язык",

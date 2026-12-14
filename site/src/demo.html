@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{TITLE}} · Mnemis demos</title>
   <meta name="description" content="{{DESCRIPTION}}">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0a0a0a">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7fb">
+  <script src="../assets/theme.js"></script>
+  <link rel="stylesheet" href="../assets/theme.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mnemis">
   <meta property="og:title" content="{{TITLE}} · Mnemis demos">
@@ -25,7 +27,7 @@
 <body data-demo="{{SLUG}}">
   <div id="preloader" aria-hidden="true">
     <div class="pre-inner">
-      <span class="logo logo-lg"><i></i><i></i><i></i><i></i></span>
+      <img class="logo logo-lg" width="26" height="26" src="../assets/favicon.svg" alt="">
       <span class="pre-name">Mnemis</span>
       <span class="pre-line"><i></i></span>
     </div>
@@ -36,7 +38,7 @@
   <header class="demoHeader">
     <div class="wrap demoHeaderInner">
       <a class="brand" href="../index.html" aria-label="Mnemis home">
-        <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <img class="logo" width="26" height="26" src="../assets/favicon.svg" alt="">
         <span>Mnemis</span>
       </a>
       <span class="demoHeaderTag">Demos</span>
@@ -192,7 +194,8 @@
 
   <footer class="demoFooter">
     <div class="wrap demoFooterInner">
-      <span>Mnemis 0.2.0 · Synthetic data · No network requests</span>
+      <span>Mnemis 0.3.0 · Synthetic data · No network requests</span>
+        <label>Theme <select data-appearance="" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
       <span><a href="../index.html#demos">All demos</a> · <a href="../index.html#privacy">Local data</a> · <a href="../index.html#measurements">Measurements</a></span>
     </div>
   </footer>

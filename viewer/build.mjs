@@ -57,9 +57,12 @@ for (const [name, file] of [
 }
 const worker = readFileSync(join(out, "worker.js"), "utf8").replaceAll("</script", "<\\/script");
 const main = readFileSync(join(out, "main.js"), "utf8").replaceAll("</script", "<\\/script");
+const brand = name => readFileSync(join(root, "brand", name), "utf8");
 const html = readFileSync(join(here, "index.html"), "utf8")
-  .replace("/*__CSS__*/", () => css)
+  .replace("/*__CSS__*/", () => brand("theme.css") + css)
+  .replace("/*__THEME__*/", () => brand("theme.js"))
   .replace("/*__WORKER__*/", () => worker)
-  .replace("/*__MAIN__*/", () => main);
+  .replace("/*__MAIN__*/", () => main)
+  .replaceAll("__IRIS__", "data:image/svg+xml;base64," + Buffer.from(brand("pulse-iris.svg")).toString("base64"));
 writeFileSync(join(out, "viewer.html"), html);
 console.log(`viewer.html ${html.length} bytes`);

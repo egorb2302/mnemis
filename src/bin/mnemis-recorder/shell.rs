@@ -28,38 +28,15 @@ fn fill(out: &mut [u16], s: &str) {
     }
 }
 fn icon(paused: bool) -> io::Result<HICON> {
-    let mut bits = [0u32; 32 * 32];
-    let mut mask = [0xffu8; 32 * 4];
-    for y in 0..32usize {
-        for x in 0..32usize {
-            let dx = x.abs_diff(x.clamp(8, 23));
-            let dy = y.abs_diff(y.clamp(8, 23));
-            if dx * dx + dy * dy > 64 {
-                continue;
-            }
-            mask[y * 4 + x / 8] &= !(128 >> (x % 8));
-            let mark = if paused {
-                (8..24).contains(&y) && ((9..14).contains(&x) || (18..23).contains(&x))
-            } else {
-                let h = [5, 10, 7, 3][(x / 8).min(3)];
-                (5..27).contains(&x) && ((x + 3) % 6) < 4 && y.abs_diff(16) <= h
-            };
-            bits[(31 - y) * 32 + x] = if mark {
-                if paused { 0xffffc560 } else { 0xff77f4cf }
-            } else {
-                0xff182539
-            };
-        }
-    }
+    let resource = if paused { 102usize } else { 101usize };
     let h = unsafe {
-        CreateIcon(
-            null_mut(),
-            32,
-            32,
-            1,
-            32,
-            mask.as_ptr(),
-            bits.as_ptr().cast(),
+        LoadImageW(
+            GetModuleHandleW(null()),
+            resource as *const u16,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE,
         )
     };
     if h.is_null() {
