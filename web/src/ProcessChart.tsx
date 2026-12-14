@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 const labels = {
   cpu: "CPU",
   private: "Private memory",
@@ -78,18 +78,18 @@ export function ProcessChart({
           );
         }}
       >
-        <path d="M4 82H316" stroke="#cfdae9" />
+        <path d="M4 82H316" stroke="#ffffff1f" />
         <path
           d={path}
           fill="none"
-          stroke="#2266c4"
+          stroke="#d6ff3f"
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <path d={active} stroke="#128671" strokeWidth="3" />
+        <path d={active} stroke="#d6ff3f" strokeWidth="3" />
         <path
           d={"M" + x(now) + " 1V99"}
-          stroke="#546980"
+          stroke="#8a8a8a"
           strokeDasharray="3 3"
         />
       </svg>

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
+﻿import { existsSync, mkdirSync, writeFileSync, copyFileSync, cpSync } from "node:fs";
 const ico = Buffer.alloc(22 + 40 + 4096 + 128);
 ico.writeUInt16LE(1, 2);
 ico.writeUInt16LE(1, 4);
@@ -22,7 +22,7 @@ for (let y = 0; y < 32; y++)
       (x + 3) % 6 < 4 &&
       Math.abs(y - 16) <= [5, 10, 7, 3][x >> 3]!;
     ico.writeUInt32LE(
-      !on ? 0 : stripe ? 0xff77f4cf : 0xff182539,
+      !on ? 0 : stripe ? 0xffd6ff3f : 0xff0f0f0f,
       62 + 4 * ((31 - y) * 32 + x),
     );
   }
@@ -30,3 +30,4 @@ if (!existsSync("../desktop/icons"))
   mkdirSync("../desktop/icons", { recursive: true });
 writeFileSync("../desktop/icons/icon.ico", ico);
 copyFileSync("index.html", "dist/index.html");
+cpSync("src/fonts", "dist/fonts", { recursive: true });

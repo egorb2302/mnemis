@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { Track, Metric, measures, difference, overlap } from "./compare";
 const n = (x: number) =>
   x.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -85,7 +85,7 @@ export function Compare({
                     aria-label="Common interval on the full scale"
                   >
                     <rect
-                      fill="#bcc8da"
+                      fill="#3a3a3a"
                       x={((points[0].t - earliest) * 600) / (latest - earliest)}
                       width={
                         ((points.at(-1)!.t - points[0].t) * 600) /
@@ -94,7 +94,7 @@ export function Compare({
                       height="10"
                     />
                     <rect
-                      fill="#255da2"
+                      fill="#d6ff3f"
                       x={((lo - earliest) * 600) / (latest - earliest)}
                       width={(span * 600) / (latest - earliest)}
                       height="10"
@@ -123,7 +123,7 @@ export function Compare({
                           x2={x(p.t)}
                           y1={105 - p.cpu}
                           y2={105 - p.cpu}
-                          stroke={i ? "#008269" : "#256aca"}
+                          stroke={i ? "#8a8a8a" : "#d6ff3f"}
                           strokeWidth={4}
                         />
                       ) : null,

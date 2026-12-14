@@ -1,0 +1,186 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mnemis · A instrument</title>
+<style>
+@font-face{font-family:"Schibsted";src:url("../fonts/schibsted.woff2") format("woff2");font-weight:400 900;font-display:block}
+@font-face{font-family:"Martian";src:url("../fonts/martian.woff2") format("woff2");font-weight:300 800;font-display:block}
+:root{
+  --bg:#1b2429; --surface:#0f1a1f; --panel:#12202680; --text:#f6fefd; --num:#d2dad7;
+  --muted:#949e9c; --line:#273035; --accent:#50d2c1; --accent-soft:#97fce4;
+  --r:5px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:880px;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:12px/1.45 Schibsted,system-ui,sans-serif;
+  display:grid;grid-template-rows:52px 1fr 26px;gap:10px;padding:10px 12px 0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:Martian,ui-monospace,monospace;font-variation-settings:"wdth" 75;font-variant-numeric:tabular-nums;color:var(--num)}
+header{display:flex;align-items:center;gap:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;letter-spacing:.01em}
+.brand i{width:9px;height:9px;border-radius:2px;background:var(--accent);display:block}
+.tabs{display:flex;gap:2px;margin-left:6px}
+.tabs b{padding:6px 12px;border-radius:var(--r);font-weight:500;font-size:13px;color:var(--muted)}
+.tabs b.on{background:#1c2b31;color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.state{margin-left:auto;display:flex;align-items:center;gap:14px;color:var(--muted)}
+.rec{display:flex;align-items:center;gap:7px}
+.rec u{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px #50d2c11f}
+.key{border:1px solid var(--line);border-radius:4px;padding:3px 7px;color:var(--text);font-size:11px}
+main{display:grid;grid-template-columns:1fr 472px;gap:10px;min-height:0}
+.pane{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;min-height:0}
+.pane h2{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:500;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line)}
+.pane h2 b{color:var(--text);font-weight:600}
+.pane h2 .mono{color:var(--accent)}
+.left{display:grid;grid-template-rows:438px 1fr;gap:10px;min-height:0}
+.spike{position:relative;padding:12px 14px 0;flex:1;min-height:0}
+.spike .verdict{position:absolute;left:14px;top:10px;z-index:2}
+.spike .verdict b{display:block;font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.spike .verdict span{color:var(--muted);font-size:11px}
+svg{width:100%;height:100%;display:block}
+.axis{color:var(--muted);font-family:Martian,monospace;font-variation-settings:"wdth" 75;font-size:10px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:right;padding:0 10px;white-space:nowrap}
+thead th{height:26px;font-size:11px;font-weight:500;color:var(--muted);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+th:first-child,td:first-child{text-align:left}
+tbody tr{height:26px;border-bottom:1px solid #1d2b31}
+tbody tr:nth-child(4){background:#16323a}
+tbody tr:nth-child(4) td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+tbody tr:hover{background:#17262c}
+td{font-family:Martian,monospace;font-variation-settings:"wdth" 75;font-variant-numeric:tabular-nums;color:var(--num);font-size:11.5px}
+td.name{font-family:Schibsted,sans-serif;font-variation-settings:normal;color:var(--text);font-size:12px}
+td.name span{color:var(--muted);margin-left:6px}
+.gap-row td{border:0;height:8px}
+.right{display:grid;grid-template-rows:auto 1fr auto;min-height:0}
+.search{margin:10px 12px 0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:var(--r);height:30px;padding:0 10px;color:var(--muted)}
+.search .mono{margin-left:auto}
+.rows{overflow:hidden}
+.rows table tbody tr{height:29px}
+.left table tbody tr{height:33px}
+.bar{position:relative;height:3px;border-radius:2px;background:#1f3037}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:2px}
+.inspector{border-top:1px solid var(--line);padding:12px;display:grid;gap:10px}
+.more{padding:9px 10px 0;color:var(--muted);font-size:11px}
+.facts{border-top:1px solid var(--line);padding:10px 12px 12px;display:grid;gap:9px;align-content:start}
+.facts h3{font-size:11px;font-weight:500;color:var(--muted);margin-bottom:2px}
+.fact{display:grid;grid-template-columns:38px 1fr;gap:10px;align-items:baseline}
+.fact .mono{color:var(--accent);font-size:11px}
+.fact p{font-size:11.5px;color:var(--text);line-height:1.35}
+.inspector .who{display:flex;align-items:baseline;gap:8px}
+.inspector .who b{font-size:13px}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
+.pairs div{display:flex;justify-content:space-between;border-bottom:1px solid #1d2b31;padding-bottom:4px;font-size:11px;color:var(--muted)}
+.pairs .mono{color:var(--text)}
+.actions{display:flex;gap:8px}
+.actions button{height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--line);font-size:12px}
+.actions button.pri{background:var(--accent);border-color:var(--accent);color:#06231f;font-weight:600}
+footer{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:11px;padding:0 2px}
+footer .mono{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>mnemis</div>
+  <nav class="tabs"><b class="on">History</b><b>Saved</b><b>Settings</b></nav>
+  <div class="state">
+    <div class="rec"><u></u>Recording <span class="mono">00:18</span></div>
+    <span class="key">Ctrl+Alt+F8</span>
+    <span class="mono">19 samples</span>
+  </div>
+</header>
+
+<main>
+  <section class="left">
+    <div class="pane">
+      <h2>Selection <span class="mono">8.0–12.0 s</span> <b>System CPU 93.1%</b> <span style="margin-left:auto" class="mono">coverage 100%</span></h2>
+      <div class="spike">
+        <div class="verdict"><b>93.1%</b><span>peak at 10 s</span></div>
+        <svg viewBox="0 0 900 300" preserveAspectRatio="none">
+          <g stroke="#22323a" stroke-width="1">
+            <line x1="0" y1="0" x2="900" y2="0"/><line x1="0" y1="75" x2="900" y2="75"/>
+            <line x1="0" y1="150" x2="900" y2="150"/><line x1="0" y1="225" x2="900" y2="225"/>
+          </g>
+          <rect x="380" y="0" width="200" height="300" fill="#50d2c114"/>
+          <path d="M0 264 L50 258 L100 267 L150 252 L200 234 L250 207 L300 156 L350 102 L400 60 L450 42 L500 30 L550 51 L600 78 L650 84 L700 126 L750 162 L800 192 L850 219 L900 240 L900 300 L0 300 Z" fill="#50d2c11a"/>
+          <path d="M0 264 L50 258 L100 267 L150 252 L200 234 L250 207 L300 156 L350 102 L400 60 L450 42 L500 30 L550 51 L600 78 L650 84 L700 126 L750 162 L800 192 L850 219 L900 240" fill="none" stroke="#50d2c1" stroke-width="1.6"/>
+          <circle cx="500" cy="30" r="3.5" fill="#97fce4"/>
+          <text x="2" y="290" class="axis">0 s</text><text x="860" y="290" class="axis">18 s</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="pane">
+      <h2>Sample table <b>8 of 19</b><span style="margin-left:auto" class="mono">tabular</span></h2>
+      <div style="overflow:hidden">
+      <table>
+        <thead><tr><th>Time</th><th>System CPU</th><th>Private</th><th>Working set</th><th>Read</th><th>Write</th><th>Coverage</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">4 s</td><td>22.4%</td><td>640 MiB</td><td>712 MiB</td><td>0.2 MiB/s</td><td>0.1 MiB/s</td><td>100%</td></tr>
+          <tr><td class="mono">6 s</td><td>48.2%</td><td>736 MiB</td><td>801 MiB</td><td>1.4 MiB/s</td><td>0.3 MiB/s</td><td>100%</td></tr>
+          <tr><td class="mono">8 s</td><td>90.4%</td><td>880 MiB</td><td>964 MiB</td><td>3.1 MiB/s</td><td>0.6 MiB/s</td><td>98% *</td></tr>
+          <tr><td class="mono">10 s</td><td>93.1%</td><td>1 052 MiB</td><td>1.10 GiB</td><td>4.2 MiB/s</td><td>0.9 MiB/s</td><td>100%</td></tr>
+          <tr><td class="mono">12 s</td><td>88.6%</td><td>1 076 MiB</td><td>1.14 GiB</td><td>2.8 MiB/s</td><td>0.7 MiB/s</td><td>96% *</td></tr>
+          <tr><td class="mono">14 s</td><td>54.1%</td><td>1 070 MiB</td><td>1.12 GiB</td><td>0.9 MiB/s</td><td>0.2 MiB/s</td><td>100%</td></tr>
+          <tr><td class="mono">16 s</td><td>24.3%</td><td>1 068 MiB</td><td>1.11 GiB</td><td>0.1 MiB/s</td><td>0.1 MiB/s</td><td>100%</td></tr>
+          <tr><td class="mono">18 s</td><td>12.1%</td><td>1 064 MiB</td><td>1.10 GiB</td><td>0.1 MiB/s</td><td>0.1 MiB/s</td><td>100%</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="right pane">
+    <div>
+      <h2>Processes <b>6 of 148</b><span style="margin-left:auto" class="mono">by CPU</span></h2>
+      <div class="search">Find name or PID<span class="mono">/</span></div>
+    </div>
+    <div class="rows">
+      <table>
+        <thead><tr><th>Process</th><th>CPU</th><th>Δ MiB</th><th>Share</th></tr></thead>
+        <tbody>
+          <tr><td class="name">worker.exe<span class="mono">4101</span></td><td>93.1%</td><td>+412</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+          <tr><td class="name">brave.exe<span class="mono">15500</span></td><td>8.4%</td><td>+22</td><td><div class="bar"><i style="width:9%"></i></div></td></tr>
+          <tr><td class="name">explorer.exe<span class="mono">24248</span></td><td>2.1%</td><td>+4</td><td><div class="bar"><i style="width:2%"></i></div></td></tr>
+          <tr><td class="name">Discord.exe<span class="mono">13596</span></td><td>1.2%</td><td>−8</td><td><div class="bar"><i style="width:1%"></i></div></td></tr>
+          <tr><td class="name">syncthing.exe<span class="mono">12396</span></td><td>0.9%</td><td>+1</td><td><div class="bar"><i style="width:1%"></i></div></td></tr>
+          <tr><td class="name">msedge.exe<span class="mono">9044</span></td><td>0.7%</td><td>+3</td><td><div class="bar"><i style="width:1%"></i></div></td></tr>
+          <tr><td class="name">Code.exe<span class="mono">6112</span></td><td>0.5%</td><td>0</td><td><div class="bar"><i style="width:0"></i></div></td></tr>
+          <tr><td class="name">Happ.exe<span class="mono">19756</span></td><td>0.4%</td><td>0</td><td><div class="bar"><i style="width:0"></i></div></td></tr>
+          <tr><td class="name">svchost.exe<span class="mono">2088</span></td><td>0.3%</td><td>0</td><td><div class="bar"><i style="width:0"></i></div></td></tr>
+          <tr><td class="name">MsMpEng.exe<span class="mono">3996</span></td><td>0.2%</td><td>+6</td><td><div class="bar"><i style="width:0"></i></div></td></tr>
+          <tr><td class="name">SearchIndexer.exe<span class="mono">4816</span></td><td>0.1%</td><td>0</td><td><div class="bar"><i style="width:0"></i></div></td></tr>
+          <tr><td class="name">dwm.exe<span class="mono">1544</span></td><td>0.1%</td><td>+2</td><td><div class="bar"><i style="width:0"></i></div></td></tr>
+        </tbody>
+      </table>
+      <p class="more">136 more processes</p>
+    </div>
+    <div class="facts">
+      <h3>What happened</h3>
+      <div class="fact"><span class="mono">10 s</span><p>System CPU held above 88% for 4 s, peak 93.1%</p></div>
+      <div class="fact"><span class="mono">10 s</span><p>worker.exe took 88% of the peak, private memory grew 412 MiB inside the spike</p></div>
+      <div class="fact"><span class="mono">12 s</span><p>Two samples missing, I/O coverage 96%, read and write end at 2.8 MiB/s</p></div>
+    </div>
+    <div class="inspector">
+      <div class="who"><b>worker.exe</b><span class="mono">4101 · 8.0–12.0 s</span></div>
+      <div class="pairs">
+        <div><span>Parent</span><span class="mono">4100</span></div>
+        <div><span>Sessions</span><span class="mono">12.4 s</span></div>
+        <div><span>Private</span><span class="mono">+412 MiB</span></div>
+        <div><span>Coverage</span><span class="mono">100%</span></div>
+      </div>
+      <div class="actions">
+        <button class="pri">Save</button>
+        <button>Label run</button>
+        <button>At a point</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span class="mono">Mnemis 0.2.0</span>
+  <span>Live history 18 s of 20 min</span>
+  <span style="margin-left:auto" class="mono">library 156 MiB of 512</span>
+</footer>
+</body>
+</html>

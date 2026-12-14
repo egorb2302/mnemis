@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -211,26 +211,26 @@ const clock = (s: Sample) =>
     ? new Date(s.time * 1000).toLocaleTimeString("en-US")
     : new Date((s.time + 60 * s.offset) * 1000).toISOString().slice(11, 19);
 const charts = [
-  { label: "System CPU", key: "cpu", icon: Cpu, color: "#1168d9", unit: "%" },
+  { label: "System CPU", key: "cpu", icon: Cpu, color: "#d6ff3f", unit: "%" },
   {
     label: "Available memory",
     key: "free",
     icon: MemoryStick,
-    color: "#0a9079",
+    color: "#8a8a8a",
     unit: "",
   },
   {
     label: "Committed memory",
     key: "commit",
     icon: Layers3,
-    color: "#8357d9",
+    color: "#b9b9b9",
     unit: "%",
   },
   {
     label: "I/O",
     key: "io",
     icon: ArrowLeftRight,
-    color: "#c36c18",
+    color: "#6e6e6e",
     unit: " MiB/s",
   },
 ] as const;
@@ -432,7 +432,7 @@ function Timeline({
             >
               <defs>
                 <linearGradient id={key} x2="0" y2="1">
-                  <stop stopColor={color} stopOpacity=".23" />
+                  <stop stopColor={color} stopOpacity=".16" />
                   <stop offset="1" stopColor={color} stopOpacity=".02" />
                 </linearGradient>
               </defs>
@@ -1038,6 +1038,16 @@ function App() {
         : s.paused
           ? "Paused"
           : "Recording";
+  const shown = v
+    ? v.points.filter((p) => p.seq >= v.from && p.seq <= v.to)
+    : [];
+  const peakCpu = shown.reduce((high, p) => Math.max(high, p.cpu ?? 0), 0);
+  const busiest = v
+    ? v.rows.reduce<Row | null>(
+        (best, r) => (r.cpu != null && (best?.cpu ?? -1) < r.cpu ? r : best),
+        null,
+      )
+    : null;
   return (
     <>
       <header>
@@ -1242,6 +1252,47 @@ function App() {
               </div>
             ) : (
               <>
+                <div className="summary">
+                  <div>
+                    <small>System CPU peak</small>
+                    <b>
+                      {num(peakCpu, 1)}
+                      <em>%</em>
+                    </b>
+                    <p>
+                      {busiest
+                        ? "busiest: " +
+                          busiest.name +
+                          " at " +
+                          num(busiest.cpu, 0) +
+                          "% average"
+                        : "No process readings in the selection"}
+                    </p>
+                  </div>
+                  <div>
+                    <div className="pairs">
+                      <span>
+                        Average <b>{num(v.average, 1)}%</b>
+                      </span>
+                      <span>
+                        Samples <b>{shown.length}</b>
+                      </span>
+                      <span>
+                        Duration <b>{num(v.duration, 0)} s</b>
+                      </span>
+                      <span>
+                        Gaps <b>{v.gaps}</b>
+                      </span>
+                      <span>
+                        Coverage{" "}
+                        <b>{v.coverage == null ? "no" : num(v.coverage, 0) + "%"}</b>
+                      </span>
+                      <span>
+                        Processes <b>{v.count}</b>
+                      </span>
+                    </div>
+                  </div>
+                </div>
                 <section>
                   <div className="zoom">
                     {[60, 300, 1200].map((sec) => (

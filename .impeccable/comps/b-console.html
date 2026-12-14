@@ -1,0 +1,197 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mnemis · B console</title>
+<style>
+@font-face{font-family:"Schibsted";src:url("../fonts/schibsted.woff2") format("woff2");font-weight:400 900;font-display:block}
+@font-face{font-family:"Martian";src:url("../fonts/martian.woff2") format("woff2");font-weight:300 800;font-display:block}
+:root{
+  --bg:#131516; --rail:#090b0c; --surface:#1a222c; --surface2:#1c2636;
+  --text:#ffffff; --mid:#c6c6c6; --muted:#989b9c; --line:#ffffff0f; --line2:#ffffff1f;
+  --accent:#1f67d2; --link:#599aff; --gain:#12b167; --r:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:880px;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:13px/1.45 Schibsted,system-ui,sans-serif;display:grid;grid-template-columns:232px 1fr}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:Martian,ui-monospace,monospace;font-variation-settings:"wdth" 75;font-variant-numeric:tabular-nums}
+aside{background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px 12px}
+.brand{display:flex;align-items:center;gap:9px;padding:4px 8px 18px;font-size:15px;font-weight:800}
+.brand i{width:10px;height:10px;border-radius:3px;background:var(--link)}
+nav{display:grid;gap:2px}
+nav a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:6px;color:var(--mid);text-decoration:none;font-size:13px}
+nav a.on{background:#ffffff12;color:#fff}
+.ico{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+nav a.on .ico{stroke:var(--link);opacity:1}
+.sec{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11px;padding:18px 10px 8px;letter-spacing:.02em}
+.sec .mono{color:var(--muted)}
+.snaps{display:grid;gap:2px}
+.snaps button{display:grid;grid-template-columns:1fr auto;gap:2px 8px;text-align:left;padding:8px 10px;border-radius:6px;color:var(--mid)}
+.snaps button:hover{background:#ffffff0a}
+.snaps button.on{background:#1f67d226;box-shadow:inset 0 0 0 1px #1f67d266;color:#fff}
+.snaps b{font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snaps span{grid-column:1/-1;color:var(--muted);font-size:11px}
+.reset{margin-top:auto;padding:10px;border-radius:6px;color:var(--muted);border:1px solid var(--line2);font-size:12px}
+main{padding:16px 20px 0;display:grid;grid-template-rows:40px 96px 300px 1fr;gap:12px;min-height:0}
+.top{display:flex;align-items:center;gap:14px}
+.top h1{font-size:19px;font-weight:800;letter-spacing:-.01em}
+.seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.seg b{padding:0 11px;height:28px;display:flex;align-items:center;font-weight:500;font-size:12px;color:var(--mid)}
+.seg b.on{background:var(--surface2);color:#fff}
+.top .right{margin-left:auto;display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12px}
+.rec{display:flex;align-items:center;gap:7px;color:var(--mid)}
+.rec u{width:7px;height:7px;border-radius:50%;background:var(--gain);box-shadow:0 0 0 3px #12b1671f}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:6px;align-content:start}
+.card span{color:var(--muted);font-size:11.5px}
+.card b{font-size:27px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.card b small{font-size:14px;font-weight:600;color:var(--mid);margin-left:2px}
+.card em{font-style:normal;color:var(--muted);font-size:11px}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);display:grid;grid-template-rows:38px 1fr;min-height:0}
+.chart header{display:flex;align-items:center;gap:16px;padding:0 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mid)}
+.chart header b{font-weight:600;color:#fff}
+.legend{display:flex;gap:14px;color:var(--muted);font-size:11.5px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.chart header .tabs{margin-left:auto;display:flex;gap:4px}
+.chart header .tabs b{padding:4px 9px;border-radius:5px;color:var(--muted);font-weight:500}
+.chart header .tabs b.on{background:#ffffff12;color:#fff}
+.plot{padding:8px 12px 12px}
+svg{width:100%;height:100%;display:block}
+.bottom{display:grid;grid-template-columns:1fr 300px;gap:12px;min-height:0}
+.table{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);display:grid;grid-template-rows:36px 1fr 40px;min-height:0}
+.table header{display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.table header b{color:#fff;font-weight:600}
+.table header .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.chip{height:22px;padding:0 8px;border-radius:4px;background:#ffffff0f;color:var(--mid);font-size:11px;display:flex;align-items:center}
+table{width:100%;border-collapse:collapse}
+thead th{height:28px;font-size:11px;font-weight:500;color:var(--muted);text-align:right;padding:0 14px;border-bottom:1px solid var(--line);background:#1a222c}
+th:first-child,td:first-child{text-align:left}
+tbody tr{height:40px;border-bottom:1px solid var(--line)}
+tbody tr:hover{background:#ffffff08}
+tbody tr.sel{background:#1f67d21f;box-shadow:inset 2px 0 0 var(--link)}
+td{text-align:right;padding:0 14px;font-family:Martian,monospace;font-variation-settings:"wdth" 75;font-variant-numeric:tabular-nums;font-size:11.5px;color:var(--mid)}
+td.name{font-family:Schibsted,sans-serif;font-variation-settings:normal;font-size:12.5px;color:#fff}
+td.name span{color:var(--muted);margin-left:8px;font-family:Martian,monospace;font-variation-settings:"wdth" 75;font-size:11px}
+.pager{display:flex;align-items:center;gap:6px;padding:0 14px;color:var(--muted);font-size:11px}
+.pager .p{width:26px;height:24px;border-radius:4px;background:#ffffff0f;display:grid;place-items:center;color:var(--mid)}
+.pager .p.on{background:var(--accent);color:#fff}
+.pager .n{margin-left:auto}
+.side{display:grid;grid-template-rows:1fr 1fr;gap:12px;min-height:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:10px;align-content:start}
+.panel h3{font-size:12px;font-weight:600;color:#fff}
+.panel h3 span{color:var(--muted);font-weight:400;margin-left:6px}
+.facts{display:grid;gap:9px}
+.fact{display:grid;gap:2px}
+.fact b{font-size:11.5px;font-weight:600;color:#fff}
+.fact span{font-size:11px;color:var(--muted)}
+.mini{display:flex;align-items:flex-end;gap:3px;height:64px}
+.mini i{flex:1;background:#1f67d255;border-radius:2px 2px 0 0}
+.mini i.hot{background:var(--link)}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><i></i>mnemis</div>
+  <nav>
+    <a class="on" href="#"><svg class="ico" viewBox="0 0 16 16"><path d="M2 12 L5.5 7.5 L8.5 9.5 L13 3.5"/></svg>History</a>
+    <a href="#"><svg class="ico" viewBox="0 0 16 16"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5 H13.5"/><path d="M6 4.5 V2.8 H10 V4.5"/></svg>Saved</a>
+    <a href="#"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.8 V4 M8 12 V14.2 M1.8 8 H4 M12 8 H14.2 M3.6 3.6 L5.2 5.2 M10.8 10.8 L12.4 12.4 M12.4 3.6 L10.8 5.2 M5.2 10.8 L3.6 12.4"/></svg>Settings</a>
+  </nav>
+  <div class="sec">Snapshots <span class="mono">3 saved</span></div>
+  <div class="snaps">
+    <button class="on"><b>Live history</b><span class="mono">18 s · 19 samples</span></button>
+    <button><b>Project build</b><span class="mono">2 m 10 s · 131</span></button>
+    <button><b>Slowdown at 14:02</b><span class="mono">45 s · 46</span></button>
+    <button><b>Demo</b><span class="mono">18 s · synthetic</span></button>
+  </div>
+  <button class="reset">Reset Mnemis</button>
+</aside>
+
+<main>
+  <div class="top">
+    <h1>History</h1>
+    <div class="seg"><b>1 m</b><b>5 m</b><b class="on">20 m</b><b>All</b></div>
+    <div class="right">
+      <div class="rec"><u></u>Recording <span class="mono">00:18</span></div>
+      <span class="mono">Ctrl+Alt+F8</span>
+      <span class="mono">20 min buffer</span>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><span>System CPU</span><b>93.1<small>%</small></b><em>peak at 10 s, average 48.4%</em></div>
+    <div class="card"><span>Private memory</span><b>1.10<small>GiB</small></b><em>worker.exe +412 MiB in 2 s</em></div>
+    <div class="card"><span>Commit</span><b>82<small>%</small></b><em>stable, no warning</em></div>
+    <div class="card"><span>Disk I/O</span><b>4.2<small>MiB/s</small></b><em>read at peak, write 0.9</em></div>
+  </div>
+
+  <div class="chart">
+    <header>
+      <b>System CPU</b>
+      <div class="legend"><span><i style="background:#599aff"></i>System</span><span><i style="background:#12b167"></i>worker.exe</span></div>
+      <div class="tabs"><b class="on">CPU</b><b>Memory</b><b>Commit</b><b>I/O</b></div>
+    </header>
+    <div class="plot">
+      <svg viewBox="0 0 1100 200" preserveAspectRatio="none">
+        <g stroke="#ffffff10" stroke-width="1">
+          <line x1="0" y1="0" x2="1100" y2="0"/><line x1="0" y1="50" x2="1100" y2="50"/>
+          <line x1="0" y1="100" x2="1100" y2="100"/><line x1="0" y1="150" x2="1100" y2="150"/>
+        </g>
+        <rect x="470" y="0" width="230" height="200" fill="#599aff12"/>
+        <path d="M0 196 L60 190 L120 194 L180 184 L240 170 L300 150 L360 112 L420 74 L480 44 L540 26 L600 30 L660 52 L720 66 L780 92 L840 118 L900 144 L960 166 L1020 180 L1100 190" fill="none" stroke="#599aff" stroke-width="1.8"/>
+        <path d="M0 200 L300 200 L360 186 L420 150 L480 108 L540 72 L600 90 L660 128 L720 152 L780 172 L840 186 L1100 200" fill="none" stroke="#12b167" stroke-width="1.6"/>
+      </svg>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="table">
+      <header>
+        <b>Processes</b>
+        <span class="mono">148 observed</span>
+        <div class="right"><span class="chip">CPU share</span><span class="chip">Age 18 s</span></div>
+      </header>
+      <div style="overflow:hidden">
+        <table>
+          <thead><tr><th>Process</th><th>CPU</th><th>Δ private</th><th>Working set</th><th>Coverage</th></tr></thead>
+          <tbody>
+            <tr class="sel"><td class="name">worker.exe<span>4101</span></td><td>93.1%</td><td>+412 MiB</td><td>1.10 GiB</td><td>100%</td></tr>
+            <tr><td class="name">brave.exe<span>15500</span></td><td>8.4%</td><td>+22 MiB</td><td>1.42 GiB</td><td>100%</td></tr>
+            <tr><td class="name">explorer.exe<span>24248</span></td><td>2.1%</td><td>+4 MiB</td><td>212 MiB</td><td>100%</td></tr>
+            <tr><td class="name">Discord.exe<span>13596</span></td><td>1.2%</td><td>−8 MiB</td><td>641 MiB</td><td>98% *</td></tr>
+            <tr><td class="name">syncthing.exe<span>12396</span></td><td>0.9%</td><td>+1 MiB</td><td>96 MiB</td><td>100%</td></tr>
+            <tr><td class="name">msedge.exe<span>9044</span></td><td>0.7%</td><td>+3 MiB</td><td>388 MiB</td><td>100%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span class="p">‹</span><span class="p on">1</span><span class="p">2</span><span class="p">3</span><span class="p">…</span><span class="p">6</span><span class="p">›</span>
+        <span class="n">25 rows per page</span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <h3>What happened<span>selection 8–12 s</span></h3>
+        <div class="facts">
+          <div class="fact"><b>System CPU held above 88% for 4 s</b><span>peak 93.1% at 10 s, average 48.4%</span></div>
+          <div class="fact"><b>worker.exe took 88% of the peak</b><span>private memory grew 412 MiB, no exit</span></div>
+          <div class="fact"><b>Two samples missing at 12 s</b><span>I/O coverage 96%, read falls to 0.1 MiB/s</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Sample rate<span>19 of 19 samples</span></h3>
+        <div class="mini">
+          <i style="height:38%"></i><i style="height:44%"></i><i style="height:41%"></i><i style="height:56%"></i>
+          <i style="height:72%"></i><i style="height:88%"></i><i class="hot" style="height:100%"></i><i class="hot" style="height:96%"></i>
+          <i style="height:86%"></i><i style="height:64%"></i><i style="height:48%"></i><i style="height:34%"></i>
+          <i style="height:30%"></i><i style="height:28%"></i><i style="height:26%"></i><i style="height:24%"></i>
+        </div>
+        <span class="mono" style="color:var(--muted);font-size:11px">1 s interval · no gaps before 12 s</span>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
