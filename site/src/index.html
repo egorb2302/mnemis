@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mnemis · See what was running when your PC slowed down</title>
+  <title>Mnemis · Rewind the last 20 minutes</title>
   <meta name="description" content="Mnemis is a local performance recorder for Windows x64. It keeps up to 20 minutes of CPU, memory, and I/O activity in memory and saves a snapshot after a slowdown with Ctrl+Alt+F8. No account and no telemetry">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f7fb">
@@ -11,545 +11,133 @@
   <link rel="stylesheet" href="assets/theme.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mnemis">
-  <meta property="og:title" content="Mnemis · See what was running when your PC slowed down">
+  <meta property="og:title" content="Mnemis · Rewind the last 20 minutes">
   <meta property="og:description" content="A local performance recorder for Windows x64. It keeps the last minutes of CPU, memory, and I/O activity so you can inspect a slowdown after the process is gone">
   <meta property="og:image" content="assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Pulse Iris logo and a violet CPU spike on the Mnemis timeline">
+  <meta property="og:image:alt" content="Mnemis Rewind with a violet arc of glass process samples">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Mnemis · See what was running when your PC slowed down">
+  <meta name="twitter:title" content="Mnemis · Rewind the last 20 minutes">
   <meta name="twitter:description" content="A local performance recorder for Windows x64 that keeps the last minutes of activity after a slowdown">
   <meta name="twitter:image" content="assets/og.png">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/fonts.css">
   <link rel="stylesheet" href="assets/landing.css">
 </head>
-<body>
-  <div id="preloader" aria-hidden="true">
-    <div class="pre-inner">
-      <img class="logo logo-lg" width="26" height="26" src="assets/favicon.svg" alt="">
-      <span class="pre-name">Mnemis</span>
-      <span class="pre-line"><i></i></span>
-    </div>
-  </div>
-
-  <a class="skip-link" href="#main">Skip to content</a>
-
-  <header class="site-header" id="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="#top" aria-label="Mnemis home">
-        <img class="logo" width="26" height="26" src="assets/favicon.svg" alt="">
-        <span>Mnemis</span>
-      </a>
-      <nav class="desktop-nav" aria-label="Primary">
-        <a href="#how-it-works" data-nav="how-it-works">How it works</a>
-        <a href="#demos" data-nav="demos">Demos</a>
-        <a href="#measurements" data-nav="measurements">Measurements</a>
-        <a href="#download" data-nav="download">Download</a>
-        <a href="#faq" data-nav="faq">FAQ</a>
-      </nav>
-      <div class="header-actions">
-        <a class="header-link" href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer">GitHub</a>
-        <a class="btn btn-primary btn-sm header-cta" href="#demos">Try the demos</a>
-        <button class="burger" id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-          <span></span><span></span><span></span>
-        </button>
-      </div>
-    </div>
+<body id="top">
+  <div id="preloader" aria-hidden="true"><i></i><i></i><i></i></div>
+  <a class="skip" href="#main">Skip to content</a>
+  <header id="site-header">
+    <a class="brand" href="#top"><img class="logo" width="32" height="32" src="assets/favicon.svg" alt="">Mnemis</a>
+    <nav aria-label="Primary"><a href="#demos">Demos</a><a href="#privacy">Privacy</a><a href="https://github.com/egorb2302/mnemis">GitHub</a></nav>
+    <a class="report" href="viewer.html">Open a report</a>
+    <button id="burger" aria-controls="mobile-menu" aria-expanded="false" aria-label="Menu"><i></i><i></i></button>
   </header>
-
-  <div class="mobile-menu" id="mobile-menu" aria-hidden="true" inert>
-    <nav class="wrap mobile-nav" aria-label="Mobile">
-      <a href="#how-it-works">How it works</a>
-      <a href="#demos">Demos</a>
-      <a href="#screens">Screens</a>
-      <a href="#privacy">Local data</a>
-      <a href="#measurements">Measurements</a>
-      <a href="#download">Download</a>
-      <a href="#changelog">Release notes</a>
-      <a href="#faq">FAQ</a>
-      <a href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer">GitHub repository</a>
-      <a class="btn btn-primary mobile-cta" href="#demos">Try the three demos</a>
-    </nav>
-  </div>
-
+  <nav id="mobile-menu" aria-label="Mobile" inert>
+    <a href="#demos">Demos</a><a href="#screens">How it works</a><a href="#privacy">Privacy</a>
+    <a href="#download">Get Mnemis</a><a href="https://github.com/egorb2302/mnemis">GitHub</a>
+  </nav>
   <main id="main">
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="wrap hero-inner">
-        <div class="hero-copy">
-          <h1 id="hero-title">See what was running <span>when your PC slowed down</span></h1>
-          <p class="hero-lede">Mnemis is a local performance recorder for Windows x64. It samples CPU, memory, and I/O once per second, keeps up to 20 minutes in memory, and saves the last moments with Ctrl+Alt+F8 after a slowdown, even if the process is already gone.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary btn-xl" href="#demos">
-              Try the three demos
-              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-            </a>
-            <a class="btn btn-secondary btn-md" href="#download">Download 0.3.0</a>
-            <button class="keycap" id="snap-key" type="button" aria-label="Snap the demo window with Ctrl Alt F8">
-              <kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>F8</kbd>
-              <span class="keycap-label">Snap the tape</span>
-            </button>
+    <section class="hero">
+      <canvas data-hero-plot tabindex="0" role="slider" aria-label="Simulated process history relative to the sample start" aria-valuemin="6" aria-valuemax="151" aria-valuenow="90"></canvas>
+      <h1><span>Rewind</span> <span>the last</span> <span>20 minutes</span></h1>
+      <div class="marker" aria-hidden="true"><span data-hero-time>00:26</span><span data-hero-running>worker.exe</span><span id="load">81%</span></div>
+      <div class="intro">
+        <p id="hero-note">Find what slowed down your PC, <br>even after the process has closed</p>
+        <a class="btn btn-primary" href="demos/build-spike.html">Try the demo</a>
+      </div>
+    </section>
+    <section id="demos" class="block">
+      <h2>Replay a recording</h2>
+      <p class="lead">Explore synthetic activity without reading anything from your PC</p>
+      {{DEMO_ROWS}}
+    </section>
+    <section id="screens">
+      <div id="how-it-works" class="block">
+        <h2>Catch it next time</h2>
+        <div class="walk">
+          <div class="steps">
+            <article><h3>Start in the tray</h3><p>Mnemis is a local performance recorder for Windows. Start recording to keep up to 20 minutes of CPU, memory and I/O activity in memory</p></article>
+            <article><h3>Save the last two minutes</h3><p>When your PC slows down, press the shortcut to keep a snapshot. Try the shortcut below to simulate a capture</p>
+              <button id="snap-key" aria-label="Try the snapshot shortcut"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F8</kbd></button>
+              <div role="status" data-hero-note></div>
+            </article>
+            <article><h3>Find the process</h3><p>Drag across the spike in History to see which processes were running then, even if they have since closed</p><a href="viewer.html">Open a saved report</a></article>
           </div>
-          <p class="hero-note" id="hero-note" data-hero-note aria-live="polite">Built-in demo recording, synthetic data, 60 s. Drag across the tape to scrub; press the keycap to snap the 15 to 33 s answer window.</p>
-        </div>
-
-        <div class="instrument" aria-label="Interactive built-in demo recording">
-          <div class="verdict-band">
-            <div class="verdict-main">
-              <span class="verdict-label">System CPU peak</span>
-              <div class="verdict-value">99<span>%</span></div>
-              <p class="verdict-sub">busiest worker.exe at 81% average</p>
-            </div>
-            <dl class="verdict-pairs">
-              <div><dt>Average, 15 to 33 s</dt><dd>93.1%</dd></div>
-              <div><dt>Frames in selection</dt><dd>19</dd></div>
-              <div><dt>Coverage</dt><dd>100%</dd></div>
-              <div><dt>Gaps</dt><dd>0</dd></div>
-            </dl>
-            <div class="verdict-live">
-              <span class="verdict-label">At playhead</span>
-              <div class="live-time" data-hero-time>19 s</div>
-              <p class="live-line" data-hero-cpu>99% system CPU</p>
-              <p class="live-line live-procs">Running: <span data-hero-running>Build, worker.exe, Preview</span></p>
-            </div>
-          </div>
-          <div class="tape">
-            <div class="tape-axis-row">
-              <span class="tape-axis-caption">Demo tape</span>
-              <div class="tape-ticks" data-hero-axis aria-hidden="true"></div>
-              <span class="tape-axis-caption tape-axis-right">60 s</span>
-            </div>
-            <div class="tape-row">
-              <div class="tape-name"><span>System CPU</span><b data-hero-cpu-label>99%</b></div>
-              <div class="tape-plot" data-hero-plot role="slider" tabindex="0" aria-label="Scrub the built-in demo recording" aria-valuemin="0" aria-valuemax="59" aria-valuenow="19" aria-valuetext="19 seconds, 99 percent system CPU">
-                <svg class="tape-svg" data-hero-svg viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true"></svg>
-                <div class="tape-cursor" data-hero-cursor><em data-hero-cursor-label>19 s</em></div>
-              </div>
-              <div class="tape-end">0 to 100%</div>
-            </div>
-            <div class="tape-lanes" data-hero-lanes aria-label="Processes visible in the built-in demo"></div>
+          <div class="shots">
+            <a href="assets/shots/app-welcome.png"><img width="2880" height="1760" src="assets/shots/app-welcome.png" alt="Mnemis recording consent and demo options"></a>
+            <a href="assets/shots/app-960.png"><img width="1920" height="1240" src="assets/shots/app-960.png" alt="Selected interval in a CPU recording"></a>
+            <a href="assets/shots/app-history.png"><img width="2880" height="1760" src="assets/shots/app-history.png" alt="History showing the load peak and process list"></a>
           </div>
         </div>
       </div>
     </section>
-
-    <section class="section" id="how-it-works" aria-labelledby="how-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="how-title">A tape recorder for your PC's last few minutes</h2>
-          <p>Windows does not keep a clear record of what happened before it slowed down. Mnemis runs quietly in the background and keeps a rolling window of activity that you can inspect after the fact.</p>
-        </div>
-        <div class="steps">
-          <article class="step">
-            <span class="step-index">01</span>
-            <h3>Record locally</h3>
-            <p>Mnemis samples once per second and keeps up to 20 minutes of process names, PIDs, relationships, CPU, memory, and I/O in memory, subject to an estimated 32 MiB buffer limit. Recording starts only after you consent.</p>
-          </article>
-          <article class="step">
-            <span class="step-index">02</span>
-            <h3>Press Ctrl+Alt+F8</h3>
-            <p>Once the PC responds, press the shortcut or use the tray menu. Quick capture keeps the last 30, 60, or 120 seconds, or pick a range in History. The shortcut can be changed to Ctrl+Alt+F9, Ctrl+Alt+F10, or turned off.</p>
-          </article>
-          <article class="step">
-            <span class="step-index">03</span>
-            <h3>Read the snapshot</h3>
-            <p>History shows system CPU, available memory, committed memory, and I/O on one timeline, with process rows, a process tree, labels, coverage, and gaps. Save snapshots to a local library, compare two of them, or export an anonymous report.</p>
-          </article>
-        </div>
-        <div class="fact-strip" aria-label="Product facts">
-          <div><span>Shortcut</span><b>Ctrl+Alt+F8</b></div>
-          <div><span>Polling</span><b>Once per second</b></div>
-          <div><span>Buffer</span><b>Up to 20 minutes</b></div>
-          <div><span>Privileges</span><b>No administrator rights</b></div>
-          <div><span>Interface</span><b>English, offline</b></div>
-        </div>
+    <section class="block" id="measurements">
+      <h2>CPU overhead</h2>
+      <div class="reading">
+        <div><strong>0.168%</strong><p>Average CPU use by the recorder test process</p></div>
+        <div><p>Measured over 30 minutes on one Windows 10 PC, without the tray or open window. Your results may vary</p>
+        <p>In an earlier 151 s run, CPU use averaged 0.138%, reached 0.195% at the 95th percentile and peaked at 0.391%</p>
+        <a href="https://github.com/egorb2302/mnemis/blob/master/MEASUREMENTS.md">Read the measurements</a></div>
       </div>
+      <canvas class="ribs" aria-hidden="true"></canvas>
     </section>
-
-    <section class="section" id="demos" aria-labelledby="demos-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="demos-title">Read three recordings yourself</h2>
-          <p>Each demo is a small deterministic synthetic dataset in Mnemis report format v1. Scrub the timeline, inspect the process table, answer the question, and see what the numbers cannot support. No real recordings and no network requests.</p>
-        </div>
-        <div class="demo-list">
-          {{DEMO_ROWS}}
-        </div>
-        <div class="viewer-callout">
-          <div>
-            <h3>Have a report file?</h3>
-            <p>Open an anonymous Mnemis report in the standalone viewer. Strict validation runs in a Web Worker, and the file stays on this computer.</p>
-          </div>
-          <a class="btn btn-secondary" href="viewer.html">
-            Open the report viewer
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="screens" aria-labelledby="screens-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="screens-title">The built interface, captured</h2>
-          <p>Mnemis opens in light mode. Choose Light, Dark or System in Settings to match your workspace. The History view opens the built-in synthetic demo with 19 frames over 18 s, 99% peak system CPU, and 93.1% average system CPU.</p>
-        </div>
-        <figure class="shot shot-main">
-          <a href="assets/shots/app-history.png" target="_blank" rel="noopener">
-            <img src="assets/shots/app-history.png" width="2880" height="1760" alt="Mnemis History screen showing the built-in demo: 99% peak system CPU, timeline tracks with a selected interval, and a process list with worker.exe">
-          </a>
-          <figcaption><b>History</b> Verdict band, four timeline tracks, and the process list during the built-in demo. The selected interval reports 19 frames over 18 s, 93.1% average system CPU, and 100% coverage.</figcaption>
-        </figure>
-        <div class="shot-grid">
-          <figure class="shot">
-            <a href="assets/shots/app-welcome.png" target="_blank" rel="noopener">
-              <img src="assets/shots/app-welcome.png" width="2880" height="1760" alt="Mnemis first launch screen asking which processes were running during the slowdown, with Start recording, Explore the demo, and View report buttons" loading="lazy">
-            </a>
-            <figcaption><b>First launch</b> Recording starts only after consent. The built-in demo and external reports open without recording, and closing the window before consent exits the app.</figcaption>
-          </figure>
-          <figure class="shot">
-            <a href="assets/shots/app-960.png" target="_blank" rel="noopener">
-              <img src="assets/shots/app-960.png" width="1920" height="1240" alt="Mnemis History screen at a 960 pixel window width with the demo verdict, timeline, and controls" loading="lazy">
-            </a>
-            <figcaption><b>Narrow window</b> The same History view at 960 px shows the verdict, timeline, and controls without horizontal scrolling.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="privacy" aria-labelledby="privacy-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="privacy-title">Your traces stay on your computer</h2>
-          <p>Mnemis is built to run offline: no account, no server, no analytics, and no remote scripts or fonts. The site, the demos, and the report viewer load only local files.</p>
-        </div>
-        <div class="privacy-grid">
-          <article class="privacy-item privacy-lead">
-            <h3>Consent before sampling</h3>
-            <p>Recording starts only after you choose Start recording. Launch at Windows sign-in is off by default and is enabled separately in Settings. After recording starts, closing the window leaves the recorder running in the system tray.</p>
-          </article>
-          <article class="privacy-item">
-            <h3>Stored on disk</h3>
-            <p>Preferences and consent live in <code>%LOCALAPPDATA%\Mnemis\recorder.v1</code>. Snapshots, labels, and notes live in <code>%LOCALAPPDATA%\Mnemis\history.sqlite3</code>. The database is unencrypted, so keep it private.</p>
-          </article>
-          <article class="privacy-item">
-            <h3>Sharing is explicit</h3>
-            <p>Report export excludes original process names, PIDs, absolute timestamps, paths, titles, notes, and personal labels. Relative timing, process relationships, and resource usage can still reveal details about your work, so review the preview before sharing. External reports open read-only and are never added to the library.</p>
-          </article>
-          <article class="privacy-item">
-            <h3>Reset and deletion</h3>
-            <p>Reset Mnemis lets the save queue finish, then removes snapshots and settings after confirmation. Deletion is logical: an empty database may remain, and physical erasure is not guaranteed.</p>
-          </article>
-          <article class="privacy-item">
-            <h3>This site and the demos</h3>
-            <p>These pages are plain local HTML, CSS, and JavaScript with embedded fonts. The demos use deterministic synthetic data. The report viewer validates files in a background Web Worker on this computer. External verification of files and network traffic is still listed as pending in the acceptance log.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="measurements" aria-labelledby="measurements-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="measurements-title">Measured on one Windows 10 machine</h2>
-          <p>These are the verified numbers in the repository's MEASUREMENTS.md, not general performance claims. One machine: two 151 s signal runs and a separate 1800 s live 0.3.0 profile, with development work or browser checks running at the same time. Windows 11 was not tested.</p>
-        </div>
-
-        <div class="machine-line">
-          <span>Windows 10 Pro x64 19045</span>
-          <span>Core i3-1125G4, 8 logical processors</span>
-          <span>15.75 GiB RAM, Balanced power plan</span>
-          <span>Mnemis 0.1.0 signal runs; 0.3.0 1800 s live profile, no WebView2</span>
-          <span>Development running during measurements</span>
-        </div>
-        <p class="caveat">The 151 s signal runs are experimental builds recalculated with the final score. The 1800 s profile is an internal process measurement without an external tool or an open window. Results apply to this machine only.</p>
-
-        <div class="stat-band" aria-label="Key verified measurements">
-          <div class="stat-cell">
-            <span class="verdict-label">Recorder CPU, 30-minute live profile</span>
-            <b>0.17<span>%</span></b>
-            <p>Average of 0.168% of the whole machine over 1800 s. Median 0.195%, p95 0.197%, max 0.786%.</p>
-          </div>
-          <div class="stat-cell">
-            <span class="verdict-label">Recorder private memory, 30-minute profile</span>
-            <b>23.0<span>MiB</span></b>
-            <p>p95 23.0 MiB, max 23.5 MiB, median 14.6 MiB; handles stayed at 110 to 111.</p>
-          </div>
-          <div class="stat-cell">
-            <span class="verdict-label">Ticks over 30 minutes and links over both signal runs</span>
-            <b>1800/1800</b>
-            <p>Every expected tick was sampled over 30 minutes, with 168 rows per frame on average. Descendant links were 22/22 with 0/22 false among those issued in the 151 s runs.</p>
-          </div>
-        </div>
-
-        <div class="table-block">
-          <h3>Two 151 s runs on the test machine</h3>
-          <div class="tableWrap">
-            <table class="data-table">
-              <thead>
-                <tr><th scope="col">Measurement</th><th scope="col">Explicit roots</th><th scope="col">Only observed parents</th></tr>
-              </thead>
-              <tbody>
-                <tr><td>Automated scenarios</td><td>10/10</td><td>10/10</td></tr>
-                <tr><td>Correct links of checked descendants</td><td>22/22</td><td>22/22</td></tr>
-                <tr><td>False links among issued</td><td>0/22</td><td>0/22</td></tr>
-                <tr><td>Frames collected, including initial frame</td><td>152/152</td><td>152/152</td></tr>
-                <tr><td>Incomplete enumerations</td><td>1</td><td>0</td></tr>
-                <tr><td>Rows without confirmed identity</td><td>5</td><td>2</td></tr>
-                <tr><td>Memory and I/O failures for identified processes</td><td>0</td><td>0</td></tr>
-                <tr><td>Session processes, average</td><td>165.0</td><td>164.9</td></tr>
-                <tr><td>Poll pass p50 / p95 / max, ms</td><td>12.05 / 14.67 / 94.96</td><td>12.09 / 16.29 / 159.96</td></tr>
-                <tr><td>OpenProcess total per pass, average, ms</td><td>0.114</td><td>0.117</td></tr>
-                <tr><td>Recorder CPU average / p95 / max, % of machine</td><td>0.138 / 0.195 / 0.391</td><td>0.014 / 0.195 / 0.390</td></tr>
-                <tr><td>Recorder private memory p95 / max, MiB</td><td>4.02 / 4.03</td><td>4.02 / 4.50</td></tr>
-                <tr><td>Handles min / max</td><td>113 / 113</td><td>113 / 113</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="table-note">The process CPU counter moved in large steps and stayed unchanged for a long time in the second run. The spread of averages does not prove an advantage for either mode. Memory was measured for the first 151 s, before the buffer ring filled; the 30-minute budget was not tested by this run.</p>
-        </div>
-
-        <div class="measure-grid">
-          <div class="measure-item">
-            <h3>Thirty-minute live profile, 0.3.0 release</h3>
-            <p>1800 s, 1800 of 1800 ticks, average 168 rows per frame, no WebView2. Development, builds, and Edge checks ran during the profile.</p>
-            <dl class="measure-list">
-              <div><dt>Recorder CPU, average / median / p95 / max</dt><dd>0.168 / 0.195 / 0.197 / 0.786% of machine</dd></div>
-              <div><dt>Recorder private memory, median / p95 / max</dt><dd>14,964 / 23,556 / 24,108 KiB</dd></div>
-              <div><dt>Poll pass, median / p95 / max</dt><dd>13.906 / 24.702 / 492.822 ms</dd></div>
-              <div><dt>Handles across the run</dt><dd>110 to 111</dd></div>
-            </dl>
-            <p class="table-note">53 rows without confirmed identity, 0 memory or I/O gaps for identified rows, 6 incomplete polls. The 493 ms maximum pass occurred during concurrent builds and browser tests. This is an internal measurement without an external sampler.</p>
-          </div>
-          <div class="measure-item">
-            <h3>What one second polling can miss</h3>
-            <p>Short processes launched by the test program, found and linked to a parent in two runs. Small sample, with phase offsets varying between attempts.</p>
-            <div class="tableWrap">
-              <table class="data-table compact-table">
-                <thead>
-                  <tr><th scope="col">Lifetime</th><th scope="col">Run 1</th><th scope="col">Run 2</th><th scope="col">Wrong links</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td>50 ms</td><td>0/4</td><td>0/4</td><td>Not determined</td></tr>
-                  <tr><td>250 ms</td><td>2/4</td><td>1/4</td><td>0/3</td></tr>
-                  <tr><td>750 ms</td><td>3/4</td><td>3/4</td><td>0/6</td></tr>
-                  <tr><td>1,500 ms</td><td>4/4</td><td>4/4</td><td>0/8</td></tr>
-                </tbody>
-              </table>
-            </div>
-            <p class="table-note">One observation can show that an instance existed, but a rate needs at least two observations. For a 750 ms process the recorder may see it in only one sample.</p>
-          </div>
-          <div class="measure-item">
-            <h3>Synthetic eight-hour test</h3>
-            <p>28,800 synthetic frames with a 1 s step and 150 processes left the last 1,200 frames. Then 1,500 frames with 500 processes reduced the available window to 830 frames while pinned overview bounds stayed intact.</p>
-            <dl class="measure-list">
-              <div><dt>Overview and JSON serialization, median / p95 / max</dt><dd>35.255 / 47.632 / 99.581 ms</dd></div>
-              <div><dt>Pin 120 seconds, median / p95 / max</dt><dd>0.810 / 1.299 / 1.964 ms</dd></div>
-              <div><dt>Open library and SQLite write, median / p95 / max</dt><dd>18.716 / 24.259 / 29.400 ms</dd></div>
-              <div><dt>Largest response, first series then heaviest case</dt><dd>311,286 then 254,184 bytes</dd></div>
-            </dl>
-            <p class="table-note">Latest 15 December run of the synthetic profile. Eight hours of synthetic time does not verify leaks across an eight-hour workday. Time to transfer to WebView2 and render was not measured; interactive JSON rendering is below the 150 ms p95 target.</p>
-          </div>
-        </div>
-
-        <div class="pending-box" role="note">
-          <h3>What is still unverified or pending</h3>
-          <ul>
-            <li>External measurements of tray and open window overhead, plus external verification of files and network traffic</li>
-            <li>Actual slowdown of real builds, sleep and resume with the window open, and Windows 11</li>
-            <li>Comparisons with WinMon, OpenEnd, and Process Explorer, and human response time 15 to 60 s after an event</li>
-            <li>Five pilot working sessions: 0 of 5 completed as of the 14 December 2026 acceptance log</li>
-            <li>No public release yet</li>
-          </ul>
-          <p class="pending-links"><a href="https://github.com/egorb2302/mnemis/blob/main/MEASUREMENTS.md" rel="noopener noreferrer">Measurements and method on GitHub</a> and <a href="https://github.com/egorb2302/mnemis/blob/main/MVP-ACCEPTANCE.md" rel="noopener noreferrer">M01 to M16 acceptance checklist on GitHub</a>.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="download" aria-labelledby="download-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="download-title">Download and requirements</h2>
-          <p>Mnemis 0.3.0 is a personal build for Windows x64. There is no public release yet; the installer and the portable archive are built locally from the repository.</p>
-        </div>
-        <div class="download-grid">
-          <div class="download-artifact">
-            <span class="verdict-label">Local Windows installer and portable archive</span>
-            <code class="path-code">target/Mnemis-*-setup.exe · target/Mnemis-*.zip</code>
-            <p>The per-user installer is created by <code>.\installer\pack.ps1</code> from a clean checkout. It embeds the binaries with a SHA-256 digest per file, verifies the payload before and after extraction, preserves <code>%LOCALAPPDATA%\Mnemis</code> across upgrades, rolls back a failed swap, checks for WebView2 Runtime, and adds an uninstall entry. The uninstaller asks whether to keep or delete local data.</p>
-            <p>The portable archive is created by <code>.\portable.ps1</code> and bundles <code>mnemis-recorder.exe</code>, <code>mnemis-ui.exe</code>, <code>WebView2Loader.dll</code>, the CLI, and the quick start guide. It checks each file against its SHA-256 hash and prints the archive hash. The site does not link to a hosted binary because none is published; build the local artifacts with the commands below.</p>
-            <div class="code-row">
-              <code>.\installer\pack.ps1</code>
-              <button class="btn btn-sm" id="copy-build" type="button" data-copy=".\installer\pack.ps1" aria-label="Copy the installer build command">Copy command</button>
-              <span class="copy-status" id="copy-status" role="status" aria-live="polite"></span>
-            </div>
-            <div class="code-row">
-              <code>.\portable.ps1</code>
-              <button class="btn btn-sm" type="button" data-copy=".\portable.ps1" aria-label="Copy the portable build command">Copy command</button>
-              <span class="copy-status" role="status" aria-live="polite"></span>
-            </div>
-            <div class="download-actions">
-              <a class="btn btn-primary" href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer">
-                View source on GitHub
-                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12L12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-              </a>
-              <a class="btn btn-secondary" href="https://github.com/egorb2302/mnemis/releases" rel="noopener noreferrer">Releases on GitHub</a>
-            </div>
-          </div>
-          <div class="download-reqs">
-            <h3>System requirements</h3>
-            <ul class="check-list">
-              <li><b>Windows 10 or Windows 11, x64</b> Acceptance runs used Windows 10 Pro x64 19045. Windows 11 is untested.</li>
-              <li><b>Microsoft Edge WebView2 Runtime</b> Required for the desktop window. The tray menu and CLI still work if the window does not.</li>
-              <li><b>No administrator privileges</b> I/O includes only processes in the current Windows session with accessible counters.</li>
-              <li><b>Installer or portable</b> The installer places files in <code>%LOCALAPPDATA%\Programs\Mnemis</code> and keeps data in <code>%LOCALAPPDATA%\Mnemis</code>. In a portable folder keep <code>mnemis-recorder.exe</code>, <code>mnemis-ui.exe</code>, and <code>WebView2Loader.dll</code> together.</li>
-              <li><b>Start from the recorder</b> Run <code>mnemis-recorder.exe</code>. Closing the window after recording starts leaves it running in the system tray; choose Exit Mnemis there to stop it. English and Russian are selectable in Settings.</li>
-              <li><b>Build from source</b> Needs stable x64 Rust with edition 2024 support, Windows build tools, and Bun. Run <code>.\build.ps1</code> from the repository root to build the frontend, Rust recorder, CLI, setup executable, and Tauri 2 viewer into <code>target\release</code>.</li>
-            </ul>
-          </div>
-        </div>
-        <div class="doc-links" aria-label="Documentation">
-          <a href="docs/README.md"><span>README</span><small>Local copy, English</small></a>
-          <a href="https://github.com/egorb2302/mnemis/blob/main/START.md" rel="noopener noreferrer"><span>START.md</span><small>Quick start for 0.3.0 on GitHub</small></a>
-          <a href="https://github.com/egorb2302/mnemis/blob/main/MVP-ACCEPTANCE.md" rel="noopener noreferrer"><span>MVP-ACCEPTANCE.md</span><small>Acceptance checklist and pilot log on GitHub</small></a>
-          <a href="https://github.com/egorb2302/mnemis/blob/main/MEASUREMENTS.md" rel="noopener noreferrer"><span>MEASUREMENTS.md</span><small>Measurements and method on GitHub</small></a>
-          <a href="https://github.com/egorb2302/mnemis/blob/main/PILOT.md" rel="noopener noreferrer"><span>PILOT.md</span><small>Pilot and human acceptance procedures</small></a>
-          <a href="viewer.html"><span>Report viewer</span><small>Open an anonymous report locally</small></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="changelog" aria-labelledby="changelog-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="changelog-title">Release notes</h2>
-          <p>What exists in the current personal build, and what is still open. No public release has been published.</p>
-        </div>
-        <div class="release">
-          <div class="release-head">
-            <h3>0.3.0</h3>
-            <span class="release-meta">Engineering alpha · 15 December 2026 · Windows x64</span>
-          </div>
-          <div class="release-body">
-            <div>
-              <h4>In this build</h4>
-              <ul class="check-list">
-                <li>Background recorder with a system tray menu, pause, quick capture for 30, 60, or 120 seconds, Ctrl+Alt+F8, and opt-in sustained-load auto-captures with a separate 20 snapshot, 128 MiB, and seven-day budget</li>
-                <li>History timeline with 1, 5, and 20 minute views, zoom, range selection, process tree, process charts, sample table, coverage, and saved-snapshot comparison</li>
-                <li>Structured error codes between the window and recorder: disconnect, timeout, changed session, and stale views are handled without showing old data as live</li>
-                <li>English and Russian interface, tray, dialogs, CLI, and launcher with a saved language preference, localized dates, numbers, and units; English remains the default</li>
-                <li>CLI launcher <code>mnemis run --label "Project build" -- dotnet build</code> over a user-only named pipe, sending only label and process identity and preserving stdout, stderr, and exit code</li>
-                <li>Anonymous report export v1 with strict validation in the desktop viewer and in the standalone offline <a href="viewer.html">report viewer</a></li>
-                <li>Per-user Windows installer with SHA-256 payload checks, upgrade rollback, WebView2 detection, and an uninstaller that asks about deleting local data</li>
-                <li>SQLite busy timeout and a closed-database recovery path: unreadable settings start with recording off, concurrent writers serialize, and 0.2.0 settings files upgrade in place</li>
-              </ul>
-            </div>
-            <div>
-              <h4>Open or unverified</h4>
-              <ul class="check-list check-list-muted">
-                <li>No public release; the build is for a personal pilot</li>
-                <li>Five pilot working sessions are still pending: 0 of 5 completed in the acceptance log</li>
-                <li>Windows 11, a second physical computer, and real sleep and resume with the window open are untested</li>
-                <li>External verification of files and network traffic, and human comparisons with other tools</li>
-                <li>Real slowdown of builds, and code signing or public update activation</li>
-              </ul>
-            </div>
-          </div>
-          <div class="release-old">
-            <h3>0.2.0</h3>
-            <p>Personal MVP from 13 to 14 December 2026: recorder tray, 20-minute ring history, saved snapshot library with labels, notes and comparison, automatic capture experiment, anonymous report v1, opt-in Windows startup, and the English interface. Earlier 0.1.0 was the console recorder prototype and measurement experiment.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="faq" aria-labelledby="faq-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="faq-title">Questions, answered plainly</h2>
-          <p>Short answers with the limits left in. Measurements describe one Windows 10 machine and are not a benchmark against other tools.</p>
-        </div>
-        <div class="faq-list">
-          <div class="faq-item">
+    <section class="block" id="privacy">
+      <div><h2>What stays<br> on your PC?</h2><p class="lead">No account or cloud upload. You choose which snapshots to keep and which reports to share</p></div>
+      <div id="faq">
+<div class="faq-item">
             <h3><button class="faq-q" id="faq-q1" type="button" aria-expanded="false" aria-controls="faq-a1">Does Mnemis send anything to the internet?</button></h3>
-            <div class="faq-a" id="faq-a1" role="region" aria-labelledby="faq-q1"><div><p>The recorder, viewer, and these demos are built to run offline with no account, no analytics, and no remote assets. The app needs no external server. External verification of files and network traffic is still listed as pending in the acceptance log, so treat full traffic silence as not yet independently measured.</p></div></div>
+            <div class="faq-a" id="faq-a1" role="region" aria-labelledby="faq-q1"><div><p>The recorder, viewer, and these demos are built to run offline with no account, no analytics, and no remote assets. The app needs no external server. External verification of files and network traffic is still listed as pending in the acceptance log, so treat full traffic silence as not yet independently measured</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q2" type="button" aria-expanded="false" aria-controls="faq-a2">Will it catch a process that ran for 200 ms?</button></h3>
-            <div class="faq-a" id="faq-a2" role="region" aria-labelledby="faq-q2"><div><p>Maybe not. Mnemis polls once per second. In the short-process check, 50 ms processes were found 0/4 times in both runs, 250 ms processes 2/4 and 1/4 times, 750 ms processes 3/4 times in both runs, and 1,500 ms processes 4/4 times. Short-lived processes can fall between samples, and a single observation is not enough to calculate a rate.</p></div></div>
+            <div class="faq-a" id="faq-a2" role="region" aria-labelledby="faq-q2"><div><p>Maybe not. Mnemis polls once per second. In the short-process check, 50 ms processes were found 0/4 times in both runs, 250 ms processes 2/4 and 1/4 times, 750 ms processes 3/4 times in both runs, and 1,500 ms processes 4/4 times. Short-lived processes can fall between samples, and a single observation is not enough to calculate a rate</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q3" type="button" aria-expanded="false" aria-controls="faq-a3">What does pressing Ctrl+Alt+F8 save?</button></h3>
-            <div class="faq-a" id="faq-a3" role="region" aria-labelledby="faq-q3"><div><p>Quick capture saves up to the last 120 seconds of history. The tray menu offers 30, 60, or 120 seconds. You can also select an exact interval in History and save it. The shortcut can be changed to Ctrl+Alt+F9 or Ctrl+Alt+F10, or disabled in Settings. If another app claimed it, use the tray menu.</p></div></div>
+            <div class="faq-a" id="faq-a3" role="region" aria-labelledby="faq-q3"><div><p>Quick capture saves up to the last 120 seconds of history. The tray menu offers 30, 60, or 120 seconds. You can also select an exact interval in History and save it. The shortcut can be changed to Ctrl+Alt+F9 or Ctrl+Alt+F10, or disabled in Settings. If another app claimed it, use the tray menu</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q4" type="button" aria-expanded="false" aria-controls="faq-a4">Does a rising memory line prove a leak?</button></h3>
-            <div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4"><div><p>No. A 2-minute rise does not prove a memory leak. Mnemis reports observed private memory, working set, and rates from one session; these readings alone cannot establish a leak or disk latency. Longer recordings and the 30-minute buffer budget are still unverified.</p></div></div>
+            <div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4"><div><p>No. A 2-minute rise does not prove a memory leak. Mnemis reports observed private memory, working set, and rates from one session; these readings alone cannot establish a leak or disk latency. Longer recordings need separate checks</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q5" type="button" aria-expanded="false" aria-controls="faq-a5">Why is my snapshot shorter than two minutes?</button></h3>
-            <div class="faq-a" id="faq-a5" role="region" aria-labelledby="faq-q5"><div><p>A short session, a pause, a gap in sampling, or buffer eviction can leave less than two minutes of history. The recorder keeps up to 20 minutes in memory subject to an estimated 32 MiB buffer limit; when older samples are evicted, the start of the available range moves forward.</p></div></div>
+            <div class="faq-a" id="faq-a5" role="region" aria-labelledby="faq-q5"><div><p>A short session, a pause, a gap in sampling, or buffer eviction can leave less than two minutes of history. The recorder keeps up to 20 minutes in memory subject to an estimated 32 MiB buffer limit; when older samples are evicted, the start of the available range moves forward</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q6" type="button" aria-expanded="false" aria-controls="faq-a6">Does it need administrator rights, and what about other users?</button></h3>
-            <div class="faq-a" id="faq-a6" role="region" aria-labelledby="faq-q6"><div><p>No administrator rights are needed. Mnemis covers the current Windows session. I/O includes only processes in the current Windows session with accessible counters, and some rows can lack confirmed identity or have incomplete coverage.</p></div></div>
+            <div class="faq-a" id="faq-a6" role="region" aria-labelledby="faq-q6"><div><p>No administrator rights are needed. Mnemis covers the current Windows session. I/O includes only processes in the current Windows session with accessible counters, and some rows can lack confirmed identity or have incomplete coverage</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q7" type="button" aria-expanded="false" aria-controls="faq-a7">Does it work on Windows 11?</button></h3>
-            <div class="faq-a" id="faq-a7" role="region" aria-labelledby="faq-q7"><div><p>Windows 11 was not tested in the recorded acceptance runs. The build targets Windows x64 and was verified on Windows 10 Pro x64 19045 with WebView2. Treat Windows 11 as untested, not unsupported or verified.</p></div></div>
+            <div class="faq-a" id="faq-a7" role="region" aria-labelledby="faq-q7"><div><p>Windows 11 was not tested in the recorded acceptance runs. The build targets Windows x64 and was verified on Windows 10 Pro x64 19045 with WebView2. Treat Windows 11 as untested, not unsupported or verified</p></div></div>
           </div>
           <div class="faq-item">
             <h3><button class="faq-q" id="faq-q8" type="button" aria-expanded="false" aria-controls="faq-a8">Can I share a recording, and how do I delete local data?</button></h3>
-            <div class="faq-a" id="faq-a8" role="region" aria-labelledby="faq-q8"><div><p>Report export creates an anonymous JSON file in format v1 without process names, PIDs, absolute timestamps, paths, titles, notes, or personal labels. Relative timing, relationships, and resource use can still reveal details about your work, so review the preview before sharing. To remove everything, let the save queue finish and choose Reset Mnemis in Settings or the tray menu. Deletion is logical; an empty database may remain.</p></div></div>
+            <div class="faq-a" id="faq-a8" role="region" aria-labelledby="faq-q8"><div><p>Report export creates an anonymous JSON file in format v1 without process names, PIDs, absolute timestamps, paths, titles, notes, or personal labels. Relative timing, relationships, and resource use can still reveal details about your work, so review the preview before sharing. To remove everything, let the save queue finish and choose Reset Mnemis in Settings or the tray menu. Deletion is logical; an empty database may remain</p></div></div>
           </div>
-        </div>
       </div>
     </section>
+    <section id="download" class="block">
+      <h2>Build for Windows</h2>
+      <div class="setup"><div><p>Version 0.3.0 runs on Windows x64 with WebView2. No public release yet. Build from a clean checkout with Rust, Windows build tools and Bun</p>
+        <a class="btn" href="https://github.com/egorb2302/mnemis">Get the source</a></div>
+        <div><div class="command"><code>.\installer\pack.ps1</code><button data-copy>Copy command</button></div>
+        <div class="command"><code>.\portable.ps1</code><button data-copy>Copy command</button></div>
+        <p>Outputs <code>target/Mnemis-*-setup.exe</code> and <code>target/Mnemis-*.zip</code></p></div>
+      </div>
+      <div id="changelog"><p>0.3.0 adds a CLI launcher, offline report viewer and installer. Personal testing covers five pilot working sessions, with 0 of 5 logged in this build</p>
+        <a href="https://github.com/egorb2302/mnemis/blob/master/RELEASE-NOTES.md">Release notes</a></div>
+    </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <div class="footer-brand">
-        <a class="brand" href="#top" aria-label="Mnemis home">
-          <img class="logo" width="26" height="26" src="assets/favicon.svg" alt="">
-          <span>Mnemis</span>
-        </a>
-        <p>A local performance recorder for Windows x64. Keeps the last minutes of activity so you can see what happened after a slowdown.</p>
-        <p class="footer-meta">Mnemis 0.3.0 · Engineering alpha · No public release yet</p>
-        <label>Theme <select data-appearance="" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
-      </div>
-      <div class="footer-col">
-        <h2>Product</h2>
-        <a href="#how-it-works">How it works</a>
-        <a href="#demos">Demos</a>
-        <a href="#screens">Screens</a>
-        <a href="#privacy">Local data</a>
-        <a href="viewer.html">Report viewer</a>
-      </div>
-      <div class="footer-col">
-        <h2>Documentation</h2>
-        <a href="docs/README.md">README</a>
-        <a href="https://github.com/egorb2302/mnemis/blob/main/START.md" rel="noopener noreferrer">START.md</a>
-        <a href="https://github.com/egorb2302/mnemis/blob/main/MVP-ACCEPTANCE.md" rel="noopener noreferrer">MVP-ACCEPTANCE.md</a>
-        <a href="https://github.com/egorb2302/mnemis/blob/main/MEASUREMENTS.md" rel="noopener noreferrer">MEASUREMENTS.md</a>
-      </div>
-      <div class="footer-col">
-        <h2>Source</h2>
-        <a href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer">GitHub repository</a>
-        <a href="https://github.com/egorb2302/mnemis/releases" rel="noopener noreferrer">Releases</a>
-        <a href="#download">Download and requirements</a>
-        <a href="#changelog">Release notes</a>
-        <a href="#faq">FAQ</a>
-      </div>
-    </div>
-    <div class="wrap footer-base">
-      <span>Runs offline. No accounts, analytics, or remote assets.</span>
-      <a href="#top">Back to top</a>
-    </div>
+  <footer>
+    <a class="brand" href="#top"><img class="logo" width="32" height="32" src="assets/favicon.svg" alt="">Mnemis</a>
+    <div><a href="#demos">Demos</a><a href="viewer.html">Report viewer</a><a href="#privacy">Privacy</a></div>
+    <div><a href="docs/README.md">README</a><a href="https://github.com/egorb2302/mnemis/blob/master/START.md">Quick start</a><a href="https://github.com/egorb2302/mnemis/blob/master/MVP-ACCEPTANCE.md">Pilot checklist</a></div>
+    <div><label>Theme <select data-appearance aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label><a href="#top">Back to top</a></div>
   </footer>
-
-  <script type="application/json" id="hero-data">{{HERO_DATA}}</script>
   <script src="assets/landing.js"></script>
 </body>
 </html>

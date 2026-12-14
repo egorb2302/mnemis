@@ -15,3 +15,7 @@
 /site/node_modules/
 /site/dist/
 /site/shots/
+site/.impeccable/review/
+site/.front-check/
+site/.impeccable/egor-edits.md
+site/.impeccable/gates.json

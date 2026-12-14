@@ -134,7 +134,7 @@ try {
       return clone.innerText;
     });
     const text = normalize(rawText);
-    assert.ok(text.includes("See what was running when your PC slowed down"), "hero tagline");
+    assert.ok(text.toLowerCase().includes("rewind the last 20 minutes") && text.includes("Find what slowed down your PC"), "hero tagline");
     assert.ok(!/[—–]/.test(proseText), "no em or en dashes in landing copy");
     assert.ok(!/[А-Яа-яЁё]/.test(proseText), "no Cyrillic in landing copy");
     assert.ok(!proseText.includes("--"), "no double hyphen in landing copy");
@@ -213,21 +213,30 @@ try {
     const initialTime = await page.locator("[data-hero-time]").innerText();
     const plotBox = await plot.boundingBox();
     assert.ok(plotBox && plotBox.width > 200, "hero plot has width");
-    await page.mouse.click(plotBox.x + plotBox.width * 0.8, plotBox.y + plotBox.height * 0.5);
+    await page.mouse.move(plotBox.x + plotBox.width * 0.14, plotBox.y + plotBox.height * 0.45);
     await page.waitForFunction(
       (previous) => document.querySelector("[data-hero-time]").textContent !== previous,
       initialTime,
     );
     const laterTime = await page.locator("[data-hero-time]").innerText();
-    assert.ok(/^\d+ s$/.test(laterTime), `hero time format ${laterTime}`);
-    assert.ok((await page.locator("[data-hero-running]").innerText()).includes("Preview"), "hero running lane updates");
+    assert.ok(/^−?\d\d:\d\d$/.test(laterTime), `hero time format ${laterTime}`);
+    assert.match(await page.locator("[data-hero-running]").innerText(), /^[a-z]+\.exe$/, "synthetic process label");
     await plot.focus();
     await page.keyboard.press("Home");
-    await page.waitForFunction(() => document.querySelector("[data-hero-time]").textContent === "0 s");
+    const first = Number(await plot.getAttribute("aria-valuemin"));
+    assert.equal(Number(await plot.getAttribute("aria-valuenow")), first);
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await plot.getAttribute("aria-valuenow"), String(first + 1));
+    await page.keyboard.press("End");
+    assert.equal(await plot.getAttribute("aria-valuenow"), await plot.getAttribute("aria-valuemax"));
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("[data-hero-running]").innerText(), "worker.exe");
     await page.locator("#snap-key").click();
     const snapNote = await page.locator("[data-hero-note]").innerText();
     assert.ok(snapNote.includes("Snapshot captured"), "keycap updates hero note");
 
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
     // Header backing after scroll.
     assert.ok(!(await page.locator("#site-header").evaluate((el) => el.classList.contains("scrolled"))));
     await page.evaluate(() => window.scrollTo(0, 700));
@@ -266,6 +275,11 @@ try {
     assert.equal(await burger.getAttribute("aria-expanded"), "false");
     await page.waitForTimeout(260);
     assert.ok(!(await page.locator("#mobile-menu").evaluate((el) => el.classList.contains("open"))));
+
+    for (const [width, height] of [[568,320], [640,360], [680,414]]) {
+      await page.setViewportSize({width, height});
+      assert.ok(await page.locator(".intro").evaluate(el => el.getBoundingClientRect().right <= innerWidth), "landscape text fits");
+    }
 
     // Clean screenshots from fresh loads.
     await page.setViewportSize({ width: 1440, height: 900 });

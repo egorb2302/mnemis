@@ -1,461 +1,406 @@
-(function () {
-  "use strict";
-
-  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-  function esc(value) {
-    return String(value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+(() => {
+  const $ = s => document.querySelector(s)
+  const all = s => [...document.querySelectorAll(s)]
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const mobile = matchMedia('(max-width:680px)')
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+  const lerp = (a,b,t) => a+(b-a)*t
+  const dark = () => document.documentElement.dataset.theme === 'dark'
+  const plot = $('[data-hero-plot]')
+  const marker = $('.marker')
+  const header = $('header')
+  const menu = $('#mobile-menu')
+  const burger = $('#burger')
+  const steps = all('.steps article')
+  const shots = all('.shots a')
+  function openMenu(open) {
+    menu.inert = !open
+    menu.classList.toggle('open', open)
+    burger.setAttribute('aria-expanded', String(open))
   }
-
-  /* Preloader: let the page in quickly, keep a CSS fallback if JS is slow */
-  var preloader = document.getElementById("preloader");
-  var preloaderHidden = false;
-  function hidePreloader() {
-    if (preloaderHidden || !preloader) return;
-    preloaderHidden = true;
-    preloader.classList.add("done");
-    window.setTimeout(
-      function () {
-        preloader.hidden = true;
-      },
-      reduceMotion.matches ? 0 : 300,
-    );
+  burger.onclick = () => openMenu(menu.inert)
+  menu.onclick = () => openMenu(false)
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !menu.inert) {
+      openMenu(false)
+      burger.focus()
+    }
+  })
+  document.addEventListener('pointerdown', e => {
+    if (!menu.contains(e.target) && !burger.contains(e.target)) openMenu(false)
+  })
+  for (const link of all('a[href^="#"]')) link.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return
+    const target = $(link.hash)
+    if (!target) return
+    e.preventDefault()
+    history.pushState(null, '', link.hash)
+    target.tabIndex = -1
+    target.focus({preventScroll:true})
+    target.scrollIntoView({behavior:reduced.matches?'instant':'smooth'})
+  })
+  for (const btn of all('.btn')) btn.onpointerenter = e => {
+    btn.style.setProperty('--origin', (e.clientX-btn.getBoundingClientRect().left)+'px')
   }
-  if (reduceMotion.matches) {
-    if (preloader) preloader.hidden = true;
-    preloaderHidden = true;
-  } else {
-    var scheduleHide = function () {
-      window.setTimeout(hidePreloader, 260);
-    };
-    if (document.readyState === "complete") scheduleHide();
-    else window.addEventListener("load", scheduleHide);
+  for (const q of all('.faq-q')) {
+    const panel = $('#'+q.getAttribute('aria-controls'))
+    panel.inert = true
+    q.onclick = () => {
+      const open = !panel.classList.contains('open')
+      panel.classList.toggle('open',open)
+      panel.inert = !open
+      q.setAttribute('aria-expanded',String(open))
+    }
   }
-  window.setTimeout(hidePreloader, 1400);
-
-  /* Header backing on scroll */
-  var header = document.getElementById("site-header");
-  function onScroll() {
-    if (!header) return;
-    header.classList.toggle("scrolled", window.scrollY > 8);
+  const snap = () => {
+    $('[data-hero-note]').textContent = 'Snapshot captured in this demo · 120 s'
+    if (!reduced.matches) $('#snap-key').animate([{transform:'scale(.94)'},{transform:'scale(1)'}],260)
   }
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
-
-  /* Mobile menu */
-  var burger = document.getElementById("burger");
-  var menu = document.getElementById("mobile-menu");
-  var menuOpen = false;
-  function setMenu(next, returnFocus) {
-    if (!burger || !menu) return;
-    menuOpen = next;
-    burger.setAttribute("aria-expanded", String(menuOpen));
-    burger.setAttribute("aria-label", menuOpen ? "Close menu" : "Open menu");
-    menu.classList.toggle("open", menuOpen);
-    menu.setAttribute("aria-hidden", String(!menuOpen));
-    if (menuOpen) menu.removeAttribute("inert");
-    else menu.setAttribute("inert", "");
-    document.body.classList.toggle("menu-open", menuOpen);
-    if (header) header.classList.toggle("menu-open", menuOpen);
-    if (!menuOpen && returnFocus) burger.focus();
-  }
-  if (burger && menu) {
-    burger.addEventListener("click", function () {
-      setMenu(!menuOpen, false);
-    });
-    menu.querySelectorAll("a").forEach(function (link) {
-      link.addEventListener("click", function () {
-        setMenu(false, false);
-      });
-    });
-    window.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && menuOpen) setMenu(false, true);
-    });
-    window.addEventListener("resize", function () {
-      if (window.innerWidth > 1040 && menuOpen) setMenu(false, false);
-    });
-  }
-
-  /* Scrollspy for the desktop nav */
-  var navLinks = Array.prototype.slice.call(document.querySelectorAll("[data-nav]"));
-  if ("IntersectionObserver" in window && navLinks.length) {
-    var byId = {};
-    navLinks.forEach(function (link) {
-      byId[link.getAttribute("data-nav")] = link;
-    });
-    var spy = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          navLinks.forEach(function (link) {
-            link.removeAttribute("aria-current");
-          });
-          var active = byId[entry.target.id];
-          if (active) active.setAttribute("aria-current", "true");
-        });
-      },
-      { rootMargin: "-42% 0px -52% 0px", threshold: 0 },
-    );
-    Object.keys(byId).forEach(function (id) {
-      var section = document.getElementById(id);
-      if (section) spy.observe(section);
-    });
-  }
-
-  /* Hero tape: built-in demo recording derived from the app's demo generator */
-  var heroDataEl = document.getElementById("hero-data");
-  var plot = document.querySelector("[data-hero-plot]");
-  var tape = document.querySelector(".tape");
-  var cursor = document.querySelector("[data-hero-cursor]");
-  var cursorLabel = document.querySelector("[data-hero-cursor-label]");
-  var svg = document.querySelector("[data-hero-svg]");
-  var axis = document.querySelector("[data-hero-axis]");
-  var lanesEl = document.querySelector("[data-hero-lanes]");
-  var timeEl = document.querySelector("[data-hero-time]");
-  var cpuLiveEl = document.querySelector("[data-hero-cpu]");
-  var runningEl = document.querySelector("[data-hero-running]");
-  var cpuLabelEl = document.querySelector("[data-hero-cpu-label]");
-  var note = document.querySelector("[data-hero-note]");
-  var keycap = document.getElementById("snap-key");
-
-  if (heroDataEl && plot && svg && cursor && tape) {
-    var hero = JSON.parse(heroDataEl.textContent);
-    var samples = hero.samples;
-    var count = samples.length;
-    var duration = hero.duration;
-    var index = 0;
-    for (var i = 0; i < count; i++) {
-      if (samples[i].c > samples[index].c) index = i;
-    }
-    var targetX = ((index + 0.5) / count) * 100;
-    var currentX = targetX;
-    var raf = 0;
-    var defaultNote = note ? note.textContent : "";
-    var snapTimer = 0;
-
-    /* Axis ticks */
-    if (axis) {
-      [0, 0.25, 0.5, 0.75, 1].forEach(function (f) {
-        var tick = document.createElement("span");
-        tick.style.left = (f * 100).toFixed(1) + "%";
-        tick.textContent = Math.round(f * duration) + " s";
-        axis.appendChild(tick);
-      });
-    }
-
-    /* SVG chart */
-    var NS = "http://www.w3.org/2000/svg";
-    function svgEl(name, attrs) {
-      var el = document.createElementNS(NS, name);
-      Object.keys(attrs).forEach(function (key) {
-        el.setAttribute(key, String(attrs[key]));
-      });
-      return el;
-    }
-    var W = 1000;
-    var H = 180;
-    var baseY = 170;
-    var topY = 10;
-    function yFor(cpu) {
-      return baseY - (cpu / 100) * (baseY - topY);
-    }
-    [topY, (topY + baseY) / 2, baseY].forEach(function (y) {
-      svg.appendChild(
-        svgEl("line", {
-          x1: 0,
-          x2: W,
-          y1: y,
-          y2: y,
-          stroke: "var(--soft)",
-          "vector-effect": "non-scaling-stroke",
-        }),
-      );
-    });
-
-    var points = [];
-    for (var s = 0; s < count; s++) {
-      var x1 = (s / count) * W;
-      var x2 = ((s + 1) / count) * W;
-      var y = yFor(samples[s].c);
-      points.push(x1.toFixed(2) + "," + y.toFixed(2) + " " + x2.toFixed(2) + "," + y.toFixed(2));
-    }
-    var pointString = points.join(" ");
-    svg.appendChild(
-      svgEl("polygon", {
-        points: "0," + baseY + " " + pointString + " " + W + "," + baseY,
-        fill: "var(--chart)",
-        "fill-opacity": "0.06",
-      }),
-    );
-
-    var selA = hero.selection[0];
-    var selB = hero.selection[1];
-    var selection = svgEl("g", { class: "tape-selection" });
-    var sx1 = (selA / duration) * W;
-    var sx2 = (selB / duration) * W;
-    selection.appendChild(
-      svgEl("rect", {
-        x: sx1,
-        y: 0,
-        width: sx2 - sx1,
-        height: H,
-        fill: "var(--chart)",
-        "fill-opacity": "0.1",
-      }),
-    );
-    [sx1, sx2].forEach(function (x) {
-      selection.appendChild(
-        svgEl("line", {
-          x1: x,
-          x2: x,
-          y1: 0,
-          y2: H,
-          stroke: "var(--chart)",
-          "stroke-width": 1.2,
-          "vector-effect": "non-scaling-stroke",
-        }),
-      );
-    });
-    svg.appendChild(selection);
-    svg.appendChild(
-      svgEl("polyline", {
-        points: pointString,
-        fill: "none",
-        stroke: "var(--chart)",
-        "stroke-width": 2,
-        "stroke-linejoin": "miter",
-        "vector-effect": "non-scaling-stroke",
-      }),
-    );
-
-    /* Process lanes */
-    var laneEls = {};
-    if (lanesEl) {
-      hero.lanes.forEach(function (lane) {
-        var row = document.createElement("div");
-        row.className = "tape-lane";
-        row.setAttribute("data-lane", String(lane.id));
-        var pctLeft = (lane.start / duration) * 100;
-        var pctWidth = ((lane.end - lane.start) / duration) * 100;
-        row.innerHTML =
-          '<span class="tape-lane-name">' +
-          esc(lane.label) +
-          "<small>" +
-          esc(lane.role) +
-          "</small></span>" +
-          '<span class="tape-lane-track"><i class="tape-lane-bar" style="left:' +
-          pctLeft.toFixed(3) +
-          "%;width:" +
-          pctWidth.toFixed(3) +
-          '%"></i></span>' +
-          '<span class="tape-lane-time">' +
-          esc(lane.start + " to " + lane.end + " s") +
-          "</span>";
-        lanesEl.appendChild(row);
-        laneEls[lane.id] = row;
-      });
-    }
-
-    function paintCursor() {
-      cursor.style.left = currentX.toFixed(3) + "%";
-    }
-    function tick() {
-      var diff = targetX - currentX;
-      if (Math.abs(diff) < 0.04) {
-        currentX = targetX;
-        paintCursor();
-        raf = 0;
-        return;
-      }
-      currentX += diff * 0.22;
-      paintCursor();
-      raf = window.requestAnimationFrame(tick);
-    }
-    function moveCursor() {
-      if (reduceMotion.matches) {
-        if (raf) {
-          window.cancelAnimationFrame(raf);
-          raf = 0;
-        }
-        currentX = targetX;
-        paintCursor();
-        return;
-      }
-      if (!raf) raf = window.requestAnimationFrame(tick);
-    }
-
-    function render() {
-      var sample = samples[index];
-      var label = index + " s";
-      if (timeEl) timeEl.textContent = label;
-      if (cursorLabel) cursorLabel.textContent = label;
-      if (cpuLabelEl) cpuLabelEl.textContent = sample.c + "%";
-      if (cpuLiveEl) cpuLiveEl.textContent = sample.c + "% system CPU";
-      var running = sample.active
-        .map(function (id) {
-          return hero.names[String(id)] || String(id);
-        })
-        .join(", ");
-      if (runningEl) runningEl.textContent = running;
-      plot.setAttribute("aria-valuenow", String(index));
-      plot.setAttribute(
-        "aria-valuetext",
-        label + ", " + sample.c + " percent system CPU, running " + running,
-      );
-      hero.lanes.forEach(function (lane) {
-        var el = laneEls[lane.id];
-        if (el) el.classList.toggle("active", index <= lane.through);
-      });
-      targetX = ((index + 0.5) / count) * 100;
-      moveCursor();
-    }
-
-    function setIndex(next) {
-      var clamped = Math.max(0, Math.min(count - 1, next));
-      if (clamped === index) return;
-      index = clamped;
-      render();
-    }
-
-    function pick(clientX) {
-      var rect = plot.getBoundingClientRect();
-      if (!rect.width) return;
-      var frac = (clientX - rect.left) / rect.width;
-      frac = Math.max(0, Math.min(0.999999, frac));
-      setIndex(Math.floor(frac * count));
-    }
-
-    var dragging = false;
-    plot.addEventListener("pointerdown", function (event) {
-      dragging = true;
+  $('#snap-key').onclick = snap
+  addEventListener('keydown', e => {
+    if (e.ctrlKey && e.altKey && e.key === 'F8') snap()
+  })
+  for (const btn of all('[data-copy]')) {
+    let timer
+    btn.onclick = async () => {
+      const code = btn.previousElementSibling
       try {
-        plot.setPointerCapture(event.pointerId);
-      } catch (e) {}
-      pick(event.clientX);
-    });
-    plot.addEventListener("pointermove", function (event) {
-      if (dragging || event.pointerType === "mouse") pick(event.clientX);
-    });
-    function endDrag(event) {
-      dragging = false;
-      try {
-        plot.releasePointerCapture(event.pointerId);
-      } catch (e) {}
+        await navigator.clipboard.writeText(code.textContent)
+        btn.textContent = 'Copied'
+      } catch {
+        const range = document.createRange()
+        range.selectNodeContents(code)
+        getSelection().removeAllRanges()
+        getSelection().addRange(range)
+        btn.textContent = 'Press Ctrl+C'
+      }
+      clearTimeout(timer)
+      timer = setTimeout(()=>btn.textContent='Copy command',2000)
     }
-    plot.addEventListener("pointerup", endDrag);
-    plot.addEventListener("pointercancel", endDrag);
-    plot.addEventListener("keydown", function (event) {
-      if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-        event.preventDefault();
-        setIndex(index - 1);
-      } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setIndex(index + 1);
-      } else if (event.key === "Home") {
-        event.preventDefault();
-        setIndex(0);
-      } else if (event.key === "End") {
-        event.preventDefault();
-        setIndex(count - 1);
-      } else if (event.key === "PageUp") {
-        event.preventDefault();
-        setIndex(index - 5);
-      } else if (event.key === "PageDown") {
-        event.preventDefault();
-        setIndex(index + 5);
-      }
-    });
-
-    function snap() {
-      if (!note) return;
-      note.textContent = "Snapshot captured: 18 s, 19 frames, peak 99%. It stays on this computer.";
-      note.classList.add("snap-flash");
-      if (keycap) {
-        keycap.classList.add("pressed");
-        window.setTimeout(function () {
-          keycap.classList.remove("pressed");
-        }, 180);
-      }
-      tape.classList.remove("snap-pulse");
-      void tape.offsetWidth;
-      tape.classList.add("snap-pulse");
-      window.clearTimeout(snapTimer);
-      snapTimer = window.setTimeout(function () {
-        note.textContent = defaultNote;
-        note.classList.remove("snap-flash");
-      }, 5200);
-    }
-    if (keycap) keycap.addEventListener("click", snap);
-    window.addEventListener("keydown", function (event) {
-      if (event.key === "F8" && event.ctrlKey && event.altKey) {
-        event.preventDefault();
-        snap();
-      }
-    });
-
-    paintCursor();
-    render();
   }
 
-  /* Copy build command */
-  var copyButton = document.getElementById("copy-build");
-  var copyStatus = document.getElementById("copy-status");
-  if (copyButton) {
-    copyButton.addEventListener("click", function () {
-      var text = copyButton.getAttribute("data-copy") || "";
-      var done = function () {
-        if (!copyStatus) return;
-        copyStatus.textContent = "Copied";
-        window.setTimeout(function () {
-          copyStatus.textContent = "";
-        }, 1800);
-      };
-      var fallback = function () {
-        var area = document.createElement("textarea");
-        area.value = text;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.left = "-9999px";
-        document.body.appendChild(area);
-        area.select();
-        try {
-          document.execCommand("copy");
-        } catch (e) {}
-        document.body.removeChild(area);
-        done();
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, fallback);
-      } else {
-        fallback();
-      }
-    });
+  function fit(canvas) {
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    const d = Math.min(2,devicePixelRatio)
+    canvas.width = Math.round(w*d)
+    canvas.height = Math.round(h*d)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(d,0,0,d,0,0)
+    return {canvas,ctx,w,h,d}
+  }
+  function polygon(points) {
+    const path = new Path2D()
+    for (const [x,y] of points) path.lineTo(x,y)
+    path.closePath()
+    return path
+  }
+  function gradient(ctx,a,b,stops) {
+    const g=ctx.createLinearGradient(...a,...b)
+    for (const [t,c] of stops) g.addColorStop(t,c)
+    return g
+  }
+  function plate(ctx,a,b,height,thickness,selected,night,tilt=0) {
+    const up = p => [p[0]+tilt,p[1]-height]
+    const edge = p => [p[0]+thickness,p[1]+.28*thickness]
+    const c=up(b), d=up(a)
+    const face=polygon([a,b,c,d])
+    const side=polygon([a,d,edge(d),edge(a)])
+    const cap=polygon([d,c,edge(c),edge(d)])
+    const ink=night?'#bfacff':'#5022f9'
+    ctx.lineJoin='round'
+    ctx.lineWidth=clamp(thickness*.22,.55,1.3)
+    const angle=Math.abs(b[0]-a[0])/(Math.abs(b[1]-a[1])+1)
+    ctx.fillStyle=selected?ink:gradient(ctx,a,c,[
+      [0,night?'#bfb0ffad':'#592dec80'],[.075,'#fbf8ffae'],[.26,'#956bff34'],
+      [.64,angle>1?'#8f68fa24':'#7245ef42'],[.94,'#c7a8ff63'],[1,'#faf6ffca']
+    ])
+    ctx.fill(face)
+    ctx.strokeStyle=selected?ink:night?'#b29bffd9':'#622fffaa'
+    ctx.stroke(face)
+    if (!selected) {
+      ctx.fillStyle=gradient(ctx,d,a,[[0,'#ffffff80'],[.08,'#a789fd33'],[.72,'#7756e514'],[1,'#ffffff95']])
+      ctx.fill(face)
+    }
+    ctx.fillStyle=selected?ink:gradient(ctx,d,a,[[0,'#5430fbc9'],[.39,'#9b79ff94'],[.85,'#5027e8d9'],[1,'#ffffffc0']])
+    ctx.fill(side)
+    ctx.strokeStyle=night?'#b997ffbd':'#4e29efcc'
+    ctx.stroke(side)
+    ctx.fillStyle=selected?'#855cff':'#d8caffd9'
+    ctx.fill(cap)
+    ctx.stroke(cap)
+    ctx.strokeStyle='#ffffffed'
+    ctx.beginPath()
+    ctx.moveTo(...edge(a))
+    ctx.lineTo(...edge(d))
+    ctx.lineTo(...edge(c))
+    ctx.stroke()
+    return face
   }
 
-  /* FAQ accordion: smooth open and close, one item at a time */
-  var faqButtons = Array.prototype.slice.call(document.querySelectorAll(".faq-q"));
-  faqButtons.forEach(function (button) {
-    var item = button.closest(".faq-item");
-    var panel = item ? item.querySelector(".faq-a") : null;
-    if (panel) panel.setAttribute("aria-hidden", "true");
-    button.addEventListener("click", function () {
-      var wasOpen = button.getAttribute("aria-expanded") === "true";
-      faqButtons.forEach(function (other) {
-        var otherItem = other.closest(".faq-item");
-        var otherPanel = otherItem ? otherItem.querySelector(".faq-a") : null;
-        other.setAttribute("aria-expanded", "false");
-        if (otherItem) otherItem.classList.remove("open");
-        if (otherPanel) otherPanel.setAttribute("aria-hidden", "true");
-      });
-      if (!wasOpen) {
-        button.setAttribute("aria-expanded", "true");
-        if (item) item.classList.add("open");
-        if (panel) panel.setAttribute("aria-hidden", "false");
+  const names = ['studio.exe','node.exe','explorer.exe','editor.exe','chrome.exe','preview.exe','render.exe','msedge.exe','cargo.exe','runner.exe','rustc.exe','code.exe']
+  const count=166, peak=90
+  const panes=Array.from({length:count},(_,i)=>({
+    name:i===peak?'worker.exe':names[Math.floor(Math.random()*names.length)],
+    load:i===peak?81:Math.round(2+Math.random()*9+54*Math.exp(-Math.abs(i-peak)/7)),
+    lift:0,velocity:0
+  }))
+  const crest=[1,.85,.77,.71,.64,.59,.53,.45,.4,.34,.29,.26,.23,.17,.15,.13,.1,.08,.07,.05,.04,.03,.02,.01]
+  let first=0, last=count-1, selected=peak, scene, shadow, tracks=[], previous=0, frame=0, settle=true
+  let scroll=0, active=false, entry=performance.now()
+  function select(index) {
+    selected=clamp(index,first,last)
+    const pane=panes[selected]
+    const second=selected-64
+    const time=(second<0?'−':'')+String(Math.floor(Math.abs(second)/60)).padStart(2,'0')+':'+String(Math.abs(second)%60).padStart(2,'0')
+    $('[data-hero-time]').textContent=time
+    $('[data-hero-running]').textContent=pane.name
+    $('#load').textContent=pane.load+'%'
+    plot.setAttribute('aria-valuenow',selected)
+    plot.setAttribute('aria-valuetext',time+' '+pane.name+' '+pane.load+'%')
+    requestDraw()
+  }
+  function cubic(p,t) {
+    const s=1-t
+    return p[0]*s*s*s+3*p[1]*t*s*s+3*p[2]*t*t*s+p[3]*t*t*t
+  }
+  function point(i,inner) {
+    const {w,h}=scene
+    const m=mobile.matches
+    const a=inner?1:0
+    const t=i<60?i/60:i<121?(i-60)/61:(i-121)/44
+    let x,y
+    if(i<60){
+      x=cubic([885+310*a,610+264*a,125+178*a,125+178*a],t)
+      y=cubic([-76,60,258+50*a,514+15*a],t)
+    }else if(i<121){
+      x=cubic([125+178*a,125+178*a,565-15*a,1020-62*a],t)
+      y=cubic([514+15*a,875-108*a,1000-72*a,1000-72*a],t)
+    }else{
+      x=cubic([1020-62*a,1320-75*a,1640-98*a,1860-120*a],t)
+      y=cubic([1000-72*a,1000-72*a,944-69*a,744-66*a],t)
+    }
+    const narrow=w/h<1
+    if (narrow) {
+      x=x*(m?1.18:1.04)-(m?185:95)
+      y=y*.87+90
+    }
+    return [x*w/1536,y*h/1024]
+  }
+  function shadows() {
+    shadow=document.createElement('canvas')
+    const {w,h,d}=scene
+    shadow.width=plot.width
+    shadow.height=plot.height
+    const mask=document.createElement('canvas')
+    mask.width=Math.ceil(w*.65)
+    mask.height=Math.ceil(h*.65)
+    const ctx=mask.getContext('2d')
+    ctx.scale(.65,.65)
+    for (const pane of panes) {
+      const {a,b,base}=pane
+      const cast = p => [p[0]-Math.min(base*.87,w*.084),p[1]+base*.22]
+      ctx.fillStyle=gradient(ctx,a,cast(a),[[0,'#3a197625'],[1,'#53268800']])
+      ctx.fill(polygon([a,b,cast(b),cast(a)]))
+      ctx.strokeStyle='#4513992a'
+      ctx.lineWidth=Math.max(2,w/190)
+      ctx.beginPath()
+      ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()
+    }
+    const output=shadow.getContext('2d')
+    output.filter='blur('+Math.max(2,4*w*d/1536)+'px)'
+    output.globalAlpha=.62
+    output.drawImage(mask,0,0,shadow.width,shadow.height)
+  }
+  function placeMarker(p) {
+    const {w,h}=scene
+    const [x,y]=p
+    const crowd=selected!==peak || active
+    marker.classList.toggle('solid',crowd)
+    const width=marker.offsetWidth
+    const arm=Math.min(w*.05,80)
+    const flip=x+arm+width+22>w && x>width+22
+    const left=clamp(x+(flip?-width-arm-10:arm+10),8,w-width-8)
+    let top=clamp(y,Math.max(header.offsetHeight+18,$("h1").offsetTop+$("h1").offsetHeight+18),h-24)
+    const intro=$('.intro')
+    if(left+width>intro.offsetLeft-6 && top>intro.offsetTop-18 && top<intro.offsetTop+intro.offsetHeight+18) top=intro.offsetTop-20
+    marker.classList.toggle('flip',flip)
+    marker.style.left=left+'px'
+    marker.style.top=top+'px'
+    marker.style.setProperty('--arm','0px')
+    const ctx=scene.ctx
+    ctx.strokeStyle=dark()?'#c3b4ff':'#5731fb'
+    ctx.lineWidth=1.5
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(flip?left+width+5:left-5,top);ctx.stroke()
+    ctx.fillStyle='#fff'
+    ctx.beginPath();ctx.arc(x,y,Math.max(3,w/300),0,Math.PI*2);ctx.fill();ctx.stroke()
+  }
+  function drawHero(time,dt) {
+    const {ctx,w,h}=scene
+    if(scroll>=1) return
+    const night=dark()
+    const still=reduced.matches
+    ctx.clearRect(0,0,w,h)
+    ctx.drawImage(shadow,0,0,w,h)
+    for (let i=0;i<count;i++) {
+      const p=panes[i]
+      const distance=Math.abs(i-selected)
+      const target=active?Math.exp(-distance*.29):0
+      const speed=24-Math.min(distance,12)
+      if(still){p.lift=0;p.velocity=0}
+      else {
+        const accel=(target-p.lift)*speed*speed-1.6*speed*p.velocity
+        p.velocity+=dt*accel
+        p.lift+=dt*p.velocity
+        if(Math.abs(p.velocity)+Math.abs(target-p.lift)>.002)settle=false
       }
-    });
-  });
-})();
+      const phase=still?1:clamp((time-entry-1.6*i)/590,0,1)
+      if(phase<1)settle=false
+      const growth=1-(1-phase)**3
+      const rise=mobile.matches?.06:.084
+      const height=p.base*growth*(still?1:1-.52*scroll)+p.lift*rise*h
+      const tilt=(Math.sin((i-60)*.036)*.006+p.lift*clamp(i-selected,-5,5)*.004+(still?0:scroll*.045))*w
+      p.top=[p.b[0]+tilt,p.b[1]-height]
+      p.face=plate(ctx,p.a,p.b,height,Math.max(1.35,w/385),i===selected,night,tilt)
+    }
+    const p=panes[selected]
+    const fraction=clamp(Math.min((p.b[1]-header.offsetHeight-9)/Math.max(1,p.b[1]-p.top[1]),(w-p.b[0]-8)/Math.max(1,p.top[0]-p.b[0])),0,1)
+    placeMarker([lerp(p.b[0],p.top[0],fraction),lerp(p.b[1],p.top[1],fraction)+5])
+  }
+  function drawTrack(track,dt,time) {
+    const {canvas,ctx,w,h,values}=track
+    const box=canvas.getBoundingClientRect()
+    if(box.top>=innerHeight || box.bottom<=0) return
+    const night=dark()
+    const f=reduced.matches?1:clamp((innerHeight-box.top)/(h*.96),0,1)
+    const goal=track.target
+    const delta=goal-track.position
+    track.position+=delta*(reduced.matches?1:Math.min(1,dt*14))
+    if(Math.abs(delta)>.0005)settle=false
+    const n=values.length
+    ctx.clearRect(0,0,w,h)
+    const step=w/(n+3)
+    for(let i=0;i<n;i++){
+      if(values[i]===null)continue
+      const u=i/(n-1)
+      const x=step*(i+1.5)
+      const y=h*(track.arc?.89-.4*(2*u-1)**2:.83)
+      const lean=(.68-u)*step*2.7
+      const a=[x,y], b=[x+lean,y-h*.09]
+      const pulse=track.hover?Math.exp(-Math.abs(u-track.position)*18):0
+      const height=h*(.12+values[i]*.48+pulse*.14)*(.2+.8*clamp(f*1.35-.35*u,0,1))
+      ctx.fillStyle=gradient(ctx,a,[x-step,y+h*.14],[[0,'#45109c66'],[1,'#45109c00']])
+      ctx.fill(polygon([a,b,[b[0]-step*1.4,b[1]+h*.15],[x-step*1.4,y+h*.15]]))
+      plate(ctx,a,b,height,Math.max(1,step*.17),(track.hover?Math.round(track.position*(n-1)):track.feature)===i,night)
+    }
+  }
+  function draw(time){
+    frame=0
+    const dt=clamp((time-previous)/1000,.002,.03)
+    previous=time
+    settle=true
+    drawHero(time,dt)
+    tracks.forEach(t=>drawTrack(t,dt,time))
+    if(!settle)requestDraw()
+  }
+  function requestDraw(){if(!frame)frame=requestAnimationFrame(draw)}
+  function updateScroll(){
+    if(!scene)return
+    scroll=clamp(scrollY/scene.h,0,1)
+    header.classList.toggle('scrolled',scrollY>12)
+    let current=0
+    steps.forEach((s,i)=>{if(s.getBoundingClientRect().top<innerHeight*.46)current=i})
+    shots.forEach((a,i)=>{
+      const show=mobile.matches||i===current
+      a.inert=!show
+      a.classList.toggle('active',show)
+      steps[i].classList.toggle('active',show)
+    })
+    requestDraw()
+  }
+  function resize(){
+    if(!plot.clientWidth || !plot.clientHeight)return
+    scene=fit(plot)
+    panes.forEach((p,i)=>{
+      p.a=point(i,false)
+      p.b=point(i,true)
+      const distance=Math.abs(i-peak)
+      const amount=(crest[distance]||0)*(i<peak?Math.max(0,1-distance*.058):1)
+      p.base=scene.h*(.064+amount*(mobile.matches?.265:.25)+.009*Math.sin(i*.65)**2)
+    })
+    const visible=p=>p.b[1]>header.offsetHeight+12 && p.b[0]<scene.w-10
+    first=Math.max(0,panes.findIndex(visible))
+    last=Math.max(peak,panes.findLastIndex(visible))
+    plot.setAttribute('aria-valuemin',first)
+    plot.setAttribute('aria-valuemax',last)
+    select(selected)
+    shadows()
+    tracks=all('[data-series],.ribs').map(canvas=>{
+      const arc=canvas.classList.contains('ribs')
+      const data=arc?Array.from({length:76},(_,i)=>.24+.16*Math.cos(i*.22)):JSON.parse(canvas.dataset.series)
+      const min=Math.min(...data.filter(v=>v!==null))
+      const range=Math.max(1,Math.max(...data)-min)
+      const values=[]
+      const stride=arc?1:Math.ceil(data.length/45)
+      for(let i=0;i<data.length;i+=stride){
+        const group=data.slice(i,i+stride)
+        values.push(group.includes(null)?null:(Math.max(...group)-min)/range)
+      }
+      const track={...fit(canvas),values,arc,feature:!arc&&canvas===all("[data-series]")[0]?values.indexOf(1):-1,position:.5,target:.5,hover:false}
+      const parent=arc?canvas:canvas.parentNode
+      parent.onpointermove=e=>{
+        const rect=canvas.getBoundingClientRect()
+        track.target=clamp((e.clientX-rect.left)/rect.width,0,1)
+        track.hover=true
+        requestDraw()
+      }
+      parent.onfocus=()=>{track.hover=true;requestDraw()}
+      parent.onblur=parent.onpointerleave=()=>{track.hover=false;requestDraw()}
+      return track
+    })
+    shots.forEach((a,i)=>{
+      const parent=mobile.matches?steps[i]:$('.shots')
+      if(a.parentElement!==parent)parent.append(a)
+      a.classList.toggle('mobile-shot',mobile.matches)
+    })
+    updateScroll()
+  }
+  function pick(e) {
+    const box=plot.getBoundingClientRect()
+    const x=e.clientX-box.left,y=e.clientY-box.top
+    let next=-1
+    for(let i=last;i>=first;i--){
+      const p=panes[i]
+      if(p.face && x>=Math.min(p.a[0],p.b[0])-scene.w*.08 && x<=Math.max(p.a[0],p.b[0])+scene.w*.08 && scene.ctx.isPointInPath(p.face,x*scene.d,y*scene.d)){next=i;break}
+    }
+    if(next<0){
+      let best=mobile.matches?42:25
+      panes.forEach((p,i)=>{
+        const dist=Math.hypot((p.a[0]+p.b[0])/2-x,(p.a[1]+p.b[1]-p.base)/2-y)
+        if(dist<best){best=dist;next=i}
+      })
+    }
+    if(next<0){if(active){active=false;select(peak)}return}
+    active=true
+    select(next)
+  }
+  plot.onpointermove=pick
+  plot.onpointerdown=e=>{plot.setPointerCapture(e.pointerId);pick(e)}
+  plot.onpointerleave=plot.onpointercancel=e=>{active=false;if(e.pointerType==="mouse")select(peak);else requestDraw()}
+  plot.onkeydown=e=>{
+    const commands={ArrowRight:selected+1,ArrowUp:selected+1,ArrowLeft:selected-1,ArrowDown:selected-1,Home:first,End:last,Escape:peak}
+    if(Object.hasOwn(commands,e.key)){
+      e.preventDefault()
+      active=e.key!=='Escape'
+      select(commands[e.key])
+    }
+  }
+  plot.onblur=()=>{active=false;requestDraw()}
+  addEventListener('resize',resize)
+  addEventListener('scroll',updateScroll,{passive:true})
+  reduced.addEventListener('change',requestDraw)
+  mobile.addEventListener('change',()=>openMenu(false))
+  new MutationObserver(requestDraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+  document.fonts.ready.then(requestDraw)
+  resize()
+  select(peak)
+})()
