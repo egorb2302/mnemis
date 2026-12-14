@@ -438,17 +438,19 @@ function Timeline({
               </defs>
               {paths.map((points, i) => (
                 <g key={i}>
-                  <polygon
-                    fill={"url(#" + key + ")"}
-                    points={
-                      points[0].split(",")[0] +
-                      ",51 " +
-                      points.join(" ") +
-                      " " +
-                      points.at(-1)!.split(",")[0] +
-                      ",51"
-                    }
-                  />
+                  {key === "cpu" && (
+                    <polygon
+                      fill={"url(#" + key + ")"}
+                      points={
+                        points[0].split(",")[0] +
+                        ",51 " +
+                        points.join(" ") +
+                        " " +
+                        points.at(-1)!.split(",")[0] +
+                        ",51"
+                      }
+                    />
+                  )}
                   <polyline
                     points={points.join(" ")}
                     stroke={color}
