@@ -29,16 +29,16 @@ async fn request(
         let save = payload["op"] == "reportSave";
         let owner = tauri::Manager::get_webview_window(&app, "main")
             .and_then(|w| w.hwnd().ok())
-            .ok_or("Окно закрыто")?;
+            .ok_or("Window is closed")?;
         let Some(file) = picker::choose(owner.0 as usize, save)? else {
             return Ok(serde_json::json!({"cancelled":true}));
         };
         payload["file"] = Value::String(file);
     }
-    let mut client = state.lock().map_err(|_| "Нет соединения")?;
+    let mut client = state.lock().map_err(|_| "No connection")?;
     let response = client
         .call(payload)
-        .map_err(|_| "Связь с регистратором потеряна. Запусти его заново.".to_string())?;
+        .map_err(|_| "Lost connection to the recorder. Start it again.".to_string())?;
     if response["accepted"] == true {
         app.exit(0)
     }

@@ -138,7 +138,7 @@ impl Recorder {
         let mut state = self.shared.0.lock().unwrap();
         let h = &mut state.history;
         if h.id != session {
-            return Err(io::Error::other("История очищена. Вернись к записи"));
+            return Err(io::Error::other("History cleared. Return to the recording"));
         }
         h.check_label(key, value.as_deref())?;
         h.cards.get_mut(&key).unwrap().label = value;
@@ -211,7 +211,7 @@ impl Recorder {
             .history
             .ticks
             .back()
-            .ok_or_else(|| io::Error::other("Пока нет завершённых замеров"))?
+            .ok_or_else(|| io::Error::other("No completed samples yet"))?
             .frame
             .end;
         s.history.recent(end)
@@ -267,7 +267,7 @@ impl Recorder {
         let bytes = self.queue.iter().map(|x| x.view().size).sum::<usize>();
         if self.queued() >= 3 || snapshot.view().size + bytes > crate::snapshot::BUDGET {
             return Err(io::Error::other(
-                "Очередь заполнена. Дождись записи или выбери меньший интервал",
+                "Queue is full. Wait for the save or choose a shorter interval",
             ));
         }
         self.queue.push_back(snapshot);
@@ -302,13 +302,13 @@ impl Recorder {
     }
     pub fn retry_save(&mut self) -> io::Result<()> {
         if self.saving() {
-            return Err(io::Error::other("Сохранение уже идёт"));
+            return Err(io::Error::other("A save is already in progress"));
         }
         let snapshot = self
             .queue
             .front()
             .cloned()
-            .ok_or_else(|| io::Error::other("Нет снимка для повтора"))?;
+            .ok_or_else(|| io::Error::other("No snapshot to retry"))?;
         let dir = self.dir.clone();
         self.writer = Some(
             thread::Builder::new()
@@ -316,9 +316,9 @@ impl Recorder {
                 .spawn(move || {
                     let (a, b) = snapshot.bounds();
                     let title = if snapshot.marker().is_some() {
-                        format!("Быстрая отметка · {:08x}", snapshot.id() as u32)
+                        format!("Quick capture · {:08x}", snapshot.id() as u32)
                     } else {
-                        format!("История · {a}–{b} с")
+                        format!("History · {a}–{b} s")
                     };
                     let result = Library::open(dir)
                         .and_then(|mut db| db.save(&snapshot, &title))
@@ -338,7 +338,7 @@ impl Recorder {
     }
     fn finish(&mut self) -> Result<Saved, String> {
         let Outcome { snapshot, result } = self.writer.take().unwrap().join().map_err(|_| {
-            let error = "Поток сохранения остановлен".to_string();
+            let error = "Save thread stopped".to_string();
             self.failure = Some(error.clone());
             error
         })?;
@@ -352,7 +352,7 @@ impl Recorder {
                 self.queue.pop_front();
                 if !self.queue.is_empty() {
                     self.retry_save().map_err(|e| {
-                        format!("Предыдущий снимок записан, следующий ожидает повтора. {e}")
+                        format!("Previous snapshot saved, the next one is waiting for a retry. {e}")
                     })?;
                 }
                 let (from, to) = snapshot.bounds();

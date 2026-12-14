@@ -58,30 +58,30 @@ fn summary(s: &Snapshot) -> String {
             .then(x.0.cmp(y.0))
     });
     let mut text = format!(
-        "Интервал {a}–{b} с   ·   Разрывов {}\nCPU системы {}   ·   Данные за {:.1} с\n\nПроцессы по вкладу CPU",
+        "Interval {a}–{b} s   ·   Gaps {}\nSystem CPU {}   ·   Data for {:.1} s\n\nProcesses by CPU contribution",
         s.view().gaps,
         cpu.avg().map_or_else(|| "—".into(), |v| format!("{v:.1}%")),
         cpu.us as f64 / 1e6
     );
     if rows.is_empty() {
-        text.push_str("\nПока нет двух последовательных замеров.")
+        text.push_str("\nNo two consecutive samples yet.")
     }
     for (k, r) in rows.into_iter().take(8) {
         let c = &s.view().cards[k];
         text.push_str(&format!(
-            "\n{:.1}%   ·   {:.1} с   ·   {}  ({}){}",
+            "\n{:.1}%   ·   {:.1} s   ·   {}  ({}){}",
             r.cpu.avg().unwrap_or_default(),
             r.cpu.us as f64 / 1e6,
             c.name,
             k.0,
             if c.absent.is_some() {
-                "   ·   исчез"
+                "   ·   disappeared"
             } else {
                 ""
             }
         ))
     }
-    text.push_str("\n\nПроценты усреднены за указанное время наблюдения.");
+    text.push_str("\n\nPercentages are averaged over the observed time.");
     text
 }
 impl App {
@@ -101,7 +101,7 @@ impl App {
             self.refresh();
             return settings.save(&self.dir).map_err(|e| {
                 io::Error::other(format!(
-                    "Сбор остановлен. Пауза не сохранена для следующего запуска. {e}"
+                    "Sampling stopped. Pause was not saved for the next launch. {e}"
                 ))
             });
         }
@@ -132,18 +132,18 @@ impl App {
                 Err(e) => {
                     self.exit_after_save = false;
                     self.tray.notify(
-                        &format!("Снимок не сохранён. Повтори через меню. {e}"),
+                        &format!("Snapshot not saved. Retry from the menu. {e}"),
                         true,
                     )
                 }
                 Ok(saved) => {
                     self.tray.notify(
                         &format!(
-                            "Сохранено {:.1} с. От последнего замера до отметки {:.1} с.{}",
+                            "Saved {:.1} s. From the last sample to the mark {:.1} s.{}",
                             saved.duration_ms as f64 / 1000.,
                             saved.lag_ms as f64 / 1000.,
                             if saved.receipt.warning {
-                                " Библиотека заполнена на 80% или больше."
+                                " The library is 80% full or more."
                             } else {
                                 ""
                             }
@@ -165,13 +165,9 @@ impl App {
                 if self.open_window() {
                     return Ok(None);
                 }
-                let paused = if s.paused {
-                    "На паузе"
-                } else {
-                    "Запись идёт"
-                };
+                let paused = if s.paused { "Paused" } else { "Recording" };
                 return Ok(Some(format!(
-                    "{paused}   ·   В истории {} замеров\n\n{}",
+                    "{paused}   ·   {} samples in history\n\n{}",
                     self.recorder.frames(),
                     summary(&self.recorder.preview()?)
                 )));
@@ -182,7 +178,7 @@ impl App {
                     .list()?
                     .into_iter()
                     .next()
-                    .ok_or("Сохранённых снимков пока нет")?;
+                    .ok_or("No saved snapshots yet")?;
                 return Ok(Some(format!(
                     "{}   ·   {}\n\n{}",
                     item.title,
@@ -192,12 +188,12 @@ impl App {
             }
             SAVE => match self.recorder.capture(s.duration)? {
                 Capture::Started => (),
-                Capture::Duplicate => self.tray.notify("Повторная отметка пропущена.", false),
-                Capture::Queued => self.tray.notify("Снимок в очереди на запись.", false),
-                Capture::Paused => self.tray.notify("Сначала продолжи запись.", false),
+                Capture::Duplicate => self.tray.notify("Duplicate mark skipped.", false),
+                Capture::Queued => self.tray.notify("Snapshot queued for saving.", false),
+                Capture::Paused => self.tray.notify("Resume recording first.", false),
                 Capture::RetryPending => self
                     .tray
-                    .notify("Повтори сохранение предыдущего снимка через меню.", true),
+                    .notify("Retry the previous snapshot save from the menu.", true),
             },
             PAUSE => {
                 s.paused = !s.paused;
@@ -206,12 +202,12 @@ impl App {
             CLEAR => {
                 self.recorder.clear()?;
                 self.desktop = None;
-                self.tray.notify("Живая история очищена.", false)
+                self.tray.notify("Live history cleared.", false)
             }
             RETRY => self.recorder.retry_save()?,
             RESET => {
                 if self.recorder.queued() > 0 {
-                    return Err("Сначала заверши очередь сохранений".into());
+                    return Err("Finish the save queue first".into());
                 }
                 self.desktop = None;
                 self.recorder.pause(true);
@@ -251,23 +247,23 @@ fn action(id: usize) {
         match with_app(|a| Settings::snapshot_ids(&a.dir)) {
             Some(Ok(ids)) => Some(ids),
             _ => {
-                dialog("Не удалось прочитать список снимков. Сброс отменён.", MB_OK);
+                dialog("Could not read the snapshot list. Reset canceled.", MB_OK);
                 return;
             }
         }
     } else {
         None
     };
-    let prompt = reset_ids.as_ref().map(|ids| format!("Удалить ВСЕ снимки ({}), метки, заметки и настройки Mnemis? Живая история будет потеряна, приложение закроется. Это действие нельзя отменить. При следующем запуске потребуется согласие на запись.", ids.len()));
+    let prompt = reset_ids.as_ref().map(|ids| format!("Delete ALL snapshots ({}), labels, notes, and Mnemis settings? Live history will be lost and the app will close. This cannot be undone. The next launch will ask for recording consent.", ids.len()));
     let ask = match id {
         RESET => prompt.as_deref(),
-        CLEAR => Some("Очистить живую историю? Сохранённые снимки останутся в библиотеке."),
-        DISCARD => Some("Пропустить первый снимок с ошибкой и продолжить запись остальных?"),
+        CLEAR => Some("Clear live history? Saved snapshots stay in the library."),
+        DISCARD => Some("Skip the first failed snapshot and continue saving the rest?"),
         QUIT if failed.is_some() => {
-            Some("Сохранение остановлено. Выйти и потерять все несохранённые снимки в очереди?")
+            Some("Saving stopped. Exit and lose all unsaved snapshots in the queue?")
         }
         QUIT if with_app(|a| a.recorder.saving()).unwrap_or(false) => {
-            Some("Идёт сохранение. Выйти после его завершения?")
+            Some("Saving is in progress. Exit after it finishes?")
         }
         _ => None,
     };
@@ -281,7 +277,7 @@ fn action(id: usize) {
     }
     if id == RESET && completed != with_app(|a| a.recorder.completed()) {
         dialog(
-            "Библиотека изменилась. Проверь новые снимки и повтори сброс.",
+            "The library changed. Check the new snapshots and retry the reset.",
             MB_OK,
         );
         return;
@@ -425,7 +421,7 @@ fn run() -> mnemis::library::Result<()> {
         }
         return Ok(());
     }
-    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA недоступен")?)
+    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is unavailable")?)
         .join("Mnemis");
     let ui = std::env::current_exe()?.with_file_name("mnemis-ui.exe");
     if tray_only && !startup::enabled(&dir).unwrap_or(false) {
@@ -450,7 +446,7 @@ fn run() -> mnemis::library::Result<()> {
             }
             if !show_window
                 && dialog(
-                    "Окно Mnemis недоступно. Проверь файлы сборки и WebView2 Runtime. Можно работать через значок в трее без окна. Закрой запрос или выбери «Нет», чтобы выйти без записи.\n\nMnemis раз в секунду записывает имена процессов, PID, связи, CPU, память и ввод-вывод. История до 20 минут хранится в памяти. Снимки остаются на компьютере в %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 сохраняет последние 2 минуты. Меню открывается правой кнопкой на значке в трее. Автозапуск выключен.\n\nНачать запись при каждом ручном запуске?",
+                    "The Mnemis window is unavailable. Check the build files and the WebView2 Runtime. You can work from the tray icon without the window. Close this prompt or choose «No» to exit without recording.\n\nMnemis records process names, PIDs, connections, CPU, memory, and I/O once a second. Up to 20 minutes of history stays in memory. Snapshots stay on this computer in %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 saves the last 2 minutes. Right-click the tray icon to open the menu. Startup is off.\n\nStart recording on every manual launch?",
                     MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2,
                 ) != IDYES
             {
@@ -463,7 +459,7 @@ fn run() -> mnemis::library::Result<()> {
     let mut tray = Tray::new(window.0)?;
     let hotkey = tray.bind(settings.shortcut);
     if !tray.update(true, settings, false) {
-        return Err("Не удалось добавить значок в трей. Запись не запущена.".into());
+        return Err("Could not add the tray icon. Recording did not start.".into());
     }
     let unexpected = !settings.clean;
     settings.clean = false;
@@ -473,13 +469,13 @@ fn run() -> mnemis::library::Result<()> {
     if let Err(e) = hotkey {
         tray.notify(&e.to_string(), true)
     } else if unexpected {
-        tray.notify("Предыдущий сеанс завершился неожиданно. Живая история потеряна, сохранённые снимки доступны.",true)
+        tray.notify("The previous session ended unexpectedly. Live history is lost; saved snapshots are available.",true)
     } else {
         tray.notify(
             if settings.paused {
-                "Запись на паузе. Продолжи через меню."
+                "Recording is paused. Resume from the menu."
             } else {
-                "Запись началась. Правый щелчок по значку открывает меню."
+                "Recording started. Right-click the icon to open the menu."
             },
             false,
         )
@@ -527,7 +523,7 @@ fn run() -> mnemis::library::Result<()> {
             Ok(false) => (),
             Err(_) => {
                 dialog(
-                    "Сброс выполнен. Чужая или недоступная запись автозапуска Windows не изменена. Проверь приложения в автозагрузке.",
+                    "Reset complete. A foreign or inaccessible Windows startup entry was left unchanged. Check the startup apps.",
                     MB_OK,
                 );
             }

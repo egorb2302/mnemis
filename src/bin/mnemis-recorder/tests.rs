@@ -91,7 +91,7 @@ fn tray_capture_and_cleanup() {
     });
     let db = Library::open(&dir).unwrap();
     assert_eq!(db.list().unwrap().len(), 1);
-    assert!(with_app(|a| a.act(LAST).unwrap().unwrap().contains("CPU системы")).unwrap());
+    assert!(with_app(|a| a.act(LAST).unwrap().unwrap().contains("System CPU")).unwrap());
     drop(db);
     APP.with(|a| drop(a.borrow_mut().take()));
     unsafe {

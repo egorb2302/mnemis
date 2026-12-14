@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 const labels = {
   cpu: "CPU",
-  private: "Частная память",
-  working: "Рабочий набор",
-  read: "Чтение",
-  write: "Запись",
+  private: "Private memory",
+  working: "Working set",
+  read: "Read",
+  write: "Write",
 };
 type Metric = keyof typeof labels;
 type Point = Record<Metric, number | null> & {
@@ -29,9 +29,9 @@ export function ProcessChart({
   const fmt = (v: number | null) =>
     v == null
       ? "—"
-      : (v / (memory ? 1048576 : 1)).toLocaleString("ru-RU", {
+      : (v / (memory ? 1048576 : 1)).toLocaleString("en-US", {
           maximumFractionDigits: 2,
-        }) + (memory ? " МиБ" : metric === "cpu" ? "%" : " МиБ/с");
+        }) + (memory ? " MiB" : metric === "cpu" ? "%" : " MiB/s");
   const values = p.flatMap((x) => x[metric] ?? []);
   const max = Math.max(...values, 0) || 1;
   const x = (t: Point) =>
@@ -52,7 +52,7 @@ export function ProcessChart({
   return (
     <section className="processChart">
       <select
-        aria-label="Метрика процесса"
+        aria-label="Process metric"
         value={metric}
         onChange={(e) => setMetric(e.target.value as Metric)}
       >
@@ -65,7 +65,7 @@ export function ProcessChart({
       <svg
         viewBox="0 0 320 100"
         role="img"
-        aria-label={labels[metric] + " и полоса видимости процесса"}
+        aria-label={labels[metric] + " and the process visibility strip"}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           const target = ((e.clientX - box.left) * 320) / box.width;
@@ -94,7 +94,7 @@ export function ProcessChart({
         />
       </svg>
       <input
-        aria-label="Замер процесса"
+        aria-label="Process sample"
         type="range"
         min={0}
         max={p.length - 1}
@@ -102,35 +102,36 @@ export function ProcessChart({
         onChange={(e) => setCursor(Number(e.target.value))}
       />
       <b>
-        +{now.seconds.toFixed(1)} с · {fmt(now[metric])}
+        +{now.seconds.toFixed(1)} s · {fmt(now[metric])}
       </b>
       <small>
         {!now.present
-          ? "Процесс не наблюдался"
+          ? "Process was not observed"
           : now[metric] == null
             ? memory
-              ? "Память недоступна"
-              : "Нет сопоставимой пары счётчиков"
-            : "Процесс виден"}{" "}
-        · полоса внизу показывает видимость
+              ? "Memory unavailable"
+              : "No comparable counter pair"
+            : "Process is visible"}{" "}
+        · the strip below shows visibility
       </small>
       {values.length > 0 && (
         <small>
-          Мин. {fmt(Math.min(...values))} · Макс. {fmt(Math.max(...values))}
+          Min. {fmt(Math.min(...values))} · Max. {fmt(Math.max(...values))}
         </small>
       )}
       {seen.length > 0 && (
         <button onClick={() => select(seen[0].seq, seen[seen.length - 1].seq)}>
-          Показать период наблюдения
+          Show observation period
         </button>
       )}
       {series.count > 0 && (
         <details>
-          <summary>Прямые потомки · {series.count}</summary>
+          <summary>Direct children · {series.count}</summary>
           {series.children.map((name, i) => (
             <p key={i}>{name}</p>
           ))}
-          {series.count > 50 && "Первые 50. Остальные доступны в дереве."}
+          {series.count > 50 &&
+            "The first 50. The rest are available in the tree."}
         </details>
       )}
     </section>

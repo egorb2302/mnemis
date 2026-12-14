@@ -73,7 +73,7 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
         Some((15, 33)),
     )?;
     assert_eq!(selected["view"]["rows"][0]["pid"], 4101);
-    assert_eq!(selected["view"]["rows"][0]["state"], "исчез");
+    assert_eq!(selected["view"]["rows"][0]["state"], "disappeared");
     for op in ["save", "label"] {
         assert!(
             c.respond(&Value::Null, blank(), op, "demo", rev, None)
@@ -120,7 +120,7 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     let id = first["accepted"].as_str().unwrap();
     let saved = c.respond(&Value::Null, blank(), "open", id, "", None)?;
     let revision = saved["view"]["revision"].as_str().unwrap();
-    let edit = json!({"key":"42-7","value":"Build"});
+    let edit = json!({"key":"42-7","value":"Compile"});
     assert!(c.respond(&edit, blank(), "label", id, rev, range).is_err());
     assert!(
         c.respond(&edit, blank(), "label", "", revision, range)
@@ -128,7 +128,7 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     );
     c.respond(&edit, blank(), "label", id, revision, range)?;
     let reopened = c.respond(&Value::Null, blank(), "open", id, "", None)?;
-    assert_eq!(reopened["view"]["rows"][0]["label"], "Build");
+    assert_eq!(reopened["view"]["rows"][0]["label"], "Compile");
     let title = Library::open(&dir)?.list()?.remove(0).title;
     let export = c.respond(&Value::Null, blank(), "reportExport", id, revision, None)?;
     assert_eq!(export["report"]["own"], true);
@@ -150,7 +150,7 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     let mut guest = Channel::welcome()?;
     let report = guest.query(&json!({"op":"reportOpen","file":path}), true)?;
     assert_eq!(report["report"]["own"], false);
-    assert!(!report.to_string().contains("Build"));
+    assert!(!report.to_string().contains("Compile"));
     assert!(
         guest
             .query(&json!({"op":"reportSave","file":path}), true)
@@ -159,7 +159,7 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     guest.query(&json!({"op":"reportClose"}), true)?;
     assert!(guest.report.is_none());
     fs::remove_file(path)?;
-    let change = json!({"original":title,"originalNote":"","title":"Review","note":"check","search":"build","page":99});
+    let change = json!({"original":title,"originalNote":"","title":"Review","note":"check","search":"compile","page":99});
     let listed = c.respond(&change, blank(), "annotate", id, "", None)?;
     assert_eq!(listed["page"], 0);
     assert_eq!(listed["items"][0]["note"], "check");
@@ -176,7 +176,7 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     );
     let demo = c.respond(&Value::Null, blank(), "open", "demo", "", None)?;
     let rendered = demo.to_string();
-    for marker in [id, "Review", "check", "Build", "mnemis-view-", "\"task\""] {
+    for marker in [id, "Review", "check", "Compile", "mnemis-view-", "\"task\""] {
         assert!(!rendered.contains(marker), "leaked {marker}");
     }
     assert!(c.previous.is_none());

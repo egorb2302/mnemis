@@ -16,9 +16,9 @@ export type Report = {
   index: number;
 };
 const sec = (n: number) =>
-  (n / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 3 }) + " с";
+  (n / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 }) + " s";
 const pct = (v: N) =>
-  v == null ? "—" : (v / 100).toLocaleString("ru-RU") + "%";
+  v == null ? "—" : (v / 100).toLocaleString("en-US") + "%";
 export function ReportPanel({
   data: d,
   request,
@@ -36,7 +36,7 @@ export function ReportPanel({
   return (
     <main className="report">
       <div className="bar">
-        <h1>{d.own ? "Предпросмотр экспорта" : "Внешний отчёт"}</h1>
+        <h1>{d.own ? "Export preview" : "External report"}</h1>
         <div className="spacer" />
         {d.own ? (
           <button
@@ -44,32 +44,32 @@ export function ReportPanel({
             disabled={written}
             onClick={() => request("reportSave")}
           >
-            Сохранить JSON…
+            Save JSON…
           </button>
         ) : (
-          <button onClick={() => request("reportOpen")}>Открыть другой…</button>
+          <button onClick={() => request("reportOpen")}>Open another…</button>
         )}
-        <button onClick={() => request("reportClose")}>Закрыть</button>
+        <button onClick={() => request("reportClose")}>Close</button>
       </div>
       {error && (
         <div role="alert" className="error">
           {error}
         </div>
       )}
-      {written && <p role="status">Файл сохранён на этом компьютере.</p>}
+      {written && <p role="status">The file was saved on this computer.</p>}
       <section className="compare">
         <p>
           {d.own
-            ? "Имена, PID, пути, абсолютное время, названия, заметки и личные метки исключены. Относительное время, дерево и значения нагрузки могут раскрывать особенности работы компьютера."
-            : "Только чтение. В библиотеку ничего не добавлено. Номера процессов действуют только внутри файла."}
+            ? "Names, PIDs, paths, absolute times, titles, notes, and personal labels are excluded. Relative timing, the process tree, and resource values can still reveal details about the computer."
+            : "Read-only. Nothing was added to the library. Process numbers apply only inside the file."}
         </p>
         <strong>
-          {sec(d.duration)} · процессов {d.processes} · интервалов{" "}
-          {d.points.length} · разрывов {d.gaps.length}
+          {sec(d.duration)} · processes {d.processes} · intervals{" "}
+          {d.points.length} · gaps {d.gaps.length}
         </strong>
         <svg
           role="img"
-          aria-label="CPU по времени, от 0 до 100 процентов"
+          aria-label="CPU over time, 0 to 100 percent"
           viewBox="0 0 1000 110"
           style={{ width: "100%", height: 120, background: "#f3f6fa" }}
           preserveAspectRatio="none"
@@ -107,7 +107,7 @@ export function ReportPanel({
           />
         </svg>
         <label>
-          Интервал {d.index + 1}
+          Interval {d.index + 1}
           <input
             type="range"
             min={0}
@@ -117,11 +117,11 @@ export function ReportPanel({
           />
         </label>
         <p>
-          {sec(a)} — {sec(b)} · CPU {pct(c)} · доступно{" "}
-          {ram == null ? "—" : ram + " МиБ"} · commit {pct(k)}
+          {sec(a)} — {sec(b)} · CPU {pct(c)} · available{" "}
+          {ram == null ? "—" : ram + " MiB"} · commit {pct(k)}
         </p>
         <details>
-          <summary>Отметки и пропуски</summary>
+          <summary>Markers and gaps</summary>
           {d.marks.map(([x, label], i) => (
             <p key={i}>
               {sec(x)} · {label}
@@ -138,13 +138,13 @@ export function ReportPanel({
             <thead>
               <tr>
                 {[
-                  "Процесс",
-                  "Родитель",
+                  "Process",
+                  "Parent",
                   "CPU",
-                  "Частная, МиБ",
-                  "РН, МиБ",
-                  "Чтение, КиБ",
-                  "Запись, КиБ",
+                  "Private, MiB",
+                  "WS, MiB",
+                  "Read, KiB",
+                  "Write, KiB",
                 ].map((x) => (
                   <th key={x}>{x}</th>
                 ))}
@@ -155,8 +155,7 @@ export function ReportPanel({
                 <tr key={p.id}>
                   <th>{p.id}</th>
                   <td>
-                    {p.parentId ??
-                      (p.relation === "root" ? "Корень" : "Неизвестен")}
+                    {p.parentId ?? (p.relation === "root" ? "Root" : "Unknown")}
                   </td>
                   <td>{pct(row[1])}</td>
                   {row.slice(2).map((v, i) => (
@@ -169,14 +168,14 @@ export function ReportPanel({
         </div>
         <div className="bar">
           <button disabled={!d.page} onClick={() => page(d.index, d.page - 1)}>
-            Назад
+            Back
           </button>
-          {d.count} строк · страница {d.page + 1}
+          {d.count} rows · page {d.page + 1}
           <button
             disabled={100 * (d.page + 1) >= d.count}
             onClick={() => page(d.index, d.page + 1)}
           >
-            Дальше
+            Next
           </button>
         </div>
       </section>

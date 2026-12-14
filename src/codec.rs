@@ -10,7 +10,7 @@ use std::{
 fn bad() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
-        "Повреждён снимок или версия не поддерживается",
+        "Snapshot is corrupt or the version is unsupported",
     )
 }
 trait Field: Sized {

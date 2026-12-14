@@ -113,15 +113,15 @@ impl Auto {
                         Ok(reason) => {
                             if save {
                                 status.saved += 1;
-                                status.last = format!("Сохранено · {reason}");
+                                status.last = format!("Saved · {reason}");
                             }
                         }
                         Err(e) => {
                             status.suppressed += 1;
-                            status.last = if e.to_string() == "Лимит автоотметок" {
-                                "Подавлено по лимиту".into()
+                            status.last = if e.to_string() == "Automatic snapshot limit" {
+                                "Suppressed by limit".into()
                             } else {
-                                "Ошибка записи автоотметки".into()
+                                "Automatic snapshot write error".into()
                             };
                         }
                     }
@@ -144,7 +144,7 @@ impl Auto {
             true
         } else {
             st.suppressed += 1;
-            st.last = "Не хватило места в буфере автоотметок".into();
+            st.last = "Not enough room in the automatic snapshot buffer".into();
             false
         }
     }

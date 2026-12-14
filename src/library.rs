@@ -16,8 +16,8 @@ use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const QUOTA: u64 = 512 << 20;
 const CHUNK: usize = 64 << 10;
-const CORRUPT: &str = "Нарушена целостность снимка";
-const VERSION: &str = "Неподдерживаемая версия библиотеки. Данные не изменены";
+const CORRUPT: &str = "Snapshot integrity check failed";
+const VERSION: &str = "Unsupported library version. Data unchanged";
 pub struct Library {
     db: Connection,
     dir: PathBuf,
@@ -75,7 +75,7 @@ fn reserve_auto(db: &Connection, now: u64, bytes: u64, quota: u64) -> Result<()>
         |r| Ok((natural(r, 0)?, natural(r, 1)?)),
     )?;
     if n >= 6 || (n > 0 && now.saturating_sub(last) < 300 * sec) {
-        return Err("Лимит автоотметок".into());
+        return Err("Automatic snapshot limit".into());
     }
     db.execute("INSERT INTO auto_rate VALUES(?1)", [i64::try_from(now)?])?;
     let mut query=db.prepare("SELECT id,bytes,captured FROM incident JOIN automatic USING(id) WHERE kept=0 ORDER BY captured DESC,id DESC")?;
@@ -109,7 +109,7 @@ fn version(db: &Connection) -> Result<i32> {
 }
 impl Library {
     pub fn local() -> Result<Self> {
-        let root = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA недоступен")?;
+        let root = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA unavailable")?;
         Self::open(Path::new(&root).join("Mnemis"))
     }
     pub fn open(dir: impl AsRef<Path>) -> Result<Self> {
@@ -183,7 +183,7 @@ _=>return Err(VERSION.into())}
                 |r| r.get::<_, i64>(0),
             )? > 500
             {
-                return Err("Достигнут предел в 500 меток".into());
+                return Err("Limit of 500 labels reached".into());
             }
         }
         tx.commit()?;
@@ -196,7 +196,7 @@ _=>return Err(VERSION.into())}
     pub fn save_auto(&mut self, s: &Snapshot, reasons: u8) -> Result<Receipt> {
         self.store(
             s,
-            &format!("Авто · {}", crate::automatic::names(reasons)),
+            &format!("Automatic · {}", crate::automatic::names(reasons)),
             available,
             128 << 20,
             Some(reasons),
@@ -221,10 +221,10 @@ _=>return Err(VERSION.into())}
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         if tx.execute("UPDATE automatic SET kept=1 WHERE id=?1 AND kept=0", [id])? != 1 {
-            return Err("Автоснимок недоступен".into());
+            return Err("Automatic snapshot unavailable".into());
         }
         if manual_size(&tx)? > QUOTA {
-            return Err("Нет места в ручной библиотеке".into());
+            return Err("No room in the manual library".into());
         }
         tx.commit()?;
         Ok(())
@@ -239,16 +239,14 @@ _=>return Err(VERSION.into())}
     ) -> Result<Receipt> {
         let title = title.trim();
         if title.is_empty() || title.chars().count() > 120 || title.chars().any(char::is_control) {
-            return Err(
-                "Название должно содержать от 1 до 120 символов без управляющих знаков".into(),
-            );
+            return Err("Title must contain 1 to 120 characters without control characters".into());
         }
         let id = format!("{:032x}", s.id());
         let mut buf = Vec::new();
         s.encode(&mut buf)?;
         let bytes = buf.len() as u64;
         if buf.len() > BUDGET {
-            return Err("Слишком большой снимок".into());
+            return Err("Snapshot too large".into());
         }
         let digest = Sha256::digest(&buf);
         let tx = self
@@ -264,7 +262,7 @@ _=>return Err(VERSION.into())}
         let mut total = used;
         if let Some(old) = prior {
             if old != digest.as_slice() {
-                return Err("Конфликт идентификаторов".into());
+                return Err("Identifier conflict".into());
             }
         } else {
             if auto.is_some() {
@@ -273,9 +271,9 @@ _=>return Err(VERSION.into())}
             total = used
                 .checked_add(bytes)
                 .filter(|n| *n <= quota)
-                .ok_or("Лимит библиотеки исчерпан. Сохранённые снимки оставлены на месте")?;
+                .ok_or("Library limit reached. Saved snapshots left in place")?;
             if space(&self.dir)? < bytes * 2 + (4 << 20) {
-                return Err("Недостаточно места для записи и журнала".into());
+                return Err("Not enough space for the snapshot and journal".into());
             }
             tx.execute(
                 "INSERT INTO incident VALUES (?1,?2,?3,?4,?5,?6,?7,1)",
@@ -329,7 +327,7 @@ _=>return Err(VERSION.into())}
         let (n,digest,version,from,to,gaps):(u64,Vec<u8>,u32,u64,u64,u64)=tx.query_row(
             "SELECT bytes,digest,version,first,last,gaps FROM incident WHERE id=?1 AND length(digest)=32",
             [id],|r|Ok((natural(r,0)?,r.get(1)?,r.get(2)?,natural(r,3)?,natural(r,4)?,natural(r,5)?))
-        ).optional()?.ok_or("Снимок не найден или недоступен")?;
+        ).optional()?.ok_or("Snapshot not found or unavailable")?;
         let n = usize::try_from(n)?;
         if version != 1 {
             return Err(VERSION.into());
@@ -393,16 +391,16 @@ _=>return Err(VERSION.into())}
     ) -> Result<()> {
         let title = title.trim();
         if title.is_empty() || title.chars().count() > 120 || title.chars().any(char::is_control) {
-            return Err(
-                "Название должно содержать от 1 до 120 символов без управляющих знаков".into(),
-            );
+            return Err("Title must contain 1 to 120 characters without control characters".into());
         }
         if note.chars().count() > 2000
             || note
                 .chars()
                 .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
         {
-            return Err("Заметка должна содержать до 2 000 символов без управляющих знаков".into());
+            return Err(
+                "Note must contain up to 2,000 characters without control characters".into(),
+            );
         }
         let tx = self
             .db
@@ -412,7 +410,7 @@ _=>return Err(VERSION.into())}
             params![title, id, old,original_note],
         )? != 1
         {
-            return Err("Снимок изменён или удалён. Обнови список".into());
+            return Err("Snapshot changed or deleted. Refresh the list".into());
         }
         tx.execute(
             "INSERT OR REPLACE INTO incident_note VALUES (?1,?2,?3)",
@@ -423,7 +421,7 @@ _=>return Err(VERSION.into())}
     }
     pub fn search(&self, query: &str) -> Result<(Vec<Entry>, u64)> {
         if query.len() > 512 {
-            return Err("Слишком длинный запрос".into());
+            return Err("Query too long".into());
         }
         let mut entries = self.list()?;
         let used = manual_size(&self.db)?;
@@ -471,7 +469,7 @@ _=>return Err(VERSION.into())}
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         if snapshot_ids(&tx)? != expected {
-            return Err("Список снимков изменился. Сброс отменён.".into());
+            return Err("Snapshot list changed. Reset canceled.".into());
         }
         tx.execute("DELETE FROM incident", [])?;
         tx.execute("DELETE FROM auto_rate", [])?;
@@ -482,7 +480,7 @@ _=>return Err(VERSION.into())}
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if tx.execute("DELETE FROM incident WHERE id=?1 AND EXISTS(SELECT 1 FROM metadata WHERE id=?1 AND title=?2) AND coalesce((SELECT body FROM incident_note WHERE id=?1),'')=?3",params![id,title,original_note])?!=1{return Err("Снимок изменён или удалён. Обнови список".into())}
+        if tx.execute("DELETE FROM incident WHERE id=?1 AND EXISTS(SELECT 1 FROM metadata WHERE id=?1 AND title=?2) AND coalesce((SELECT body FROM incident_note WHERE id=?1),'')=?3",params![id,title,original_note])?!=1{return Err("Snapshot changed or deleted. Refresh the list".into())}
         tx.commit()?;
         Ok(())
     }

@@ -76,12 +76,12 @@ type Row = {
   state: string;
 };
 const orders = {
-  contribution: "Вклад CPU",
-  average: "Средний CPU",
-  private: "Пик частной памяти",
-  working: "Пик рабочего набора",
-  read: "Чтение",
-  write: "Запись",
+  contribution: "CPU contribution",
+  average: "Average CPU",
+  private: "Peak private memory",
+  working: "Peak working set",
+  read: "Read",
+  write: "Write",
 };
 type View = {
   instant: boolean;
@@ -163,8 +163,8 @@ type Item = {
 };
 const demoItem: Item = {
   id: "demo",
-  title: "Демо",
-  time: "Синтетические данные",
+  title: "Demo",
+  time: "Synthetic data",
   from: 0,
   to: 60,
   bytes: 0,
@@ -198,40 +198,40 @@ declare global {
   }
 }
 const num = (n: number | null, d = 1) =>
-  n == null ? "—" : n.toLocaleString("ru-RU", { maximumFractionDigits: d });
+  n == null ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: d });
 const mem = (n: number | null) =>
   n == null
     ? "—"
     : n >= 2 ** 30
-      ? num(n / 2 ** 30, 2) + " ГиБ"
-      : num(n / 2 ** 20) + " МиБ";
+      ? num(n / 2 ** 30, 2) + " GiB"
+      : num(n / 2 ** 20) + " MiB";
 import { startTime } from "./window";
 const clock = (s: Sample) =>
   s.offset == null
-    ? new Date(s.time * 1000).toLocaleTimeString("ru-RU")
+    ? new Date(s.time * 1000).toLocaleTimeString("en-US")
     : new Date((s.time + 60 * s.offset) * 1000).toISOString().slice(11, 19);
 const charts = [
-  { label: "CPU системы", key: "cpu", icon: Cpu, color: "#1168d9", unit: "%" },
+  { label: "System CPU", key: "cpu", icon: Cpu, color: "#1168d9", unit: "%" },
   {
-    label: "Доступно памяти",
+    label: "Available memory",
     key: "free",
     icon: MemoryStick,
     color: "#0a9079",
     unit: "",
   },
   {
-    label: "Выделено памяти",
+    label: "Committed memory",
     key: "commit",
     icon: Layers3,
     color: "#8357d9",
     unit: "%",
   },
   {
-    label: "Ввод-вывод",
+    label: "I/O",
     key: "io",
     icon: ArrowLeftRight,
     color: "#c36c18",
-    unit: " МиБ/с",
+    unit: " MiB/s",
   },
 ] as const;
 function Readings({
@@ -252,17 +252,17 @@ function Readings({
       className="runs readings"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>Таблица замеров · {selected.length}</summary>
+      <summary>Sample table · {selected.length}</summary>
       {opened && (
         <>
           <table>
-            <caption>Минимум и максимум в выделении</caption>
+            <caption>Minimum and maximum in the selection</caption>
             <thead>
               <tr>
-                <th>Метрика</th>
-                <th>Мин.</th>
-                <th>Макс.</th>
-                <th>Замеры</th>
+                <th>Metric</th>
+                <th>Min.</th>
+                <th>Max.</th>
+                <th>Samples</th>
               </tr>
             </thead>
             <tbody>
@@ -288,7 +288,7 @@ function Readings({
                         : "—"}
                     </td>
                     <td>
-                      {available.length} из {total}
+                      {available.length} of {total}
                     </td>
                   </tr>
                 );
@@ -297,11 +297,11 @@ function Readings({
           </table>
           <table>
             <caption>
-              Значения по времени · скорости относятся к предыдущей паре замеров
+              Values over time · rates refer to the previous pair of samples
             </caption>
             <thead>
               <tr>
-                <th>Время</th>
+                <th>Time</th>
                 {charts.map((c) => (
                   <th key={c.key}>{c.label}</th>
                 ))}
@@ -318,7 +318,7 @@ function Readings({
                     >
                       {clock(p)}
                     </button>
-                    {p.gap && j > 0 ? " Разрыв" : ""}
+                    {p.gap && j > 0 ? " Gap" : ""}
                   </th>
                   {charts.map(({ key }, i) => (
                     <td key={key}>
@@ -472,7 +472,7 @@ function Timeline({
         ref={scrub}
         tabIndex={0}
         role="slider"
-        aria-label="Замер на графике. Стрелки перемещают курсор, Shift расширяет выделение, Enter выбирает интервал"
+        aria-label="Sample on the chart. Arrows move the cursor, Shift extends the selection, Enter selects the interval"
         aria-valuemin={0}
         aria-valuemax={n}
         aria-valuenow={hover}
@@ -714,15 +714,15 @@ function App() {
       }
       if (r.error)
         throw Error(
-          ["Регистратор не отвечает", "Окно регистратора закрыто"].includes(
+          ["Recorder is not responding", "Recorder window is closed"].includes(
             r.error,
           )
-            ? "Связь с регистратором недоступна. " + r.error
+            ? "Recorder connection unavailable. " + r.error
             : r.error,
         );
       if (op === "consent") return true;
       setStatus(r.status);
-      lastReply.current = new Date().toLocaleTimeString("ru-RU");
+      lastReply.current = new Date().toLocaleTimeString("en-US");
       if (r.pair && fields.token === compareId.current) setPair(r.pair);
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
@@ -739,7 +739,10 @@ function App() {
       }
       if (r.status.welcome) pinned.current = true;
       if (op !== "status") setError("");
-      else setError((prev) => (prev.includes("Связь") ? "" : prev));
+      else
+        setError((prev) =>
+          prev.includes("Recorder connection unavailable") ? "" : prev,
+        );
       if (op === "live" && pinned.current) return false;
       if (op === "inspect" && fields.selection !== selection.current)
         return false;
@@ -777,19 +780,19 @@ function App() {
         setPage(libraryPage.current);
       }
       if (r.accepted) {
-        setNotice("Снимок принят в очередь");
+        setNotice("Snapshot queued");
         setTimeout(() => setNotice(""), 3200);
       }
       return true;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setError(
-        message.includes("Связь")
+        message.includes("Recorder connection unavailable")
           ? message +
               (lastReply.current
-                ? " Последний ответ в " + lastReply.current + "."
+                ? " Last reply at " + lastReply.current + "."
                 : "") +
-              " Несохранённая история могла быть потеряна."
+              " Unsaved history may be lost."
           : message,
       );
       return false;
@@ -896,7 +899,7 @@ function App() {
     const ids = collapsed.current;
     if (row.folded) ids.delete(row.key);
     else if (ids.size >= 1024) {
-      setError("Разверни одну из ветвей перед сворачиванием следующей");
+      setError("Expand one of the branches before collapsing the next");
       return;
     } else ids.add(row.key);
     hold();
@@ -919,10 +922,11 @@ function App() {
   }
   const demo = item?.id === "demo";
   const warning = delayed
-    ? "Регистратор не отвечает. Данные могут устареть. Дождись ответа или открой окно заново через трей." +
-      (lastReply.current ? " Последний ответ в " + lastReply.current + "." : "")
+    ? "Recorder is not responding. Data may be stale. Wait for a reply or reopen the window from the tray." +
+      (lastReply.current ? " Last reply at " + lastReply.current + "." : "")
     : error;
-  const offline = delayed || error.includes("Связь");
+  const offline =
+    delayed || error.includes("Recorder connection unavailable");
   const live = !frozen && !s?.paused && !s?.health?.stale && !offline;
   const peak = v?.points
     .slice(1)
@@ -972,7 +976,7 @@ function App() {
         error={warning}
       />
     );
-  if (!s && !warning) return <main className="empty">Открываем Mnemis…</main>;
+  if (!s && !warning) return <main className="empty">Opening Mnemis…</main>;
   if (s?.welcome && !demo)
     return (
       <main className="welcome">
@@ -980,30 +984,30 @@ function App() {
           <div className="welcomeBrand">
             <Activity /> Mnemis
           </div>
-          <h1>Какие процессы работали во время замедления?</h1>
+          <h1>Which processes were running during the slowdown?</h1>
           <p>
-            Посмотри последние 20 минут работы компьютера. После замедления
-            нажми <b>Ctrl + Alt + F8</b>, когда компьютер снова ответит.
-            Сохранятся до двух минут перед нажатием.
+            Look at the last 20 minutes of computer activity. After a slowdown,
+            press <b>Ctrl + Alt + F8</b> once the computer responds again. Up to
+            two minutes before the press are saved.
           </p>
           <details>
-            <summary>Что остаётся на компьютере</summary>
+            <summary>What stays on the computer</summary>
             <p>
-              Раз в секунду Mnemis собирает имена процессов, PID, время запуска,
-              родительские связи, загрузку CPU, память и счётчики ввода-вывода.
-              Живая история хранится в памяти до 20 минут. При выходе она
-              очищается.
+              Every second, Mnemis collects process names, PIDs, start times,
+              parent relationships, CPU load, memory, and I/O counters. Live
+              history is kept in memory for up to 20 minutes. It is cleared on
+              exit.
             </p>
             <p>
-              Снимки с именами, метками и заметками хранятся локально в{" "}
-              <code>%LOCALAPPDATA%\Mnemis</code> до удаления. Содержимое файлов
-              и аргументы команд не собираются.
+              Snapshots with titles, labels, and notes are stored locally in{" "}
+              <code>%LOCALAPPDATA%\Mnemis</code> until deleted. File contents
+              and command arguments are not collected.
             </p>
           </details>
           <p>
-            Запись начнётся после согласия и будет включаться при каждом ручном
-            запуске с учётом паузы. Автозапуск выключен. Закрытие окна оставит
-            запись в трее.
+            Recording starts after consent and turns on at each manual launch,
+            honoring the paused state. Autostart is off. Closing the window
+            leaves the recorder in the tray.
           </p>
           <div className="welcomeActions">
             <button
@@ -1011,27 +1015,29 @@ function App() {
               onClick={() => request("consent", { record: true })}
             >
               <Play />
-              Начать запись
+              Start recording
             </button>
-            <button onClick={() => open(demoItem)}>Разобрать пример</button>
+            <button onClick={() => open(demoItem)}>Explore the demo</button>
             <button onClick={() => request("reportOpen")}>
-              Просмотреть отчёт…
+              View report…
             </button>
           </div>
-          <small>Пример работает без записи. Чтобы выйти, закрой окно.</small>
+          <small>
+            The demo runs without recording. To exit, close the window.
+          </small>
           {warning && <p role="alert">{warning}</p>}
         </section>
       </main>
     );
   const status = offline
-    ? "Нет связи"
+    ? "No connection"
     : !s
-      ? "Подключение"
+      ? "Connecting"
       : s.health?.stale
-        ? "Нет новых замеров"
+        ? "No new samples"
         : s.paused
-          ? "На паузе"
-          : "Идёт запись";
+          ? "Paused"
+          : "Recording";
   return (
     <>
       <header>
@@ -1047,9 +1053,9 @@ function App() {
         {!s?.welcome && (
           <nav>
             {[
-              ["История", Activity],
-              ["Сохранённое", Archive],
-              ["Настройки", Settings2],
+              ["History", Activity],
+              ["Saved", Archive],
+              ["Settings", Settings2],
             ].map(([label, Icon], i) => (
               <button
                 key={i}
@@ -1064,12 +1070,12 @@ function App() {
         )}
         <div className={"status " + (s?.paused || warning ? "quiet" : "")}>
           <i />
-          {s?.welcome ? "Демо · запись выключена" : status}
+          {s?.welcome ? "Demo · recording off" : status}
         </div>
         {!s?.welcome && (
           <button
             className="icon"
-            title={s?.paused ? "Продолжить запись" : "Пауза"}
+            title={s?.paused ? "Resume recording" : "Pause"}
             disabled={!s || offline}
             onClick={() => request("pause", { paused: !s?.paused })}
           >
@@ -1083,14 +1089,14 @@ function App() {
             {warning}
             <button disabled={delayed} onClick={() => navigate(tab)}>
               <RefreshCcw />
-              Обновить
+              Refresh
             </button>
           </div>
         )}
         {s?.health && s.configuredKey !== s.key && (
           <div className="error">
-            Горячая клавиша недоступна. Сохраняй через трей или выбери другую
-            комбинацию.<button onClick={() => navigate(2)}>Настройки</button>
+            The shortcut is unavailable. Save from the tray or choose another
+            combination.<button onClick={() => navigate(2)}>Settings</button>
           </div>
         )}
         {!item &&
@@ -1100,24 +1106,24 @@ function App() {
             s.health.missingRam ||
             s.health.shortened) && (
             <div className="error">
-              {s.health.stale && "Нет новых замеров более 3 секунд. "}
-              {s.health.missingCpu && "Нет показаний CPU за три опроса. "}
-              {s.health.missingRam && "Нет показаний памяти за три опроса. "}
+              {s.health.stale && "No new samples for more than 3 seconds. "}
+              {s.health.missingCpu && "No CPU readings for three polls. "}
+              {s.health.missingRam && "No memory readings for three polls. "}
               {s.health.shortened &&
-                "Из-за лимита памяти глубина истории сокращена до " +
+                "The memory limit shortened the history to " +
                   num(s.health.seconds, 0) +
-                  " с."}
+                  " s."}
             </div>
           )}
         {s?.failed && (
           <div className="error">
-            Очередь остановлена ({s.queued}). {s.failure}
-            <button onClick={() => request("retry")}>Повторить запись</button>
+            The queue stopped ({s.queued}). {s.failure}
+            <button onClick={() => request("retry")}>Retry recording</button>
           </div>
         )}
         {!!s?.queued && !s.failed && (
           <div role="status">
-            Сохранение · осталось снимков в очереди {s.queued}
+            Saving · snapshots left in the queue {s.queued}
           </div>
         )}
         {tab === 0 && (
@@ -1126,12 +1132,12 @@ function App() {
               <h1>
                 {item?.title ||
                   (live
-                    ? "Живая история"
+                    ? "Live history"
                     : frozen
-                      ? "Просмотр истории"
+                      ? "History view"
                       : s?.paused
-                        ? "Запись на паузе"
-                        : "Последние данные")}
+                        ? "Recording paused"
+                        : "Latest data")}
               </h1>
               {item ? (
                 <span>{item.time}</span>
@@ -1143,7 +1149,7 @@ function App() {
                       clock(v.points.find((p) => p.seq === v.to)!)
                     : v
                       ? clock(v.points[0]) + " – " + clock(v.points.at(-1)!)
-                      : "Сбор данных"}
+                      : "Collecting data"}
                 </span>
               )}
               <div className="spacer" />
@@ -1153,7 +1159,7 @@ function App() {
                     disabled={selecting || v.from === v.to}
                     onClick={() => request("reportExport", fixed)}
                   >
-                    Экспорт выделения
+                    Export selection
                   </button>
                   <button
                     disabled={selecting}
@@ -1164,17 +1170,17 @@ function App() {
                       })
                     }
                   >
-                    Весь снимок
+                    Whole snapshot
                   </button>
                 </>
               )}
               {!item && !demo && (
-                <button onClick={() => open(demoItem)}>Разобрать пример</button>
+                <button onClick={() => open(demoItem)}>Explore the demo</button>
               )}
               {frozen && (
                 <button onClick={() => navigate(0)}>
                   <Radio />
-                  {s?.welcome ? "К началу" : "К записи"}
+                  {s?.welcome ? "Back to start" : "Back to recording"}
                 </button>
               )}
               {!item && (
@@ -1196,7 +1202,7 @@ function App() {
                   }}
                 >
                   <Bookmark />
-                  Сохранить
+                  Save
                 </button>
               )}
             </div>
@@ -1204,8 +1210,8 @@ function App() {
               <div className="demoBar">
                 <div>
                   {v.from === 15 && v.to === 33
-                    ? "«Сборка» исчезла между 32-й и 33-й секундами. Во время пика CPU работал её дочерний worker.exe. «Предпросмотр» остался виден."
-                    : "Какой из двух запусков runner.exe исчез до конца записи?"}
+                    ? "«Build» disappeared between seconds 32 and 33. Its child worker.exe was running during the CPU peak. «Preview» remained visible."
+                    : "Which of the two runner.exe runs disappeared before the end of the recording?"}
                 </div>
                 <button
                   disabled={selecting}
@@ -1223,7 +1229,7 @@ function App() {
                     });
                   }}
                 >
-                  Показать ответ
+                  Show answer
                 </button>
               </div>
             )}
@@ -1231,8 +1237,8 @@ function App() {
               <div className="empty">
                 <ChartNoAxesCombined />
                 {s?.paused
-                  ? "Продолжи запись для получения данных"
-                  : "Ожидание первых замеров…"}
+                  ? "Resume recording to get data"
+                  : "Waiting for the first samples…"}
               </div>
             ) : (
               <>
@@ -1252,11 +1258,11 @@ function App() {
                         }
                         onClick={() => preset(sec)}
                       >
-                        {sec / 60} мин
+                        {sec / 60} min
                       </button>
                     ))}
                     <button
-                      aria-label="Раньше"
+                      aria-label="Earlier"
                       disabled={left === oldest}
                       onClick={() => move(fit(v.timeline, left - span, span))}
                     >
@@ -1268,34 +1274,34 @@ function App() {
                       max={newest - span}
                       value={left}
                       disabled={span >= newest - oldest}
-                      aria-label="Начало видимого интервала"
+                      aria-label="Start of the visible range"
                       onChange={(e) =>
                         move(fit(v.timeline, Number(e.target.value), span))
                       }
                     />
                     <button
-                      aria-label="Позже"
+                      aria-label="Later"
                       disabled={right === newest}
                       onClick={() => move(fit(v.timeline, right, span))}
                     >
                       <ChevronRight />
                     </button>
                     <button
-                      aria-label="Уменьшить масштаб"
+                      aria-label="Zoom out"
                       disabled={span >= newest - oldest}
                       onClick={() => scale(2)}
                     >
                       −
                     </button>
                     <button
-                      aria-label="Увеличить масштаб"
+                      aria-label="Zoom in"
                       disabled={span <= 2}
                       onClick={() => scale(0.5)}
                     >
                       +
                     </button>
                     <button onClick={() => move([oldest, newest])}>
-                      Вся история
+                      All history
                     </button>
                   </div>
                   <Timeline
@@ -1306,20 +1312,20 @@ function App() {
                   />
                   <div className="tools">
                     <MousePointer2 />
-                    <strong>{num(v.duration)} с</strong>
+                    <strong>{num(v.duration)} s</strong>
                     <span>
-                      CPU в среднем{" "}
+                      CPU average{" "}
                       {v.average == null ? "—" : num(v.average) + "%"}
                     </span>
-                    <span>Покрытие {num(v.coverage, 0)}%</span>
-                    {v.gaps > 0 && <b>Разрывы · {v.gaps}</b>}
+                    <span>Coverage {num(v.coverage, 0)}%</span>
+                    {v.gaps > 0 && <b>Gaps · {v.gaps}</b>}
                     <div className="spacer" />
                     <button disabled={peak?.cpu == null} onClick={atPeak}>
-                      <ArrowUpRight />К пику CPU
+                      <ArrowUpRight />Jump to CPU peak
                     </button>
                     <button disabled={!frozen} onClick={full}>
                       <Maximize2 />
-                      Весь интервал
+                      Whole interval
                     </button>
                   </div>
                 </section>
@@ -1332,7 +1338,7 @@ function App() {
                   }}
                 />
                 <details className="runs">
-                  <summary>Что видно за выбранный период</summary>
+                  <summary>What happened during the selection</summary>
                   {explain(v).map((f) => (
                     <div className="finding" key={f.title}>
                       <div>
@@ -1346,26 +1352,26 @@ function App() {
                           fetchRows(filter, 0, f.from, f.to);
                         }}
                       >
-                        Показать на графике <ArrowUpRight />
+                        Show on the chart <ArrowUpRight />
                       </button>
                     </div>
                   ))}
                 </details>
                 <details className="runs">
                   <summary>
-                    Вклад запусков за весь интервал · {v.groups.length}
+                    Run contribution over the whole interval · {v.groups.length}
                   </summary>
                   <div className="groupLine">
-                    <b>Запуск</b>
-                    <b>Процессов</b>
-                    <b>CPU, п. п.</b>
-                    <b>Покрытие от</b>
-                    <b>Пик частной</b>
+                    <b>Run</b>
+                    <b>Processes</b>
+                    <b>CPU, pp</b>
+                    <b>Coverage from</b>
+                    <b>Peak private</b>
                   </div>
                   {v.groups.map((g) => (
                     <div key={g.root ?? "other"} className="groupLine">
                       <strong title={g.root ?? undefined}>
-                        {g.label ?? "Без метки"}
+                        {g.label ?? "Unlabeled"}
                         {g.pid != null && " · " + g.pid}
                       </strong>
                       <span>
@@ -1381,16 +1387,17 @@ function App() {
                     </div>
                   ))}
                   <p>
-                    Вклад CPU рассчитан по доступным замерам за весь период.
-                    Покрытие указано для участника с наименьшим временем
-                    наблюдения. При покрытии ниже 80% сравнение ненадёжно. *
-                    Состав менялся. † Доступна только часть данных. Поиск ниже
-                    влияет только на строки процессов.
+                    CPU contribution is calculated from the available samples
+                    over the whole interval. Coverage is shown for the member
+                    with the least observed time. Below 80% coverage the
+                    comparison is unreliable. * The membership changed. † Only
+                    part of the data is available. The search below affects only
+                    process rows.
                   </p>
                 </details>
                 <div className="bar compact">
-                  <h2>Процессы</h2>
-                  <span className="count" title="Найдено процессов">
+                  <h2>Processes</h2>
+                  <span className="count" title="Processes found">
                     {v.hits}
                   </span>
                   <button
@@ -1402,7 +1409,7 @@ function App() {
                       fetchRows(filter);
                     }}
                   >
-                    {v.instant ? "За период" : "В точке"}
+                    {v.instant ? "Over the interval" : "At a point"}
                   </button>
                   <button
                     disabled={selecting || v.instant}
@@ -1415,17 +1422,17 @@ function App() {
                     {v.tree ? (
                       <>
                         <List />
-                        Список
+                        List
                       </>
                     ) : (
                       <>
                         <ListTree />
-                        Дерево
+                        Tree
                       </>
                     )}
                   </button>
                   <select
-                    aria-label="Сортировка процессов по убыванию"
+                    aria-label="Sort processes by descending value"
                     value={v.sort}
                     disabled={selecting}
                     onChange={(e) => {
@@ -1441,9 +1448,9 @@ function App() {
                           ↓{" "}
                           {v.instant
                             ? title
-                                .replace("Средний ", "")
-                                .replace("Пик частной памяти", "Частная память")
-                                .replace("Пик рабочего набора", "Рабочий набор")
+                                .replace("Average ", "")
+                                .replace("Peak private memory", "Private memory")
+                                .replace("Peak working set", "Working set")
                             : title}
                         </option>
                       ))}
@@ -1452,7 +1459,7 @@ function App() {
                   <label className="search">
                     <Search />
                     <input
-                      placeholder="Имя, PID или метка"
+                      placeholder="Name, PID, or label"
                       value={filter}
                       onChange={(e) => find(e.target.value)}
                     />
@@ -1465,28 +1472,28 @@ function App() {
                 </div>
                 {v.instant && (
                   <p className="pointTime">
-                    В точке · {clock(v.points.find((p) => p.seq === v.to)!)}.
-                    Таблица показывает последний замер выделения. Карточка и
-                    сводки охватывают весь период.
+                    At a point · {clock(v.points.find((p) => p.seq === v.to)!)}.
+                    The table shows the last sample of the selection. The panel
+                    and summaries cover the whole interval.
                   </p>
                 )}
                 <section className="rows">
                   <div className="row head">
-                    <span>Процесс</span>
-                    <span>{v.instant ? "CPU" : "CPU ср."}</span>
+                    <span>Process</span>
+                    <span>{v.instant ? "CPU" : "CPU avg."}</span>
                     <span>
                       {v.sort === "working"
                         ? v.instant
-                          ? "Рабочий набор"
-                          : "Пик РН"
+                          ? "Working set"
+                          : "Peak WS"
                         : v.sort === "read" || v.sort === "write"
-                          ? orders[v.sort] + ", МиБ/с"
+                          ? orders[v.sort] + ", MiB/s"
                           : v.instant
-                            ? "Частная"
-                            : "Пик частной"}
+                            ? "Private"
+                            : "Peak private"}
                     </span>
-                    <span>{v.instant ? "Пуск UTC" : "Видно, с"}</span>
-                    <span>Состояние</span>
+                    <span>{v.instant ? "Start UTC" : "Visible, s"}</span>
+                    <span>State</span>
                     <span />
                   </div>
                   {v.rows.map((r) => (
@@ -1505,7 +1512,7 @@ function App() {
                           disabled={selecting}
                           aria-expanded={!r.folded}
                           aria-label={
-                            (r.folded ? "Развернуть " : "Свернуть ") + r.name
+                            (r.folded ? "Expand " : "Collapse ") + r.name
                           }
                           onClick={() => toggleBranch(r)}
                         >
@@ -1535,7 +1542,7 @@ function App() {
                         <span>
                           <span
                             className="badge"
-                            title={r.parent ?? "Родитель неизвестен"}
+                            title={r.parent ?? "Parent unknown"}
                           >
                             {r.name[0]?.toUpperCase()}
                           </span>
@@ -1562,7 +1569,7 @@ function App() {
                         <span>
                           {v.instant ? startTime(r.started, true) : num(r.seen)}
                         </span>
-                        <span className={r.state === "виден" ? "green" : ""}>
+                        <span className={r.state === "visible" ? "green" : ""}>
                           {r.state}
                         </span>
                         <ChevronRight />
@@ -1570,18 +1577,18 @@ function App() {
                     </div>
                   ))}
                   {!v.rows.length && (
-                    <div className="empty">Нет подходящих процессов</div>
+                    <div className="empty">No matching processes</div>
                   )}
                 </section>
                 <footer>
                   {v.instant
-                    ? "Показаны только экземпляры, наблюдавшиеся в выбранной точке."
+                    ? "Only instances observed at the selected point are shown."
                     : v.tree
-                      ? "Ветви упорядочены по максимальному значению внутри ветви. Серым показаны родители вне выборки."
-                      : "По убыванию · " +
+                      ? "Branches are ordered by the largest value inside the branch. Parents outside the selection are shown in gray."
+                      : "Descending · " +
                         orders[v.sort] +
-                        ". Данные без значения показаны в конце."}{" "}
-                  * Ввод-вывод рассчитан по доступным процессам.
+                        ". Rows without a value are shown last."}{" "}
+                  * I/O is calculated from the available processes.
                 </footer>
               </>
             )}
@@ -1590,18 +1597,18 @@ function App() {
         {tab === 1 && (
           <>
             <div className="bar">
-              <h1>Сохранённое</h1>
+              <h1>Saved</h1>
               <button onClick={() => request("reportOpen")}>
-                Просмотреть отчёт…
+                View report…
               </button>
               <button disabled={picked.length !== 2} onClick={() => compare()}>
-                Сравнить · {picked.length}/2
+                Compare · {picked.length}/2
               </button>
               <span>
-                {count} снимков · {mem(used)} из 512 МиБ
+                {count} snapshots · {mem(used)} of 512 MiB
               </span>
               <select
-                aria-label="Сортировка библиотеки"
+                aria-label="Library sort"
                 defaultValue={largest.current ? "size" : "recent"}
                 onChange={(e) => {
                   largest.current = e.target.value === "size";
@@ -1611,14 +1618,14 @@ function App() {
                   });
                 }}
               >
-                <option value="recent">Сначала новые</option>
-                <option value="size">Сначала крупные</option>
+                <option value="recent">Newest first</option>
+                <option value="size">Largest first</option>
               </select>
               <div className="spacer" />
               <label className="search">
                 <Search />
                 <input
-                  placeholder="Название, метка, заметка"
+                  placeholder="Title, label, note"
                   value={librarySearch}
                   maxLength={120}
                   onChange={(e) => {
@@ -1663,15 +1670,15 @@ function App() {
                 <div className="empty">
                   <Bookmark />
                   {librarySearch
-                    ? "Ничего не найдено"
-                    : "Сохрани интервал в истории или через меню в трее"}
+                    ? "Nothing found"
+                    : "Save an interval in History or from the tray menu"}
                 </div>
               ) : (
                 items.map((x) => (
                   <div className="savedRow" key={x.id}>
                     <input
                       type="checkbox"
-                      aria-label={"Сравнить " + x.title}
+                      aria-label={"Compare " + x.title}
                       checked={picked.some((y) => y.id === x.id)}
                       disabled={
                         picked.length >= 2 && !picked.some((y) => y.id === x.id)
@@ -1692,14 +1699,14 @@ function App() {
                       {x.auto && (
                         <small>
                           {x.auto.reasons}
-                          {x.auto.gap ? " · прервано" : ""}
-                          {x.auto.kept ? " · оставлен" : ""}
+                          {x.auto.gap ? " · interrupted" : ""}
+                          {x.auto.kept ? " · kept" : ""}
                         </small>
                       )}
-                      {x.gaps > 0 && <small>Разрывы · {x.gaps}</small>}
+                      {x.gaps > 0 && <small>Gaps · {x.gaps}</small>}
                       <span>{x.time}</span>
                       <div className="spacer" />
-                      {x.to - x.from} с<span>{mem(x.bytes)}</span>
+                      {x.to - x.from} s<span>{mem(x.bytes)}</span>
                       <ChevronRight />
                     </button>
                     <button
@@ -1713,18 +1720,18 @@ function App() {
                         })
                       }
                     >
-                      Оставить
+                      Keep
                     </button>
                     <button
                       disabled={writing}
-                      aria-label={"Свойства " + x.title}
+                      aria-label={"Properties " + x.title}
                       onClick={() => {
                         setError("");
                         setEditor(x);
                       }}
                     >
                       <Settings2 />
-                      Свойства
+                      Properties
                     </button>
                   </div>
                 ))
@@ -1735,11 +1742,11 @@ function App() {
         {tab === 2 && s && (
           <>
             <div className="bar">
-              <h1>Настройки</h1>
+              <h1>Settings</h1>
             </div>
             <section className="prefs">
               <div>
-                <strong>Запуск при входе в Windows</strong>
+                <strong>Launch at Windows sign-in</strong>
                 <label>
                   <input
                     type="checkbox"
@@ -1749,18 +1756,18 @@ function App() {
                       request("startup", { enabled: e.target.checked })
                     }
                   />{" "}
-                  В трее без окна
+                  In the tray without a window
                 </label>
               </div>
               <div>
                 <span>
                   {s.startup == null
-                    ? "Автозапуск недоступен. Проверь, не включён ли он у другой копии Mnemis."
-                    : "Сохраняет состояние паузы. Перед переносом приложения выключи автозапуск. Windows может отдельно отключить его в диспетчере задач."}
+                    ? "Autostart is unavailable. Check whether another copy of Mnemis has it enabled."
+                    : "Keeps the paused state. Disable autostart before moving the application. Windows can also disable it separately in Task Manager."}
                 </span>
               </div>
               <div>
-                <strong>Автоотметки · эксперимент</strong>
+                <strong>Automatic captures · experiment</strong>
                 <label>
                   <input
                     type="checkbox"
@@ -1769,34 +1776,35 @@ function App() {
                       request("automatic", { enabled: e.target.checked })
                     }
                   />{" "}
-                  Включить
+                  Enable
                 </label>
               </div>
               <div>
                 <span>
-                  Сохраняются до 60 секунд до события с момента включения и сам
-                  всплеск. CPU ≥ 95% за 10 с, доступно менее 5% RAM и 1 ГиБ за
-                  15 с либо commit ≥ 95% за 15 с. До 6 снимков в час с паузой 5
-                  минут. Старые автоснимки удаляются при достижении 20 записей,
-                  128 МиБ или 7 дней. Нажми «Оставить» в библиотеке для переноса
-                  в ручные.
+                  Captures up to 60 seconds before the episode, starting no
+                  earlier than when you enabled it, plus the episode itself. CPU
+                  ≥ 95% for 10 s, available RAM below 5% and 1 GiB for 15 s, or
+                  commit ≥ 95% for 15 s. Up to 6 snapshots per hour with a
+                  five-minute pause. Older automatic snapshots are removed when
+                  20 records, 128 MiB, or seven days are reached. Choose «Keep»
+                  in the library to move one to the manual quota.
                 </span>
               </div>
               {s.health && (
                 <div>
                   <span>
-                    За сеанс · сохранено {s.health.automatic.saved} · в очереди{" "}
-                    {s.health.automatic.pending} · пропущено{" "}
+                    This session · saved {s.health.automatic.saved} · queued{" "}
+                    {s.health.automatic.pending} · skipped{" "}
                     {s.health.automatic.suppressed}
                     <br />
                     {s.health.automatic.active &&
-                      "Активно · " + s.health.automatic.active + " · "}
+                      "Active · " + s.health.automatic.active + " · "}
                     {s.health.automatic.last}
                   </span>
                 </div>
               )}
               <div>
-                <strong>Длительность быстрой отметки</strong>
+                <strong>Quick capture duration</strong>
                 <select
                   value={s.duration}
                   onChange={(e) =>
@@ -1805,13 +1813,13 @@ function App() {
                 >
                   {[30, 60, 120].map((v) => (
                     <option key={v} value={v}>
-                      {v} секунд
+                      {v} seconds
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <strong>Горячая клавиша</strong>
+                <strong>Shortcut</strong>
                 <select
                   value={s.configuredKey}
                   onChange={(e) =>
@@ -1820,51 +1828,53 @@ function App() {
                 >
                   {[8, 9, 10, 0].map((v) => (
                     <option key={v} value={v}>
-                      {v ? "Ctrl + Alt + F" + v : "Отключена"}
+                      {v ? "Ctrl + Alt + F" + v : "Disabled"}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                Частота опроса<strong>1 раз в секунду</strong>
+                Sampling rate<strong>Once per second</strong>
               </div>
               <div>
-                История в памяти<strong>До 20 минут</strong>
+                History in memory<strong>Up to 20 minutes</strong>
               </div>
               <div>
-                Место хранения снимков
+                Snapshot storage location
                 <strong>{"%LOCALAPPDATA%\\Mnemis"}</strong>
               </div>
               <div>
-                <span>Удалить историю, снимки, метки, заметки и настройки</span>
+                <span>
+                  Delete history, snapshots, labels, notes, and settings
+                </span>
                 <button
                   disabled={!!s.queued}
                   onClick={() => request("resetPrompt")}
                 >
-                  Сбросить Mnemis…
+                  Reset Mnemis…
                 </button>
               </div>
             </section>
             {s.health && (
               <details className="runs" open>
-                <summary>Диагностика Mnemis · {s.health.version}</summary>
+                <summary>Mnemis diagnostics · {s.health.version}</summary>
                 <div className="coverageGrid">
                   {[
                     [
-                      "Глубина истории",
-                      num(s.health.seconds) + " с · " + s.frames + " замеров",
+                      "History depth",
+                      num(s.health.seconds) + " s · " + s.frames + " samples",
                     ],
-                    ["Буфер, оценка", mem(s.health.buffer) + " из 32 МиБ"],
-                    ["Частная память регистратора", mem(s.health.private)],
+                    ["Buffer, estimate", mem(s.health.buffer) + " of 32 MiB"],
+                    ["Recorder private memory", mem(s.health.private)],
                     [
-                      "Очередь снимков",
-                      s.queued + " из 3 · " + mem(s.health.queueBytes),
+                      "Snapshot queue",
+                      s.queued + " of 3 · " + mem(s.health.queueBytes),
                     ],
-                    ["Вытеснено кадров", s.health.evicted],
-                    ["Разрывы с начала истории", s.health.gaps],
-                    ["Скачки часов", s.health.jumps],
-                    ["Неопознанные строки в буфере", s.health.unidentified],
-                    ["Неполные опросы в буфере", s.health.incomplete],
+                    ["Evicted frames", s.health.evicted],
+                    ["Gaps since the start of history", s.health.gaps],
+                    ["Clock jumps", s.health.jumps],
+                    ["Unidentified rows in the buffer", s.health.unidentified],
+                    ["Incomplete polls in the buffer", s.health.incomplete],
                   ].map(([label, value]) => (
                     <div key={label}>
                       <small>{label}</small>
@@ -1873,15 +1883,15 @@ function App() {
                   ))}
                 </div>
                 <p>
-                  Показания памяти относятся к последнему замеру. Окно и
-                  WebView2 в них не входят. Для очистки буфера выбери «Очистить
-                  живую историю» в трее.
+                  Memory readings refer to the last sample. The window and
+                  WebView2 are not included. To clear the buffer, choose «Clear
+                  live history» in the tray.
                 </p>
               </details>
             )}
             <footer>
-              Закрытие окна оставляет регистратор в трее. Для остановки выбери
-              «Выйти из Mnemis» в меню значка.
+              Closing the window leaves the recorder in the tray. To stop it,
+              choose «Exit Mnemis» from the icon menu.
             </footer>
           </>
         )}
@@ -1896,7 +1906,7 @@ function App() {
               }
             >
               <ChevronLeft />
-              Назад
+              Back
             </button>
             {page + 1}
             <button
@@ -1907,7 +1917,7 @@ function App() {
                   : request("list", { search: librarySearch, page: page + 1 })
               }
             >
-              Далее
+              Next
               <ChevronRight />
             </button>
           </div>
@@ -1934,7 +1944,7 @@ function App() {
       {detail && (
         <dialog
           ref={drawer}
-          aria-label={"Процесс " + detail.name}
+          aria-label={"Process " + detail.name}
           onCancel={(event) => {
             event.preventDefault();
             if (!savingLabel) setDetail(undefined);
@@ -1945,7 +1955,7 @@ function App() {
           <aside onClick={(e) => e.stopPropagation()}>
             <button
               className="icon"
-              aria-label="Закрыть карточку"
+              aria-label="Close panel"
               disabled={savingLabel}
               onClick={() => setDetail(undefined)}
             >
@@ -1964,21 +1974,21 @@ function App() {
                 }}
               />
             ) : (
-              !warning && <p>Загружаем график…</p>
+              !warning && <p>Loading chart…</p>
             )}
             <section className="labels">
-              <b>{detail.label ?? "Без метки"}</b>
+              <b>{detail.label ?? "Unlabeled"}</b>
               {detail.label &&
                 (detail.manual ? (
-                  <small>Назван вручную</small>
+                  <small>Named manually</small>
                 ) : (
                   <details>
-                    <summary>По дереву процессов</summary>PID{" "}
+                    <summary>Process tree</summary>PID{" "}
                     {detail.chain.join(" → ")}
                   </details>
                 ))}
               {demo ? (
-                <small>Демо · только просмотр</small>
+                <small>Demo · read-only</small>
               ) : editing ? (
                 <form
                   onSubmit={(e) => {
@@ -1987,32 +1997,32 @@ function App() {
                   }}
                 >
                   <input
-                    aria-label="Метка запуска"
-                    placeholder="Например, сборка проекта"
+                    aria-label="Run label"
+                    placeholder="For example, project build"
                     autoFocus
                     maxLength={64}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                   />
                   <small>
-                    Потомков за интервал — {detail.descendants}. Общий терминал
-                    или IDE может объединять разные задачи. Вложенные метки
-                    сохранятся.
+                    Descendants over the interval: {detail.descendants}. A
+                    shared terminal or IDE can merge different tasks. Nested
+                    labels are kept.
                   </small>
                   <small>
                     {item
-                      ? "Изменения останутся в этом снимке."
-                      : "Метка действует в текущей истории и попадёт в новые снимки."}
+                      ? "Changes stay in this snapshot."
+                      : "The label applies to the live history and is copied into new snapshots."}
                   </small>
                   <button disabled={!draft.trim() || savingLabel} type="submit">
-                    Сохранить метку
+                    Save label
                   </button>
                   <button
                     type="button"
                     disabled={savingLabel}
                     onClick={() => setEditing(false)}
                   >
-                    Отмена
+                    Cancel
                   </button>
                 </form>
               ) : (
@@ -2021,14 +2031,14 @@ function App() {
                     disabled={savingLabel || selecting}
                     onClick={() => setEditing(true)}
                   >
-                    {detail.manual ? "Изменить метку" : "Назвать запуск"}
+                    {detail.manual ? "Change label" : "Label run"}
                   </button>
                   {detail.manual && (
                     <button
                       disabled={savingLabel || selecting}
                       onClick={() => label(null)}
                     >
-                      Снять метку
+                      Remove label
                     </button>
                   )}
                 </section>
@@ -2036,45 +2046,48 @@ function App() {
               {warning && <small role="alert">{warning}</small>}
             </section>
             {[
-              ["Запущен (UTC)", startTime(detail.started, false)],
-              ["Родитель", detail.parent || "Неизвестен"],
+              ["Started (UTC)", startTime(detail.started, false)],
+              ["Parent", detail.parent || "Unknown"],
               [
-                "Замеры от начала интервала",
+                "Samples from the interval start",
                 detail.first == null
                   ? "—"
-                  : num(detail.first) + " – " + num(detail.last) + " с",
+                  : num(detail.first) + " – " + num(detail.last) + " s",
               ],
-              ["Средний CPU", detail.cpu == null ? "—" : num(detail.cpu) + "%"],
-              ["Пик частной памяти", mem(detail.peak)],
-              ["Пик рабочего набора", mem(detail.workingPeak)],
               [
-                "Замеры памяти",
+                "Average CPU",
+                detail.cpu == null ? "—" : num(detail.cpu) + "%",
+              ],
+              ["Peak private memory", mem(detail.peak)],
+              ["Peak working set", mem(detail.workingPeak)],
+              [
+                "Memory samples",
                 detail.samples
-                  ? detail.memorySamples + " из " + detail.samples
+                  ? detail.memorySamples + " of " + detail.samples
                   : "—",
               ],
               [
-                "Чтение",
-                detail.read == null ? "—" : num(detail.read) + " МиБ/с",
+                "Read",
+                detail.read == null ? "—" : num(detail.read) + " MiB/s",
               ],
               [
-                "Запись",
-                detail.write == null ? "—" : num(detail.write) + " МиБ/с",
+                "Write",
+                detail.write == null ? "—" : num(detail.write) + " MiB/s",
               ],
               [
-                "Покрытие чтения",
+                "Read coverage",
                 detail.samples && v
                   ? observed(detail.readSeconds, v.duration)
                   : "—",
               ],
               [
-                "Покрытие записи",
+                "Write coverage",
                 detail.samples && v
                   ? observed(detail.writeSeconds, v.duration)
                   : "—",
               ],
               [
-                "Покрытие CPU",
+                "CPU coverage",
                 detail.seen == null || !v
                   ? "—"
                   : observed(detail.seen, v.duration),

@@ -67,15 +67,15 @@ try {
   );
   await page.goto("https://mnemis.test/index.html");
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await button("Просмотреть отчёт…").click();
-  await page.getByText("Внешний отчёт", { exact: true }).waitFor();
-  assert.equal(await button("Сохранить JSON…").count(), 0);
+  await button("View report…").click();
+  await page.getByText("External report", { exact: true }).waitFor();
+  assert.equal(await button("Save JSON…").count(), 0);
   await page.getByText("512", { exact: true }).waitFor();
-  await button("Закрыть").click();
-  await button("Разобрать пример").press("Enter");
+  await button("Close").click();
+  await button("Explore the demo").press("Enter");
   page.setDefaultTimeout(8000);
-  await button("Показать ответ").click();
-  await page.getByText(/исчезла между/).waitFor();
+  await button("Show answer").click();
+  await page.getByText(/disappeared between/).waitFor();
   const worker = page
     .locator("button.row")
     .filter({ hasText: "worker.exe" })
@@ -83,20 +83,20 @@ try {
   await worker.press("Enter");
   await page.locator("aside .processChart").first().waitFor();
   assert.ok(
-    await button("Закрыть карточку").evaluate(
+    await button("Close panel").evaluate(
       (e) => e === document.activeElement,
     ),
   );
   await page.keyboard.press("Escape");
   await page.locator("dialog").waitFor({ state: "detached" });
   assert.ok(await worker.evaluate((e) => e === document.activeElement));
-  await button("В точке").click();
-  await button("За период").waitFor();
+  await button("At a point").click();
+  await button("Over the interval").waitFor();
   assert.equal(
     await page.locator("button.row").filter({ hasText: "worker.exe" }).count(),
     0,
   );
-  await button("За период").click();
+  await button("Over the interval").click();
   await worker.waitFor();
   const scrub = page.locator(".scrub");
   await scrub.press("Home");
@@ -105,8 +105,8 @@ try {
     () =>
       document.querySelector(".scrub").getAttribute("aria-valuenow") === "1",
   );
-  await button("Показать ответ").click();
-  await page.getByText(/исчезла между/).waitFor();
+  await button("Show answer").click();
+  await page.getByText(/disappeared between/).waitFor();
   for (const width of [1180, 960, 850, 640, 480]) {
     await page.setViewportSize({ width, height: 600 });
     await page.emulateMedia({
@@ -131,29 +131,29 @@ try {
   for (let i = 0; i < count; i++) {
     const start = calls.length;
     await facts.nth(i).click();
-    await button("В точке").waitFor();
+    await button("At a point").waitFor();
     await page.waitForFunction(
       () => !document.querySelector(".demoBar button").disabled,
     );
     assert.ok(calls.slice(start).some((q) => q.op === "inspect"));
-    await button("Показать ответ").click();
-    await page.getByText(/исчезла между/).waitFor();
+    await button("Show answer").click();
+    await page.getByText(/disappeared between/).waitFor();
   }
   console.log("Facts:", count);
   live = true;
   await page.reload();
-  await page.getByText("Идёт запись", { exact: true }).waitFor();
+  await page.getByText("Recording", { exact: true }).waitFor();
   wait = true;
   await page
     .getByRole("alert")
-    .filter({ hasText: "Регистратор не отвечает" })
+    .filter({ hasText: "Recorder is not responding" })
     .waitFor();
-  await page.getByText("Нет связи", { exact: true }).waitFor();
-  assert.ok(await page.getByTitle("Пауза").isDisabled());
+  await page.getByText("No connection", { exact: true }).waitFor();
+  assert.ok(await page.getByTitle("Pause").isDisabled());
   wait = false;
   release();
   await page.getByRole("alert").waitFor({ state: "detached" });
-  await page.getByText("Идёт запись", { exact: true }).waitFor();
+  await page.getByText("Recording", { exact: true }).waitFor();
   assert.ok(calls.some((q) => q.op === "inspect" && q.to - q.from === 1));
   assert.ok(
     calls.every((q) =>

@@ -4,7 +4,7 @@ pub const REQUEST: usize = 64 * 1024;
 pub const RESPONSE: usize = 2 * 1024 * 1024;
 pub const VERSION: u64 = 1;
 fn bad() -> io::Error {
-    io::Error::other("Некорректное сообщение Mnemis")
+    io::Error::other("Invalid Mnemis message")
 }
 pub fn receive(mut r: impl Read, max: usize) -> io::Result<Value> {
     let mut header = [0; 4];

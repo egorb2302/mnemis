@@ -22,7 +22,7 @@ type Input = {
 };
 export type Fact = { title: string; limit: string; from: number; to: number };
 const n = (x: number) =>
-  x.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  x.toLocaleString("en-US", { maximumFractionDigits: 1 });
 export function explain(v: Input): Fact[] {
   const p = v.points.filter((x) => x.seq >= v.from && x.seq <= v.to);
   if (!p.length) return [];
@@ -36,10 +36,10 @@ export function explain(v: Input): Fact[] {
       p[b].elapsed - p[b - 1].elapsed > p[a].elapsed - p[a - 1].elapsed ? b : a,
     );
     add(
-      "Разрывов записи — " + gaps.length,
-      "Между соседними замерами " +
+      "Recording gaps — " + gaps.length,
+      "Between adjacent samples " +
         n(p[i].elapsed - p[i - 1].elapsed) +
-        " с. Что происходило внутри, неизвестно.",
+        " s. What happened inside is unknown.",
       i - 1,
       i,
     );
@@ -47,10 +47,10 @@ export function explain(v: Input): Fact[] {
   const low = (v.coverage ?? 0) < 80;
   if (low)
     add(
-      "Недостаточно данных CPU для сравнения",
-      "Покрытие CPU — " +
+      "Not enough CPU data to compare",
+      "CPU coverage — " +
         n(v.coverage ?? 0) +
-        "%. Выбери участок без пропусков.",
+        "%. Choose a range without gaps.",
     );
   function sustained(
     valid: (x: Point) => boolean,
@@ -69,7 +69,7 @@ export function explain(v: Input): Fact[] {
       if (start < 0) start = cpu ? i - 1 : i;
       const dt = p[i].elapsed - p[start].elapsed;
       if (dt >= seconds) {
-        add(title + " · " + n(dt) + " с", limit, start, i);
+        add(title + " · " + n(dt) + " s", limit, start, i);
         return;
       }
     }
@@ -78,8 +78,8 @@ export function explain(v: Input): Fact[] {
     (x) => x.cpu != null && x.cpu >= 95,
     10,
     true,
-    "CPU не ниже 95%",
-    "Загрузка всей машины. Дерево охватывает только доступные процессы сеанса.",
+    "CPU at or above 95%",
+    "Whole-machine load. The tree covers only the processes available in the session.",
   );
   sustained(
     (x) =>
@@ -89,15 +89,15 @@ export function explain(v: Input): Fact[] {
       x.free < x.total * 0.05,
     15,
     false,
-    "Доступно менее 5% RAM и менее 1 ГиБ",
-    "Частная память процессов и занятая физическая память измеряются по-разному.",
+    "Available RAM below 5% and 1 GiB",
+    "Process private memory and used physical memory are measured differently.",
   );
   sustained(
     (x) => x.commit != null && x.commit >= 95,
     15,
     false,
-    "Выделено не менее 95% лимита commit",
-    "Лимит учитывает физическую память и файл подкачки.",
+    "Committed at least 95% of the commit limit",
+    "The limit includes physical memory and the page file.",
   );
 
   const named = v.groups.filter((g) => g.label);
@@ -115,14 +115,14 @@ export function explain(v: Input): Fact[] {
     );
     if (tied.length <= 3)
       add(
-        "Вклад CPU среди именованных запусков · " + n(best) + " п. п.",
+        "CPU contribution among labeled runs · " + n(best) + " pp",
         tied.map((g) => g.label + " (PID " + g.pid + ")").join(", ") +
-          ". Измеренный вклад не доказывает причину задержки.",
+          ". The measured contribution does not prove the cause of the slowdown.",
       );
     else
       add(
-        "Одинаковый вклад CPU у " + tied.length + " запусков",
-        "По " + n(best) + " п. п. Подробности в таблице вкладов.",
+        "The same CPU contribution in " + tied.length + " runs",
+        "By " + n(best) + " pp each. See the contribution table for details.",
       );
   }
   let peak = -1,
@@ -134,15 +134,15 @@ export function explain(v: Input): Fact[] {
   });
   if (peak >= 0)
     add(
-      "Пиковая загрузка CPU · " + n(p[peak].cpu!) + "%",
-      "Пик относится ко всей машине. Задержки сети, драйверов и GPU здесь не измеряются.",
+      "Peak CPU load · " + n(p[peak].cpu!) + "%",
+      "The peak covers the whole machine. Network, driver, and GPU latency are not measured here.",
       peak - 1,
       peak,
     );
   if (min >= 0)
     add(
-      "Минимум доступной RAM · " + n(p[min].free! / 2 ** 20) + " МиБ",
-      "Один замер не позволяет установить причину изменения памяти.",
+      "Lowest available RAM · " + n(p[min].free! / 2 ** 20) + " MiB",
+      "A single sample cannot establish the cause of the memory change.",
       min,
       min,
     );

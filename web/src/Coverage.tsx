@@ -12,10 +12,10 @@ export type Diagnostics = {
 };
 const seconds = (n: number) =>
   n > 0 && n < 0.01
-    ? "< 0,01"
-    : n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+    ? "< 0.01"
+    : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 export const observed = (n: number, total: number) =>
-  seconds(n) + " из " + seconds(total) + " с";
+  seconds(n) + " of " + seconds(total) + " s";
 export function Coverage({
   view,
 }: {
@@ -29,11 +29,11 @@ export function Coverage({
   const d = view.diagnostics;
   const pairs = Math.max(0, d.frames - 1);
   const counts = (n: number, total = d.frames) =>
-    total ? n + " из " + total : "—";
+    total ? n + " of " + total : "—";
   return (
     <details className="runs">
       <summary>
-        Покрытие данных · {d.frames} замеров
+        Data coverage · {d.frames} samples
         {view.gaps ||
         d.incomplete ||
         d.unidentified ||
@@ -42,20 +42,20 @@ export function Coverage({
         d.commit < d.frames ||
         d.io < pairs ||
         (view.coverage ?? 0) < 80
-          ? " · Есть ограничения"
+          ? " · Some limits apply"
           : ""}
       </summary>
       <div className="coverageGrid">
         {[
-          ["CPU системы", observed(d.cpuSeconds, view.duration)],
-          ["Доступная RAM", counts(d.ram)],
+          ["System CPU", observed(d.cpuSeconds, view.duration)],
+          ["Available RAM", counts(d.ram)],
           ["Commit", counts(d.commit)],
-          ["Ввод-вывод · пары замеров", counts(d.io, pairs)],
-          ["Из них с неполными данными", counts(d.partialIo, d.io)],
-          ["Неполные списки процессов", counts(d.incomplete)],
-          ["Не удалось различить запуск", d.unidentified],
-          ["Ошибки определения сеанса", d.sessionErrors],
-          ["Разрывы истории", view.gaps],
+          ["I/O · sample pairs", counts(d.io, pairs)],
+          ["With incomplete data", counts(d.partialIo, d.io)],
+          ["Incomplete process lists", counts(d.incomplete)],
+          ["Run could not be distinguished", d.unidentified],
+          ["Session detection errors", d.sessionErrors],
+          ["History gaps", view.gaps],
         ].map(([label, value]) => (
           <div key={label}>
             <small>{label}</small>
@@ -64,10 +64,10 @@ export function Coverage({
         ))}
       </div>
       <p>
-        Память измеряется в отдельных кадрах. Для скорости нужны два соседних
-        замера без разрыва. Для CPU учитывается время пересечения с выделением.
-        Ошибки считаются при каждом опросе, поэтому один процесс может
-        учитываться несколько раз. Прочерк означает, что данных нет.
+        Memory is measured in individual frames. A rate requires two adjacent
+        samples without a gap. CPU counts only the time that overlaps the
+        selection. Errors are counted at every poll, so one process can be
+        counted several times. A dash means no data.
       </p>
     </details>
   );

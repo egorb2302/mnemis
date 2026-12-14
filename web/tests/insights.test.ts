@@ -6,7 +6,7 @@ test("unmeasured named launch prevents ranking", () => {
     v.groups[0],
     { ...v.groups[1], coverage: 0, contribution: null },
   ];
-  expect(explain({ ...v, groups }).some((f) => f.title.includes("Вклад"))).toBe(
+  expect(explain({ ...v, groups }).some((f) => f.title.includes("contribution"))).toBe(
     false,
   );
 });
@@ -50,7 +50,9 @@ test("gap breaks sustained load and insufficient data hides ranking", () => {
   expect(facts[0].from).toBe(8);
   expect(facts[0].to).toBe(9);
   expect(
-    facts.some((f) => f.title.includes("не ниже") || f.title.includes("Вклад")),
+    facts.some(
+      (f) => f.title.includes("at or above") || f.title.includes("contribution"),
+    ),
   ).toBe(false);
 });
 test("memory needs both thresholds and 15 seconds", () => {
@@ -64,7 +66,7 @@ test("memory needs both thresholds and 15 seconds", () => {
   v.to = 14;
   expect(
     explain(v).some(
-      (f) => f.title.includes("Доступно") || f.title.includes("Вклад"),
+      (f) => f.title.includes("Available") || f.title.includes("contribution"),
     ),
   ).toBe(false);
 });

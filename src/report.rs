@@ -35,10 +35,10 @@ pub struct Report {
     marks: Vec<(u64, String)>,
 }
 fn bad() -> io::Error {
-    io::Error::other("REPORT_INVALID · Неверный формат отчёта")
+    io::Error::other("REPORT_INVALID · Invalid report format")
 }
 fn big() -> io::Error {
-    io::Error::other("REPORT_TOO_LARGE · Превышен лимит отчёта. Выбери меньший интервал")
+    io::Error::other("REPORT_TOO_LARGE · Report limit exceeded. Choose a shorter interval")
 }
 fn check(ok: bool) -> io::Result<()> {
     if ok { Ok(()) } else { Err(bad()) }
@@ -101,7 +101,7 @@ impl Report {
     }
     pub fn read(path: &Path) -> io::Result<Self> {
         let f =
-            std::fs::File::open(path).map_err(|_| io::Error::other("Не удалось открыть отчёт"))?;
+            std::fs::File::open(path).map_err(|_| io::Error::other("Failed to open the report"))?;
         if !f.metadata()?.is_file() {
             return Err(bad());
         }
@@ -120,7 +120,7 @@ impl Report {
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let bytes = self.encode()?;
         let mut file = std::fs::File::create_new(path)
-            .map_err(|_| io::Error::other("Не удалось создать отчёт. Выбери новое имя файла"))?;
+            .map_err(|_| io::Error::other("Failed to create the report. Choose a new file name"))?;
         if file
             .write_all(&bytes)
             .and_then(|_| file.sync_all())
@@ -128,7 +128,7 @@ impl Report {
         {
             drop(file);
             let _ = std::fs::remove_file(path);
-            return Err(io::Error::other("Не удалось записать отчёт"));
+            return Err(io::Error::other("Failed to write the report"));
         }
         Ok(())
     }
@@ -136,7 +136,7 @@ impl Report {
         check(self.format == "mnemis-report")?;
         if self.version > 1 {
             return Err(io::Error::other(
-                "REPORT_NEWER · Нужна более новая версия Mnemis",
+                "REPORT_NEWER · A newer Mnemis version is required",
             ));
         }
         check(

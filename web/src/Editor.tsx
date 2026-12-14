@@ -44,17 +44,17 @@ export function Editor({
             });
         }}
       >
-        <h2>{remove ? "Удалить снимок?" : "Свойства снимка"}</h2>
+        <h2>{remove ? "Delete snapshot?" : "Snapshot properties"}</h2>
         <small>{item.time}</small>
         {remove ? (
           <>
             <p>
-              Замеры, метки и заметка будут удалены из библиотеки. Введи точное
-              название снимка для подтверждения.
+              Measurements, labels, and the note will be deleted from the
+              library. Enter the exact snapshot title to confirm.
             </p>
             <strong>{item.title}</strong>
             <input
-              aria-label="Подтверждение удаления"
+              aria-label="Delete confirmation"
               autoComplete="off"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
@@ -63,7 +63,7 @@ export function Editor({
         ) : (
           <>
             <label>
-              Название
+              Title
               <input
                 maxLength={120}
                 value={title}
@@ -71,7 +71,7 @@ export function Editor({
               />
             </label>
             <label>
-              Локальная заметка
+              Local note
               <textarea
                 rows={6}
                 maxLength={2000}
@@ -84,7 +84,7 @@ export function Editor({
         {error && <p role="alert">{error}</p>}
         <div>
           <button type="button" disabled={busy} onClick={close}>
-            Отмена
+            Cancel
           </button>
           {!remove && (
             <button
@@ -93,7 +93,7 @@ export function Editor({
               disabled={busy}
               onClick={() => setRemove(true)}
             >
-              Удалить…
+              Delete…
             </button>
           )}
           <button
@@ -101,7 +101,7 @@ export function Editor({
             className={remove ? "danger" : "primary"}
             disabled={busy || (remove ? confirm !== item.title : !title.trim())}
           >
-            {remove ? "Удалить снимок" : "Сохранить"}
+            {remove ? "Delete snapshot" : "Save"}
           </button>
         </div>
       </form>

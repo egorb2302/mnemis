@@ -22,7 +22,7 @@ fn fixture() -> Snapshot {
             .map(|p| Raw {
                 pid: p,
                 parent: p - 1,
-                name: "Задача.exe".into(),
+                name: "task.exe".into(),
                 sample: Some((
                     p as u64,
                     Counters {
@@ -78,29 +78,29 @@ fn annotations_survive_restart_and_search_uses_local_labels() -> Result<()> {
     let dir = Temp::new();
     let mut db = Library::open(&dir.0)?;
     let mut s = fixture();
-    s.set_label((1, 1), Some("Сборка".into()))?;
+    s.set_label((1, 1), Some("Build".into()))?;
     let id = db.save(&s, "Original")?.id;
     assert!(db.annotate(&id, "stale", "", "Test", "").is_err());
     assert!(
-        db.annotate(&id, "Original", "", "New", &"я".repeat(2001))
+        db.annotate(&id, "Original", "", "New", &"a".repeat(2001))
             .is_err()
     );
-    db.annotate(&id, "Original", "", "Проект", "Первый\nзапуск")?;
+    db.annotate(&id, "Original", "", "Project", "First\nrun")?;
     assert!(
-        db.annotate(&id, "Проект", "", "Проект", "overwrite")
+        db.annotate(&id, "Project", "", "Project", "overwrite")
             .is_err()
     );
-    assert!(db.delete_checked(&id, "Проект", "").is_err());
+    assert!(db.delete_checked(&id, "Project", "").is_err());
     drop(db);
     let mut db = Library::open(&dir.0)?;
-    for query in ["проект", "СБОРКА", "запуск"] {
+    for query in ["project", "BUILD", "run"] {
         let (items, used) = db.search(query)?;
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].bytes, used)
     }
     assert!(db.delete(&id, "Original").is_err());
-    assert_eq!(db.note(&id)?, "Первый\nзапуск");
-    db.delete(&id, "Проект")?;
+    assert_eq!(db.note(&id)?, "First\nrun");
+    db.delete(&id, "Project")?;
     assert!(db.note(&id)?.is_empty());
     Ok(())
 }
@@ -114,7 +114,7 @@ fn nested_labels_are_private_to_each_snapshot() -> Result<()> {
     let root = (1, 1);
     let child = (2, 2);
     let leaf = (3, 3);
-    for bad in ["", "  ", "a\nb", &"я".repeat(65)] {
+    for bad in ["", "  ", "a\nb", &"a".repeat(65)] {
         assert!(live.set_label(root, Some(bad.into())).is_err());
     }
     live.set_label(root, Some("Terminal".into()))?;
@@ -152,11 +152,11 @@ fn roundtrip_and_lost_ack() -> Result<()> {
     let dir = Temp::new();
     let mut l = Library::open(&dir.0)?;
     let s = fixture();
-    let first = l.save(&s, "Замер")?;
+    let first = l.save(&s, "Measurement")?;
     assert!(first.bytes > CHUNK as u64);
     drop(l);
     let mut l = Library::open(&dir.0)?;
-    assert!(l.save(&s, "Замер")?.existing);
+    assert!(l.save(&s, "Measurement")?.existing);
     assert_eq!(l.list()?.len(), 1);
     let copy = l.load(&first.id)?;
     assert_eq!(copy.marker(), s.marker());
@@ -164,8 +164,8 @@ fn roundtrip_and_lost_ack() -> Result<()> {
     assert_eq!(copy.view().cards[&(2, 2)].parent, Some((1, 1)));
     assert_eq!(copy.measure().1[&(1, 1)].cpu.us, 19_000_000);
     assert_eq!(copy.measure().0.avg(), Some(50.));
-    assert!(l.delete(&first.id, "другое").is_err());
-    l.delete(&first.id, "Замер")?;
+    assert!(l.delete(&first.id, "other").is_err());
+    l.delete(&first.id, "Measurement")?;
     for t in ["incident", "incident_chunk", "metadata"] {
         assert_eq!(
             l.db.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r

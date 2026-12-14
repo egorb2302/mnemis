@@ -89,13 +89,13 @@ export function measures(points: Point[], from: number, to: number) {
     coverage: duration > 0 ? Math.min(1, dt / duration) : 0,
   });
   return [
-    metric("Наблюдение", observed, "с", observed),
-    metric("CPU системы", cpu / c, "%", c),
-    metric("Минимум доступной RAM", ram, "МиБ", r),
-    metric("Пик commit", commit, "%", k),
-    metric("Известный ввод-вывод", known ? io : NaN, "МиБ", j),
-    metric("Разрывы", (100 * (duration - observed)) / duration, "%", duration),
-    metric("CPU выбранного процесса", proc / p, "%", p),
+    metric("Observed", observed, "s", observed),
+    metric("System CPU", cpu / c, "%", c),
+    metric("Lowest available RAM", ram, "MiB", r),
+    metric("Peak commit", commit, "%", k),
+    metric("Known I/O", known ? io : NaN, "MiB", j),
+    metric("Gaps", (100 * (duration - observed)) / duration, "%", duration),
+    metric("CPU of the selected process", proc / p, "%", p),
   ];
 }
 export function difference(a: Metric, b: Metric) {

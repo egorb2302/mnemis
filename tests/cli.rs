@@ -29,30 +29,30 @@ fn record_reopen_filter_and_delete() {
     };
     run(
         &["2", "--inspect"],
-        "save 0 1 Пробный замер\nrecent Второй\n\n",
+        "save 0 1 Trial measurement\nrecent Second\n\n",
         true,
     );
-    let list = run(&["list", "пробн"], "", true);
-    assert!(list.contains("Пробный замер") && !list.contains("Второй"));
+    let list = run(&["list", "trial"], "", true);
+    assert!(list.contains("Trial measurement") && !list.contains("Second"));
     let id = list.split_whitespace().next().unwrap();
     let view = run(&["open", id, "--inspect"], "0 1 mnemis\n0 2\n\n", true);
-    assert!(view.contains("0–1 с") && view.contains("mnemis.exe"));
-    assert!(!view.contains("0–2 с"));
+    assert!(view.contains("0–1 s") && view.contains("mnemis.exe"));
+    assert!(!view.contains("0–2 s"));
     let copy = dir.join("report.mnemis.json");
     let path = copy.to_str().unwrap();
     run(&["export", id, path], "", true);
     let bytes = fs::read_to_string(&copy).unwrap();
-    assert!(!bytes.contains("mnemis.exe") && !bytes.contains(id) && !bytes.contains("Пробный"));
+    assert!(!bytes.contains("mnemis.exe") && !bytes.contains(id) && !bytes.contains("Trial"));
     run(&["export", id, path], "", false);
     assert_eq!(fs::read_to_string(&copy).unwrap(), bytes);
     assert!(run(&["report", path], "", true).contains("points"));
     fs::remove_file(copy).unwrap();
-    run(&["delete", id, "Второй"], "", false);
-    run(&["delete", id, "Пробный замер"], "", true);
+    run(&["delete", id, "Second"], "", false);
+    run(&["delete", id, "Trial measurement"], "", true);
     run(&["open", id], "", false);
-    assert!(run(&["list"], "", true).contains("Второй"));
-    run(&["1", "--save", "Третий"], "", true);
-    assert!(run(&["list"], "", true).contains("Третий"));
+    assert!(run(&["list"], "", true).contains("Second"));
+    run(&["1", "--save", "Third"], "", true);
+    assert!(run(&["list"], "", true).contains("Third"));
     let app = dir.join("Mnemis");
     fs::remove_file(app.join("history.sqlite3")).unwrap();
     fs::remove_dir(app).unwrap();

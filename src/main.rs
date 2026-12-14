@@ -39,10 +39,10 @@ fn run() -> mnemis::library::Result<()> {
             .map_err(|_| io::Error::other(commands::HELP))?
     };
     if !(1..=86400).contains(&seconds) {
-        return Err("Длительность от 1 до 86400 секунд".into());
+        return Err("Duration must be 1 to 86400 seconds".into());
     }
     if auto.is_some() && seconds >= 1200 {
-        return Err("Для --save выбери до 1199 секунд".into());
+        return Err("Choose at most 1199 seconds for --save".into());
     }
     let mut h = History::new()?;
     let mut child = None;
@@ -69,11 +69,11 @@ fn run() -> mnemis::library::Result<()> {
         )
     } else {
         println!(
-            "Mnemis  /  Запись текущего сеанса на {seconds} с  /  1 замер в секунду  /  {}",
+            "Mnemis  /  Recording the current session for {seconds} s  /  1 sample per second  /  {}",
             if auto.is_some() {
-                "С сохранением"
+                "With saving"
             } else {
-                "В памяти"
+                "In memory"
             }
         )
     }
@@ -134,7 +134,7 @@ fn run() -> mnemis::library::Result<()> {
             )
         } else {
             print!(
-                "\r{seq:>4} с  ·  Процессов {}  ·  Без идентификатора {}  ·  Замер {:.1} мс    ",
+                "\r{seq:>4} s  ·  Processes {}  ·  Unidentified {}  ·  Sample {:.1} ms    ",
                 f.rows.len(),
                 errors[0],
                 (f.end - f.start) as f64 / 1000.
@@ -154,7 +154,7 @@ fn run() -> mnemis::library::Result<()> {
     show(&h, first, last, "", suite);
     if let Some(title) = auto {
         if first != 0 {
-            return Err("Начало записи вытеснено, неполный снимок не сохранён".into());
+            return Err("Start of the recording was evicted, incomplete snapshot not saved".into());
         }
         commands::save(&h.freeze(first, last, None)?, title)?;
     }
@@ -168,7 +168,7 @@ fn run() -> mnemis::library::Result<()> {
 }
 fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
     let Ok((left, right)) = h.interval(from, to) else {
-        println!("Граница отсутствует в истории");
+        println!("Boundary missing from the history");
         return;
     };
     let lo = left.frame.start;
@@ -176,7 +176,7 @@ fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
     let (sys, stats) = h.range(lo, hi);
     let fmt = |x: Option<f64>| x.map_or_else(|| "—".into(), |v| format!("{v:.2}"));
     println!(
-        "\nCPU системы {}%  ·  Покрытие {}%  ·  За всю запись пропусков {}  ·  Сдвигов часов {}  ·  Вытеснено кадров {}",
+        "\nSystem CPU {}%  ·  Coverage {}%  ·  Gaps over the recording {}  ·  Clock jumps {}  ·  Frames evicted {}",
         fmt(sys.avg()),
         fmt(sys.coverage(hi - lo)),
         h.gaps,
@@ -199,14 +199,14 @@ fn show(h: &History, from: u64, to: u64, filter: &str, suite: bool) {
                 .then(a.0.cmp(b.0))
         });
         println!(
-            "{}–{} с  ·  Показано {} из {} по вкладу CPU  ·  * покрытие CPU ниже 80%",
+            "{}–{} s  ·  Showing {} of {} by CPU contribution  ·  * CPU coverage below 80%",
             left.frame.seq,
             right.frame.seq,
             rows.len().min(15),
             rows.len()
         );
         println!(
-            "    PID   CPU %    сек CPU   Δ МиБ   чтение/с    запись/с   статус    процесс ← родитель"
+            "    PID   CPU %   sec CPU    Δ MiB    read/s   write/s   status     process ← parent"
         );
         for (k, r) in rows.into_iter().take(15) {
             let c = &h.cards[k];

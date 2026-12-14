@@ -45,7 +45,7 @@ impl History {
         let first = self
             .ticks
             .front()
-            .ok_or_else(|| invalid("История пока пустая"))?;
+            .ok_or_else(|| invalid("History is empty"))?;
         let last = self.ticks.back().unwrap();
         Ok(Snapshot {
             id: uuid()?,
@@ -66,14 +66,14 @@ impl History {
     }
     pub fn interval(&self, from: u64, to: u64) -> io::Result<(&Tick, &Tick)> {
         if from > to {
-            return Err(invalid("Границы интервала перепутаны"));
+            return Err(invalid("Interval bounds are reversed"));
         }
         let at = |s| {
             self.ticks
                 .iter()
                 .find(|t| t.frame.seq == s)
                 .map(AsRef::as_ref)
-                .ok_or_else(|| invalid("Граница отсутствует в истории"))
+                .ok_or_else(|| invalid("Boundary missing from the history"))
         };
         Ok((at(from)?, at(to)?))
     }
@@ -82,14 +82,14 @@ impl History {
     }
     pub fn recent_for(&self, marker: u64, seconds: u64) -> io::Result<Snapshot> {
         if !matches!(seconds, 30 | 60 | 120) {
-            return Err(invalid("Допустимая длительность 30, 60 или 120 секунд"));
+            return Err(invalid("Allowed duration is 30, 60, or 120 seconds"));
         }
         let mut eligible = self.ticks.iter().filter(|t| {
             t.frame.end <= marker && t.frame.start >= marker.saturating_sub(seconds * 1_000_000)
         });
         let first = eligible
             .next()
-            .ok_or_else(|| invalid("Нет завершённых замеров за последние 120 секунд"))?;
+            .ok_or_else(|| invalid("No completed samples in the last 120 seconds"))?;
         let last = eligible.next_back().unwrap_or(first);
         self.freeze(first.frame.seq, last.frame.seq, Some(marker))
     }
@@ -97,12 +97,12 @@ impl History {
         let (a, b) = self.interval(from, to)?;
         if marker.is_some_and(|m| m < b.frame.end || m.saturating_sub(a.frame.start) > 120_000_000)
         {
-            return Err(invalid("Метка вне допустимого диапазона"));
+            return Err(invalid("Marker out of allowed range"));
         }
         let mut size = 0usize;
         let mut cards = HashMap::new();
         let mut ticks: VecDeque<std::sync::Arc<Tick>> = VecDeque::new();
-        let limit = || invalid("Снимок превышает 16 МиБ. Выбери меньший интервал");
+        let limit = || invalid("Snapshot exceeds 16 MiB. Choose a shorter interval");
         let mut jumps = 0;
         for t in &self.ticks {
             let s = t.frame.seq;
@@ -153,7 +153,7 @@ impl History {
                         let source = self
                             .cards
                             .get(&key)
-                            .ok_or_else(|| invalid("Нет карточки процесса"))?;
+                            .ok_or_else(|| invalid("No process card"))?;
                         size +=
                             320 + source.name.len() + source.label.as_ref().map_or(0, String::len);
                         if size > BUDGET {

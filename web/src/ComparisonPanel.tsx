@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Track, Metric, measures, difference, overlap } from "./compare";
 const n = (x: number) =>
-  x.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const fmt = (m: Metric) => (m.value == null ? "—" : n(m.value) + " " + m.unit);
 export function Compare({
   pending,
@@ -38,9 +38,9 @@ export function Compare({
   return (
     <section className="compare">
       <div className="bar">
-        <h2>Сравнение A и B</h2>
+        <h2>Comparison A and B</h2>
         <select
-          aria-label="Привязка"
+          aria-label="Alignment"
           value={marks ? "mark" : "start"}
           onChange={(e) => {
             setMarks(e.target.value === "mark");
@@ -48,22 +48,22 @@ export function Compare({
             setCursor(0);
           }}
         >
-          <option value="start">От начала</option>
+          <option value="start">From start</option>
           <option value="mark" disabled={pair.some((t) => t.marker == null)}>
-            От отметки
+            From marker
           </option>
         </select>
-        <button onClick={() => setRange(undefined)}>Общий период</button>
-        <button onClick={close}>Закрыть</button>
+        <button onClick={() => setRange(undefined)}>Common interval</button>
+        <button onClick={close}>Close</button>
       </div>
       {changed && (
         <p>
-          Число логических CPU или объём RAM менялись. Учитывай разницу
-          ресурсов.
+          The logical CPU count or RAM size changed. Account for the difference
+          in resources.
         </p>
       )}
       {span <= 0 ? (
-        <p>Нет общей части. Измени привязку или выбери другие снимки.</p>
+        <p>No common part. Change the alignment or choose other snapshots.</p>
       ) : (
         <>
           <div className="twins">
@@ -76,13 +76,13 @@ export function Compare({
                     {i ? "B" : "A"} · {titles[i]}
                   </strong>
                   <small>
-                    {n(points[0].t)} … {n(points.at(-1)!.t)} с
+                    {n(points[0].t)} … {n(points.at(-1)!.t)} s
                   </small>
                   <svg
                     style={{ height: 10 }}
                     viewBox="0 0 600 10"
                     preserveAspectRatio="none"
-                    aria-label="Общий интервал на полной шкале"
+                    aria-label="Common interval on the full scale"
                   >
                     <rect
                       fill="#bcc8da"
@@ -103,7 +103,7 @@ export function Compare({
                   <svg
                     viewBox="0 0 600 112"
                     role="img"
-                    aria-label="CPU системы, от 0 до 100 процентов"
+                    aria-label="System CPU, 0 to 100 percent"
                     onPointerMove={(e) => {
                       const box = e.currentTarget.getBoundingClientRect();
                       setCursor(
@@ -144,7 +144,7 @@ export function Compare({
                       : n(current.cpu) + "%"}
                   </p>
                   <select
-                    aria-label={"Процесс " + (i ? "B" : "A")}
+                    aria-label={"Process " + (i ? "B" : "A")}
                     disabled={pending}
                     value={pair[i].key}
                     onChange={(e) =>
@@ -153,7 +153,7 @@ export function Compare({
                       )
                     }
                   >
-                    <option value="">Выбери процесс вручную</option>
+                    <option value="">Choose a process manually</option>
                     {pair[i].choices.map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -165,7 +165,7 @@ export function Compare({
             })}
           </div>
           <label>
-            Курсор · {n(at)} с
+            Cursor · {n(at)} s
             <input
               type="range"
               min={lo}
@@ -176,7 +176,7 @@ export function Compare({
             />
           </label>
           <label>
-            Начало · {n(lo)} с
+            Start · {n(lo)} s
             <input
               type="range"
               min={left}
@@ -192,7 +192,7 @@ export function Compare({
             />
           </label>
           <label>
-            Конец · {n(hi)} с
+            End · {n(hi)} s
             <input
               type="range"
               min={left}
@@ -211,7 +211,7 @@ export function Compare({
             <table>
               <thead>
                 <tr>
-                  <th>Метрика</th>
+                  <th>Metric</th>
                   <th>A</th>
                   <th>B</th>
                   <th>B − A</th>
@@ -227,8 +227,8 @@ export function Compare({
                       <td>{fmt(b[i])}</td>
                       <td>
                         {d == null
-                          ? "Покрытие ниже 80%"
-                          : n(d) + (m.unit === "%" ? " п. п." : " " + m.unit)}
+                          ? "Coverage below 80%"
+                          : n(d) + (m.unit === "%" ? " pp" : " " + m.unit)}
                       </td>
                     </tr>
                   );
@@ -237,8 +237,8 @@ export function Compare({
             </table>
           </div>
           <p>
-            Общий интервал без растяжения. Ввод-вывод учитывает известные
-            счётчики. Для сравнения процессов выбери оба запуска вручную.
+            The common interval is shown without stretching. I/O counts only
+            known counters. To compare processes, choose both runs manually.
           </p>
         </>
       )}

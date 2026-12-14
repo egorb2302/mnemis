@@ -8,7 +8,7 @@ fn command(path: &std::path::Path) -> io::Result<Vec<u16>> {
     value.extend(path.as_os_str().encode_wide());
     value.extend(wide("\" --tray"));
     if value.len() > 260 {
-        return Err(io::Error::other("Слишком длинный путь для автозапуска"));
+        return Err(io::Error::other("Path is too long for startup"));
     }
     Ok(value)
 }
@@ -17,7 +17,7 @@ fn matches_command(actual: &[u16], expected: &[u16]) -> io::Result<bool> {
         Ok(true)
     } else {
         Err(io::Error::other(
-            "Автозапуск занят другой копией Mnemis. Отключи его в прежней версии.",
+            "Startup is registered by another Mnemis copy. Disable it in the previous version.",
         ))
     }
 }
@@ -41,7 +41,7 @@ pub fn registered() -> io::Result<bool> {
             &data[..len as usize / 2],
             &command(&std::env::current_exe()?)?,
         ),
-        _ => Err(io::Error::other("Не удалось проверить автозапуск Windows")),
+        _ => Err(io::Error::other("Could not check Windows startup")),
     }
 }
 fn fingerprint() -> io::Result<Vec<u8>> {
@@ -91,14 +91,17 @@ fn register(on: bool) -> io::Result<()> {
         unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr()) }
     };
     if code != ERROR_SUCCESS {
-        return Err(io::Error::other("Windows не разрешила изменить автозапуск"));
+        return Err(io::Error::other("Windows refused to change startup"));
     }
     Ok(())
 }
 #[test]
 fn startup_quotes_unicode_paths_and_rejects_other_copies() {
-    let expected = command(std::path::Path::new(r"C:\Мой ПК\mnemis-recorder.exe")).unwrap();
-    assert_eq!(expected, wide("\"C:\\Мой ПК\\mnemis-recorder.exe\" --tray"));
+    let expected = command(std::path::Path::new(r"C:\München\mnemis-recorder.exe")).unwrap();
+    assert_eq!(
+        expected,
+        wide("\"C:\\München\\mnemis-recorder.exe\" --tray")
+    );
     assert!(matches_command(&expected, &expected).unwrap());
     assert!(matches_command(&wide("other"), &expected).is_err());
     assert!(command(std::path::Path::new(&"a".repeat(260))).is_err());

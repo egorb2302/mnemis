@@ -5,17 +5,17 @@ use mnemis::{
     snapshot::Snapshot,
 };
 use std::io::{self, Write};
-pub const HELP: &str = "mnemis [секунды] [--inspect | --save НАЗВАНИЕ]\nmnemis list [поиск]\nmnemis open ID [--inspect]\nmnemis delete ID НАЗВАНИЕ\nmnemis export ID ФАЙЛ.json [ОТ ДО]\nmnemis report ФАЙЛ.json [НОМЕР_ИНТЕРВАЛА]";
+pub const HELP: &str = "mnemis [seconds] [--inspect | --save TITLE]\nmnemis list [search]\nmnemis open ID [--inspect]\nmnemis delete ID TITLE\nmnemis export ID FILE.json [FROM TO]\nmnemis report FILE.json [INTERVAL_NUMBER]";
 pub fn save(s: &Snapshot, title: &str) -> Result<()> {
     let receipt = Library::local()?.save(s, title)?;
     println!(
-        "Сохранено  {}  ·  {} КиБ  ·  {}",
+        "Saved  {}  ·  {} KiB  ·  {}",
         receipt.id,
         receipt.bytes.div_ceil(1024),
         title
     );
     if receipt.warning {
-        println!("Библиотека заполнена минимум на 80%. Лимит 512 МиБ.")
+        println!("Library is at least 80% full. Limit 512 MiB.")
     }
     Ok(())
 }
@@ -33,11 +33,11 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let bits = db.auto_info(&args[1])?.map_or(0, |v| v.0);
             let report = mnemis::report::Report::project(&s, a, b, bits)?;
             if !args[2].to_lowercase().ends_with(".json") {
-                return Err("Выбери файл .json".into());
+                return Err("Choose a .json file".into());
             }
             report.save(std::path::Path::new(&args[2]))?;
             println!(
-                "Создана локальная копия без исходных имён. Относительное время, дерево и нагрузка сохранены."
+                "Local copy created without original names. Relative time, tree, and load are preserved."
             );
         }
         Some("report") if matches!(args.len(), 2 | 3) => {
@@ -59,7 +59,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             {
                 found = true;
                 println!(
-                    "{}  {}  {}–{} с  {} КиБ  разрывов {}  {}",
+                    "{}  {}  {}–{} s  {} KiB  gaps {}  {}",
                     e.id,
                     e.local_time,
                     e.from,
@@ -70,13 +70,13 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 );
             }
             if !found {
-                println!("Нет подходящих снимков. Для записи запусти mnemis 15 --save Замер")
+                println!("No matching snapshots. To record, run mnemis 15 --save Measurement")
             }
         }
         Some("open") if args.len() == 2 || (args.len() == 3 && args[2] == "--inspect") => {
             let s = Library::local()?.load(&args[1])?;
             let (a, b) = s.bounds();
-            println!("Снимок {}  ·  {}–{} с", args[1], a, b);
+            println!("Snapshot {}  ·  {}–{} s", args[1], a, b);
             show(s.view(), a, b, "", false);
             if args.len() == 3 {
                 inspect(s.view(), a, b, false)?
@@ -84,7 +84,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         }
         Some("delete") if args.len() >= 3 => {
             Library::local()?.delete(&args[1], &args[2..].join(" "))?;
-            println!("Снимок удалён")
+            println!("Snapshot deleted")
         }
         _ => return Ok(false),
     }
@@ -102,10 +102,10 @@ fn command(h: &History, line: &str, first: u64, last: u64, can_save: bool) -> Re
     }
     let mut number = || words.next().and_then(|x| x.parse::<u64>().ok());
     let (Some(a), Some(b)) = (number(), number()) else {
-        return Err("Укажи начало и конец в секундах".into());
+        return Err("Enter the start and end in seconds".into());
     };
     if a < first || a > b || b > last {
-        return Err("Интервал вне записи".into());
+        return Err("Interval outside the recording".into());
     }
     let text = words.collect::<Vec<_>>().join(" ");
     if writing {
@@ -117,13 +117,11 @@ fn command(h: &History, line: &str, first: u64, last: u64, can_save: bool) -> Re
 }
 pub fn inspect(h: &History, first: u64, last: u64, can_save: bool) -> io::Result<()> {
     if can_save {
-        println!(
-            "Сохранить отрезок  ·  save {first} {last} Название\nПоследние 120 с  ·  recent Название"
-        )
+        println!("Save a range  ·  save {first} {last} Title\nLast 120 s  ·  recent Title")
     }
     loop {
         print!(
-            "\nНачало и конец в секундах ({first}–{last}), можно добавить имя или PID. Enter — выход\n> "
+            "\nStart and end in seconds ({first}–{last}), optionally a name or PID. Enter to exit\n> "
         );
         io::stdout().flush()?;
         let mut line = String::new();

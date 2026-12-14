@@ -33,7 +33,7 @@ impl Settings {
         if dir.join("history.sqlite3").try_exists()? {
             mnemis::library::Library::open(dir)?.clear_snapshots(expected)?;
         } else if !expected.is_empty() {
-            return Err("Библиотека недоступна. Сброс отменён.".into());
+            return Err("Library is unavailable. Reset canceled.".into());
         }
         for file in ["startup.v1", "recorder.v1.tmp", "recorder.v1"] {
             match fs::remove_file(dir.join(file)) {
@@ -41,7 +41,7 @@ impl Settings {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => (),
                 Err(e) => {
                     return Err(
-                        format!("Снимки очищены, настройки удалены не полностью. {e}").into(),
+                        format!("Snapshots cleared, settings not fully removed. {e}").into(),
                     );
                 }
             }
@@ -67,7 +67,7 @@ impl Settings {
                 clean: *clean != 0,
             }),
             _ => Err(io::Error::other(
-                "Настройки повреждены или версия неизвестна",
+                "Settings are corrupt or the version is unknown",
             )),
         }
     }

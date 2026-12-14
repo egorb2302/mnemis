@@ -37,17 +37,17 @@ pub fn choose(owner: usize, save: bool) -> Result<Option<String>, String> {
     };
     if ok == 0 {
         if unsafe { CommDlgExtendedError() } != 0 {
-            return Err("Не удалось открыть диалог выбора файла".into());
+            return Err("Could not open the file dialog".into());
         }
         return Ok(None);
     }
     let len = name
         .iter()
         .position(|&n| n == 0)
-        .ok_or("Недопустимый путь")?;
-    let file = String::from_utf16(&name[..len]).map_err(|_| "Недопустимый путь")?;
+        .ok_or("Invalid path")?;
+    let file = String::from_utf16(&name[..len]).map_err(|_| "Invalid path")?;
     if !file.to_ascii_lowercase().ends_with(".json") || file.len() > 48000 {
-        return Err("Выбери файл .json с более коротким путём".into());
+        return Err("Choose a .json file with a shorter path".into());
     }
     Ok(Some(file))
 }

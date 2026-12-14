@@ -14,7 +14,7 @@ pub fn process_series(
     let h = s.view();
     let bounds = s.bounds();
     if from < bounds.0 || to > bounds.1 || !h.cards.contains_key(&key) {
-        return Err(io::Error::other("Запуск вне записи"));
+        return Err(io::Error::other("Run outside the recording"));
     }
     let (left, right) = h.interval(from, to)?;
     let mut previous: Option<&Tick> = None;
@@ -133,7 +133,7 @@ pub fn comparison(s: &Snapshot, key: &str) -> std::io::Result<Value> {
     } else {
         let (pid, born) = key
             .split_once('-')
-            .ok_or_else(|| io::Error::other("Некорректный экземпляр"))?;
+            .ok_or_else(|| io::Error::other("Invalid instance"))?;
         Some((
             pid.parse::<u32>().map_err(io::Error::other)?,
             born.parse::<u64>().map_err(io::Error::other)?,
@@ -151,7 +151,7 @@ pub fn comparison(s: &Snapshot, key: &str) -> std::io::Result<Value> {
         for &(k, v) in &t.rows {
             choices.entry(k).or_insert_with(|| {
                 format!(
-                    "{} · {} · +{:.1} с",
+                    "{} · {} · +{:.1} s",
                     h.cards[&k].name,
                     k.0,
                     (f.start - start) as f64 / 1e6
@@ -177,7 +177,7 @@ pub fn comparison(s: &Snapshot, key: &str) -> std::io::Result<Value> {
     }
     if choices.len() > 3000 {
         return Err(io::Error::other(
-            "Слишком много процессов для сравнения. Выбери более короткий снимок",
+            "Too many processes to compare. Choose a shorter snapshot",
         ));
     }
     let choices: Vec<_> = choices
@@ -258,10 +258,10 @@ pub fn render_sorted(
         "working" => |r| r.working_peak.map(|v| v as f64),
         "read" => |r| rate(r.bytes[0], r.io_us[0]),
         "write" => |r| rate(r.bytes[1], r.io_us[1]),
-        _ => return Err(io::Error::other("Неизвестный порядок сортировки")),
+        _ => return Err(io::Error::other("Unknown sort order")),
     };
     if collapsed.is_some_and(|ids| ids.len() > 1024 || ids.iter().any(|k| k.len() > 32)) {
-        return Err(io::Error::other("Слишком много свёрнутых ветвей"));
+        return Err(io::Error::other("Too many folded branches"));
     }
     let (first, last) = s.bounds();
     let all: Vec<_> = s
@@ -273,7 +273,7 @@ pub fn render_sorted(
         .collect();
     let (from, to) = if let Some(sec) = seconds {
         if !(1..=1200).contains(&sec) {
-            return Err(io::Error::other("Недопустимый масштаб"));
+            return Err(io::Error::other("Invalid scale"));
         }
         (
             all[all.partition_point(|v| *v < last.saturating_sub(sec))],
@@ -283,14 +283,12 @@ pub fn render_sorted(
         window.unwrap_or((first, last))
     };
     if from < first || to > last || from > to {
-        return Err(io::Error::other("Окно вне записи"));
+        return Err(io::Error::other("Window outside the recording"));
     }
     s.view().interval(from, to)?;
     let (a, b) = selection.unwrap_or((from, to));
     if a < from || b > to || a > b || search.len() > 512 || page > 4096 {
-        return Err(io::Error::other(
-            "Интервал или фильтр вне допустимых границ",
-        ));
+        return Err(io::Error::other("Interval or filter out of allowed bounds"));
     }
     let h = s.view();
     let (left, right) = h.interval(a, b)?;
@@ -415,7 +413,7 @@ pub fn render_sorted(
             "first":r.first_seen.map(offset),"last":r.last_seen.map(offset),
             "cpu":r.cpu.avg(),"seen":r.last_seen.map(|_|r.cpu.us as f64/1e6),
             "peak":r.peak,"read":rate(r.bytes[0],r.io_us[0]),"write":rate(r.bytes[1],r.io_us[1]),
-            "state":if r.samples==0 {"вне периода"}else{c.state(r.last_seen,right.frame.start,hi)}
+            "state":if r.samples==0 {"outside range"}else{c.state(r.last_seen,right.frame.start,hi)}
         })
     }).collect();
     Ok(

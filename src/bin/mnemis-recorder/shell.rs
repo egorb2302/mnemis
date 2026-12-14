@@ -97,23 +97,20 @@ impl Tray {
         d.uCallbackMessage = CALLBACK;
         d.hIcon = self.icons[settings.paused as usize];
         let state = if failed {
-            "Ошибка сохранения"
+            "Save failed"
         } else if settings.paused {
-            "Пауза"
+            "Paused"
         } else {
-            "Запись"
+            "Recording"
         };
         let key = if self.shortcut == 0 {
-            "через меню".into()
+            "via menu".into()
         } else {
             format!("Ctrl+Alt+F{}", self.shortcut)
         };
         fill(
             &mut d.szTip,
-            &format!(
-                "Mnemis · {state}\nПоследние {} с · {key}",
-                settings.duration
-            ),
+            &format!("Mnemis · {state}\nLast {} s · {key}", settings.duration),
         );
         unsafe { Shell_NotifyIconW(if add { NIM_ADD } else { NIM_MODIFY }, &d) != 0 }
     }
@@ -144,7 +141,7 @@ impl Tray {
                 ) == 0
             {
                 return Err(io::Error::other(
-                    "Сочетание занято. Выбери другое в меню или сохрани через трей.",
+                    "Shortcut is in use. Choose another one in the menu or save from the tray.",
                 ));
             }
             if self.shortcut != 0 {
@@ -183,10 +180,10 @@ impl Menu {
             }
             Ok(())
         };
-        add(STATUS, "Открыть Mnemis", 0)?;
+        add(STATUS, "Open Mnemis", 0)?;
         add(
             SAVE,
-            &format!("Сохранить последние {} с", s.duration),
+            &format!("Save last {} s", s.duration),
             if s.paused || app.recorder.queued() >= 3 || app.recorder.pending() {
                 MF_GRAYED
             } else {
@@ -194,24 +191,24 @@ impl Menu {
             },
         )?;
         if app.recorder.pending() {
-            add(RETRY, "Повторить сохранение", 0)?;
-            add(DISCARD, "Отказаться от повтора…", 0)?;
+            add(RETRY, "Retry save", 0)?;
+            add(DISCARD, "Skip retry…", 0)?;
         }
-        add(LAST, "Открыть последний снимок", 0)?;
+        add(LAST, "Open last snapshot", 0)?;
         add(0, "", MF_SEPARATOR)?;
         add(
             PAUSE,
             if s.paused {
-                "Продолжить запись"
+                "Resume recording"
             } else {
-                "Приостановить запись"
+                "Pause recording"
             },
             0,
         )?;
-        add(CLEAR, "Очистить живую историю…", 0)?;
+        add(CLEAR, "Clear live history…", 0)?;
         add(
             RESET,
-            "Удалить снимки и сбросить настройки…",
+            "Reset Mnemis…",
             if app.recorder.queued() > 0 {
                 MF_GRAYED
             } else {
@@ -222,7 +219,7 @@ impl Menu {
         for seconds in [30, 60, 120] {
             add(
                 seconds,
-                &format!("Сохранять {seconds} с"),
+                &format!("Capture {seconds} s"),
                 if s.duration == seconds as u64 {
                     MF_CHECKED
                 } else {
@@ -233,7 +230,7 @@ impl Menu {
         add(0, "", MF_SEPARATOR)?;
         for key in [8, 9, 10, 0] {
             let label = if key == 0 {
-                "Без горячей клавиши".into()
+                "No shortcut".into()
             } else {
                 format!("Ctrl+Alt+F{key}")
             };
@@ -248,7 +245,7 @@ impl Menu {
             )?
         }
         add(0, "", MF_SEPARATOR)?;
-        add(QUIT, "Выйти из Mnemis", 0)?;
+        add(QUIT, "Exit Mnemis", 0)?;
         Ok(menu)
     }
     pub fn show(self, hwnd: HWND) -> usize {

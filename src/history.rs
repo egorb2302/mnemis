@@ -37,7 +37,7 @@ impl History {
         let c = self
             .cards
             .get(&key)
-            .ok_or_else(|| std::io::Error::other("Запуск уже вне истории"))?;
+            .ok_or_else(|| std::io::Error::other("Run is no longer in the history"))?;
         if let Some(name) = value {
             if name.trim() != name
                 || name.is_empty()
@@ -45,12 +45,12 @@ impl History {
                 || name.chars().any(char::is_control)
             {
                 return Err(std::io::Error::other(
-                    "Метка должна содержать от 1 до 64 символов без управляющих знаков",
+                    "Label must contain 1 to 64 characters without control characters",
                 ));
             }
             if c.label.is_none() && self.cards.values().filter(|c| c.label.is_some()).count() >= 500
             {
-                return Err(std::io::Error::other("Достигнут предел в 500 меток"));
+                return Err(std::io::Error::other("Limit of 500 labels reached"));
             }
         }
         Ok(())
@@ -193,11 +193,11 @@ impl Card {
     }
     pub fn state(&self, at: Option<u64>, start: u64, end: u64) -> &'static str {
         if self.absent.is_some_and(|t| t <= end) {
-            "исчез"
+            "disappeared"
         } else if at.is_none_or(|t| t < start) {
-            "неясно"
+            "unknown"
         } else {
-            "виден"
+            "visible"
         }
     }
 }

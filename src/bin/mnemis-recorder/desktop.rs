@@ -13,7 +13,7 @@ use std::{
 };
 
 pub const POLL: u32 = WM_APP + 14;
-pub const WINDOW_FAILURE: &str = "Окно Mnemis недоступно. Проверь файлы сборки и WebView2 Runtime. Пауза, сохранение и выход доступны через трей.";
+pub const WINDOW_FAILURE: &str = "The Mnemis window is unavailable. Check the build files and the WebView2 Runtime. Pause, save, and exit are available from the tray.";
 pub fn available(path: &std::path::Path) -> bool {
     path.is_file()
         && (!cfg!(target_env = "gnu") || path.with_file_name("WebView2Loader.dll").is_file())
@@ -42,7 +42,7 @@ pub fn welcome(path: PathBuf) -> io::Result<bool> {
 }
 fn welcome_result(result: io::Result<bool>, success: bool) -> io::Result<bool> {
     if !success {
-        return Err(io::Error::other("Окно Mnemis завершилось с ошибкой"));
+        return Err(io::Error::other("The Mnemis window exited with an error"));
     }
     match result {
         Ok(true) => Ok(true),
@@ -169,7 +169,7 @@ pub fn dispatch(app: &mut App) {
     if call.at.elapsed() > Duration::from_secs(3) || call.session != app.recorder.session() {
         let _ = call
             .result
-            .send(Err("Сеанс изменился. Открой окно заново.".into()));
+            .send(Err("The session changed. Open the window again.".into()));
         return;
     }
     let _ = call
@@ -216,7 +216,7 @@ impl App {
             })?,
             Operation::ResetPrompt => {
                 if self.recorder.queued() > 0 {
-                    return Err("Сначала заверши очередь сохранений".into());
+                    return Err("Finish the save queue first".into());
                 }
                 if unsafe { PostMessageW(self.tray.hwnd, RESET_PROMPT, 0, 0) } == 0 {
                     return Err(io::Error::last_os_error().into());
@@ -225,10 +225,10 @@ impl App {
             Operation::Retry => self.recorder.retry_save()?,
             Operation::Enqueue(s) => {
                 if self.exit_after_save {
-                    return Err("Идёт завершение приложения".into());
+                    return Err("The app is shutting down".into());
                 }
                 if self.recorder.enqueue(s)? == Capture::RetryPending {
-                    return Err("Сначала повтори сохранение снимка с ошибкой".into());
+                    return Err("Retry the failed snapshot save first".into());
                 }
             }
             Operation::Label(session, key, value) => self.recorder.label(session, key, value)?,
@@ -291,13 +291,13 @@ impl Channel {
                 session: self.session.clone(),
                 at: Instant::now(),
             })
-            .map_err(|_| "Регистратор занят")?;
+            .map_err(|_| "Recorder is busy")?;
         if unsafe { PostMessageW(self.hwnd as HWND, POLL, 0, 0) } == 0 {
-            return Err("Окно регистратора закрыто".into());
+            return Err("Recorder window is closed".into());
         }
         receiver
             .recv_timeout(Duration::from_secs(4))
-            .map_err(|_| "Регистратор не отвечает")?
+            .map_err(|_| "Recorder is not responding")?
     }
     fn serve(
         mut self,
@@ -334,15 +334,15 @@ impl Channel {
         }
     }
     fn query(&mut self, q: &Value, welcome: bool) -> mnemis::library::Result<Value> {
-        let op = q["op"].as_str().ok_or("Нет операции")?;
+        let op = q["op"].as_str().ok_or("No operation")?;
         let source = q["source"].as_str().unwrap_or("");
         let revision = q["revision"].as_str().unwrap_or("");
         let bounds = if q["from"].is_null() && q["to"].is_null() {
             None
         } else {
             Some((
-                q["from"].as_u64().ok_or("Нет начала")?,
-                q["to"].as_u64().ok_or("Нет конца")?,
+                q["from"].as_u64().ok_or("Missing start")?,
+                q["to"].as_u64().ok_or("Missing end")?,
             ))
         };
         if welcome {
@@ -351,7 +351,7 @@ impl Channel {
                 "live" | "status" | "reportOpen" | "reportPage" | "reportClose"
             ) || (matches!(op, "open" | "inspect" | "series") && source == "demo"))
             {
-                return Err("Для этой операции сначала включи запись".into());
+                return Err("Start recording first for this operation".into());
             }
             return self.respond(
                 q,
@@ -366,8 +366,8 @@ impl Channel {
             );
         }
         let action = match op {
-            "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("Нет режима")?),
-            "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("Нет режима")?),
+            "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("No mode")?),
+            "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("No mode")?),
             "keep" | "compare" | "reportExport" | "reportOpen" | "reportPage" | "reportClose"
             | "reportSave" => Operation::Status,
             "live" => Operation::Preview,
@@ -375,16 +375,16 @@ impl Channel {
             "resetPrompt" => Operation::ResetPrompt,
             "status" | "list" | "annotate" | "delete" | "open" | "inspect" | "save" | "label"
             | "series" => Operation::Status,
-            "pause" => Operation::Pause(q["paused"].as_bool().ok_or("Не указано состояние")?),
+            "pause" => Operation::Pause(q["paused"].as_bool().ok_or("No state given")?),
             "duration" => match q["value"].as_u64() {
                 Some(v @ (30 | 60 | 120)) => Operation::Duration(v as usize),
-                _ => return Err("Недопустимый интервал".into()),
+                _ => return Err("Invalid interval".into()),
             },
             "shortcut" => match q["value"].as_u64() {
                 Some(v @ (0 | 8 | 9 | 10)) => Operation::Key(v as usize),
-                _ => return Err("Недопустимая клавиша".into()),
+                _ => return Err("Invalid key".into()),
             },
-            _ => return Err("Неизвестная команда".into()),
+            _ => return Err("Unknown command".into()),
         };
         let reply = self.control(action)?;
         self.respond(q, reply, op, source, revision, bounds)
@@ -406,23 +406,23 @@ impl Channel {
             }
             "reportExport" | "reportOpen" | "reportPage" | "reportSave" => {
                 let file = || -> mnemis::library::Result<PathBuf> {
-                    let path = PathBuf::from(q["file"].as_str().ok_or("Нет файла")?);
+                    let path = PathBuf::from(q["file"].as_str().ok_or("No file")?);
                     if !path.is_absolute()
                         || !path
                             .extension()
                             .is_some_and(|s| s.eq_ignore_ascii_case("json"))
                     {
-                        return Err("Выбери файл .json".into());
+                        return Err("Choose a .json file".into());
                     }
                     Ok(path)
                 };
                 if op == "reportExport" {
                     if source.is_empty() || source == "demo" || source != self.source {
-                        return Err("Открой сохранённый снимок".into());
+                        return Err("Open a saved snapshot".into());
                     }
-                    let s = self.cache.as_ref().ok_or("Снимок недоступен")?;
+                    let s = self.cache.as_ref().ok_or("Snapshot is unavailable")?;
                     if format!("{:032x}", s.id()) != revision {
-                        return Err("Обнови снимок".into());
+                        return Err("Refresh the snapshot".into());
                     }
                     let (a, b) = bounds.unwrap_or(s.bounds());
                     let bits = Library::open(&self.dir)?
@@ -435,17 +435,17 @@ impl Channel {
                 if op == "reportOpen" {
                     self.report = Some((mnemis::report::Report::read(&file()?)?, false, false));
                 }
-                let (report, own, written) = self.report.as_mut().ok_or("Сначала открой отчёт")?;
+                let (report, own, written) = self.report.as_mut().ok_or("Open a report first")?;
                 if op == "reportSave" {
                     if *written {
-                        return Err("Создай новый предпросмотр для следующего экспорта".into());
+                        return Err("Create a new preview for the next export".into());
                     }
                     if !*own {
-                        return Err("Внешний отчёт доступен только для чтения".into());
+                        return Err("An external report is read-only".into());
                     }
-                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    let active = self.active.lock().map_err(|_| "Session interrupted")?;
                     if !*active {
-                        return Err("Сеанс завершён".into());
+                        return Err("Session ended".into());
                     }
                     report.save(&file()?)?;
                     *written = true;
@@ -462,13 +462,13 @@ impl Channel {
                 let db = Library::open(&self.dir)?;
                 let mut pair = vec![];
                 for i in 0..2 {
-                    let id = q["ids"][i].as_str().ok_or("Выбери два снимка")?;
+                    let id = q["ids"][i].as_str().ok_or("Choose two snapshots")?;
                     let key = q["keys"][i].as_str().unwrap_or("");
                     pair.push(view::comparison(&db.load(id)?, key)?);
                 }
                 out["pair"] = json!(pair);
                 if serde_json::to_vec(&out)?.len() > wire::RESPONSE - 1024 {
-                    return Err("Слишком большой ответ для сравнения".into());
+                    return Err("Response too large for comparison".into());
                 }
                 return Ok(out);
             }
@@ -479,22 +479,21 @@ impl Channel {
                 let mut db = Library::open(&self.dir)?;
                 let search = q["search"].as_str().unwrap_or("");
                 if search.len() > 512 {
-                    return Err("Слишком длинный запрос".into());
+                    return Err("Query is too long".into());
                 }
                 if op != "list" {
-                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    let active = self.active.lock().map_err(|_| "Session interrupted")?;
                     if !*active {
-                        return Err("Сеанс завершён".into());
+                        return Err("Session ended".into());
                     }
                     if op == "keep" {
                         db.keep(source)?;
                     } else {
-                        let old = q["original"].as_str().ok_or("Нет исходного названия")?;
-                        let original_note =
-                            q["originalNote"].as_str().ok_or("Нет исходной заметки")?;
+                        let old = q["original"].as_str().ok_or("No original title")?;
+                        let original_note = q["originalNote"].as_str().ok_or("No original note")?;
                         if op == "delete" {
                             if q["confirm"].as_str() != Some(old) {
-                                return Err("Введи название снимка".into());
+                                return Err("Enter the snapshot title".into());
                             }
                             db.delete_checked(source, old, original_note)?;
                         } else {
@@ -502,8 +501,8 @@ impl Channel {
                                 source,
                                 old,
                                 original_note,
-                                q["title"].as_str().ok_or("Нет названия")?,
-                                q["note"].as_str().ok_or("Нет заметки")?,
+                                q["title"].as_str().ok_or("No title")?,
+                                q["note"].as_str().ok_or("No note")?,
                             )?;
                         }
                     }
@@ -548,7 +547,7 @@ impl Channel {
             }
             "inspect" | "save" | "label" | "series" => {
                 if self.source == "demo" && !matches!(op, "inspect" | "series") {
-                    return Err("Демо доступно только для просмотра".into());
+                    return Err("The demo is view-only".into());
                 }
                 if source.is_empty()
                     && self
@@ -558,13 +557,13 @@ impl Channel {
                 {
                     self.cache = self.previous.take();
                 }
-                let s = self.cache.as_ref().ok_or("Обнови историю")?;
+                let s = self.cache.as_ref().ok_or("Refresh the history")?;
                 if format!("{:032x}", s.id()) != revision || source != self.source {
-                    return Err("Интервал изменился. Обнови историю.".into());
+                    return Err("The interval changed. Refresh the history.".into());
                 }
                 if matches!(op, "label" | "series") {
-                    let raw = q["key"].as_str().ok_or("Не указан запуск")?;
-                    let (pid, born) = raw.split_once('-').ok_or("Неверный запуск")?;
+                    let raw = q["key"].as_str().ok_or("No run given")?;
+                    let (pid, born) = raw.split_once('-').ok_or("Invalid run")?;
                     let key = (pid.parse::<u32>()?, born.parse::<u64>()?);
                     if op == "series" {
                         let (a, b) = bounds.unwrap_or(s.bounds());
@@ -572,11 +571,11 @@ impl Channel {
                         return Ok(out);
                     }
                     let value: Option<String> =
-                        serde_json::from_value(q.get("value").ok_or("Нет метки")?.clone())?;
+                        serde_json::from_value(q.get("value").ok_or("No label")?.clone())?;
                     s.view().check_label(key, value.as_deref())?;
-                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    let active = self.active.lock().map_err(|_| "Session interrupted")?;
                     if !*active {
-                        return Err("Сеанс завершён".into());
+                        return Err("Session ended".into());
                     }
                     if source.is_empty() {
                         drop(active);
@@ -594,11 +593,11 @@ impl Channel {
                 }
                 if op == "save" {
                     if !self.source.is_empty() {
-                        return Err("Этот снимок уже сохранён".into());
+                        return Err("This snapshot is already saved".into());
                     }
                     let (a, b) = bounds.unwrap_or(s.bounds());
                     if a < s.bounds().0 || b > s.bounds().1 || a > b {
-                        return Err("Недопустимые границы".into());
+                        return Err("Invalid bounds".into());
                     }
                     if !self
                         .last_save
@@ -608,9 +607,9 @@ impl Channel {
                         self.last_save = Some((s.id(), Arc::new(s.view().freeze(a, b, None)?)));
                     }
                     let frozen = &self.last_save.as_ref().unwrap().1;
-                    let active = self.active.lock().map_err(|_| "Сеанс прерван")?;
+                    let active = self.active.lock().map_err(|_| "Session interrupted")?;
                     if !*active {
-                        return Err("Сеанс завершён".into());
+                        return Err("Session ended".into());
                     }
                     drop(active);
                     out["status"] = self.control(Operation::Enqueue(frozen.clone()))?.state;

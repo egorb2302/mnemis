@@ -11,8 +11,8 @@ fn past_state() {
     let c = &h.cards[&(2, 2)];
     assert_eq!(c.parent_at(1), None);
     assert_eq!(c.parent_at(S + 1), Some((1, 1)));
-    assert_eq!(c.state(Some(S), S, S + 1), "виден");
-    assert_eq!(c.state(Some(S), 2 * S, 2 * S + 1), "исчез");
+    assert_eq!(c.state(Some(S), S, S + 1), "visible");
+    assert_eq!(c.state(Some(S), 2 * S, 2 * S + 1), "disappeared");
 }
 #[test]
 fn memory_after_gap() {

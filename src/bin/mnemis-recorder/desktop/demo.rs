@@ -71,7 +71,7 @@ pub fn example() -> io::Result<Snapshot> {
         h.push(f, false)
     }
     let mut s = h.overview()?;
-    s.set_label((4100, epoch - 100000000), Some("Сборка".into()))?;
-    s.set_label((5200, epoch - 80000000), Some("Предпросмотр".into()))?;
+    s.set_label((4100, epoch - 100000000), Some("Build".into()))?;
+    s.set_label((5200, epoch - 80000000), Some("Preview".into()))?;
     Ok(s)
 }
