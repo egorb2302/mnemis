@@ -74,6 +74,116 @@ fn automatic_retention_preserves_manual_and_kept() -> Result<()> {
     Ok(())
 }
 #[test]
+fn automatic_rate_limit_and_manual_protection() -> Result<()> {
+    let dir = Temp::new();
+    let mut db = Library::open(&dir.0)?;
+    let snap = |id: u128| {
+        let mut s = fixture();
+        s.id = id;
+        s
+    };
+    db.save_auto(&snap(100), 1)?;
+    assert_eq!(
+        db.save_auto(&snap(101), 1).unwrap_err().to_string(),
+        "Automatic snapshot limit"
+    );
+    let manual = db.save(&snap(200), "Manual during limit")?;
+    db.load(&manual.id)?;
+    db.db.execute("DELETE FROM auto_rate", [])?;
+    for i in 102..108 {
+        db.save_auto(&snap(i), 1)?;
+        db.db.execute(
+            "UPDATE auto_rate SET stamp = stamp - ?1",
+            [301i64 * 10_000_000],
+        )?;
+    }
+    assert_eq!(
+        db.save_auto(&snap(109), 1).unwrap_err().to_string(),
+        "Automatic snapshot limit"
+    );
+    let manual = db.save(&snap(201), "Manual at hour quota")?;
+    db.load(&manual.id)?;
+    assert!(db.list()?.iter().any(|e| e.title == "Manual at hour quota"));
+    let now = utc();
+    db.db.execute("DELETE FROM auto_rate", [])?;
+    db.db.execute(
+        "INSERT INTO auto_rate VALUES (?1)",
+        [i64::try_from(now - 301 * 10_000_000)?],
+    )?;
+    db.save_auto(&snap(110), 1)?;
+    Ok(())
+}
+#[test]
+fn automatic_retention_enforces_count_size_and_age() -> Result<()> {
+    let dir = Temp::new();
+    let mut db = Library::open(&dir.0)?;
+    let now = utc();
+    let tx = db
+        .db
+        .transaction_with_behavior(TransactionBehavior::Immediate)?;
+    for i in 0..6u64 {
+        let id = format!("{i:032x}");
+        tx.execute(
+            "INSERT INTO incident VALUES (?1,?2,0,1,0,?3,zeroblob(32),1)",
+            params![
+                id,
+                i64::try_from(now - (10 - i) * 10_000_000)?,
+                (40u64 << 20) as i64
+            ],
+        )?;
+        tx.execute("INSERT INTO automatic(id,reasons) VALUES (?1,1)", [&id])?;
+        tx.execute("INSERT INTO metadata VALUES (?1,?2)", [&id, "auto"])?;
+    }
+    reserve_auto(&tx, now, 10 << 20, 128 << 20)?;
+    let (count, bytes): (u64, u64) = tx.query_row(
+        "SELECT count(*), coalesce(sum(bytes),0) FROM incident JOIN automatic USING(id) WHERE kept=0",
+        [],
+        |r| Ok((natural(r, 0)?, natural(r, 1)?)),
+    )?;
+    assert!(count <= 3, "{count}");
+    assert!(bytes <= (128 << 20) + (10 << 20), "{bytes}");
+    tx.execute("DELETE FROM auto_rate", [])?;
+    tx.execute("UPDATE incident SET captured=1", [])?;
+    tx.commit()?;
+    db.db.execute("DELETE FROM auto_rate", [])?;
+    db.save_auto(
+        &{
+            let mut s = fixture();
+            s.id = 999;
+            s
+        },
+        1,
+    )?;
+    let remaining = db.list()?.len();
+    assert_eq!(remaining, 1);
+    Ok(())
+}
+#[test]
+fn concurrent_writers_serialize_without_losing_snapshots() -> Result<()> {
+    let dir = Temp::new();
+    Library::open(&dir.0)?;
+    let handles: Vec<_> = (0..4)
+        .map(|i| {
+            let path = dir.0.clone();
+            std::thread::spawn(move || -> std::result::Result<(), String> {
+                let mut db = Library::open(&path).map_err(|e| e.to_string())?;
+                db.save(&fixture(), &format!("Concurrent {i}"))
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().unwrap()?;
+    }
+    let db = Library::open(&dir.0)?;
+    assert_eq!(db.list()?.len(), 4);
+    for entry in db.list()? {
+        db.load(&entry.id)?;
+    }
+    Ok(())
+}
+#[test]
 fn annotations_survive_restart_and_search_uses_local_labels() -> Result<()> {
     let dir = Temp::new();
     let mut db = Library::open(&dir.0)?;

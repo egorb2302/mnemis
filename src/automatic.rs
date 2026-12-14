@@ -80,6 +80,7 @@ struct Status {
     saved: u64,
     suppressed: u64,
     last: String,
+    last_code: String,
     pending: usize,
 }
 pub struct Auto {
@@ -114,15 +115,25 @@ impl Auto {
                             if save {
                                 status.saved += 1;
                                 status.last = format!("Saved · {reason}");
+                                status.last_code = "SAVED".into();
+                            } else if status.last_code.is_empty() {
+                                status.last_code = "UPDATED".into();
                             }
                         }
                         Err(e) => {
                             status.suppressed += 1;
-                            status.last = if e.to_string() == "Automatic snapshot limit" {
-                                "Suppressed by limit".into()
+                            if e.to_string() == "Automatic snapshot limit" {
+                                status.last = "Suppressed by limit".into();
+                                status.last_code = "LIMIT".into();
+                            } else if e.to_string().contains("Queue is full")
+                                || e.to_string().contains("Library limit")
+                            {
+                                status.last = format!("Suppressed · {e}");
+                                status.last_code = "STORE_FULL".into();
                             } else {
-                                "Automatic snapshot write error".into()
-                            };
+                                status.last = "Automatic snapshot write error".into();
+                                status.last_code = "WRITE_ERROR".into();
+                            }
                         }
                     }
                 }
@@ -145,6 +156,7 @@ impl Auto {
         } else {
             st.suppressed += 1;
             st.last = "Not enough room in the automatic snapshot buffer".into();
+            st.last_code = "QUEUE_FULL".into();
             false
         }
     }
@@ -209,7 +221,7 @@ impl Auto {
     }
     pub fn status(&self) -> serde_json::Value {
         let s = self.status.lock().unwrap();
-        serde_json::json!({"enabled":self.enabled,"saved":s.saved,"pending":s.pending,"suppressed":s.suppressed,"last":s.last,"active":names(self.detector.active)})
+        serde_json::json!({"enabled":self.enabled,"saved":s.saved,"pending":s.pending,"suppressed":s.suppressed,"last":s.last,"lastCode":s.last_code,"active":names(self.detector.active)})
     }
 }
 impl Drop for Auto {
@@ -272,6 +284,103 @@ mod tests {
         assert_eq!(
             db.auto_info(&entries[0].id).unwrap(),
             Some((5, true, false))
+        );
+        drop(db);
+        std::fs::remove_file(root.join("history.sqlite3")).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+    #[test]
+    fn automatic_capture_stays_off_until_opt_in_and_reports_suppression_codes() {
+        use crate::win::{Frame, uuid};
+        let root = std::env::temp_dir().join(format!("mnemis-off-{:x}", uuid().unwrap()));
+        let mut h = History::new().unwrap();
+        let mut auto = Auto::new(root.clone()).unwrap();
+        for i in 0..=20u64 {
+            h.push(
+                Frame {
+                    seq: i,
+                    start: i * 1_000_000,
+                    end: i * 1_000_000 + 100,
+                    utc: 10_000_000 * i,
+                    cores: 4,
+                    system: Some([i * 100, 0, 0]),
+                    ram: Some([2 << 30, 16 << 30, 90, 100]),
+                    ..Default::default()
+                },
+                false,
+            );
+            auto.observe(&h);
+        }
+        assert!(auto.current.is_none());
+        assert_eq!(auto.saved(), 0);
+        assert_eq!(auto.status()["enabled"], false);
+        drop(auto);
+        assert!(!root.exists());
+    }
+    #[test]
+    fn gap_resets_the_threshold_and_combined_reasons_are_kept() {
+        use crate::win::{Frame, uuid};
+        let gap_root = std::env::temp_dir().join(format!("mnemis-gap-{:x}", uuid().unwrap()));
+        let mut gap_history = History::new().unwrap();
+        let mut gap_auto = Auto::new(gap_root.clone()).unwrap();
+        gap_auto.enabled = true;
+        gap_auto.since = 0;
+        for i in 0..=19u64 {
+            let frame = Frame {
+                seq: i,
+                start: i * 1_000_000,
+                end: i * 1_000_000 + 100,
+                utc: 10_000_000 * i,
+                cores: 4,
+                system: Some([i * 100, 0, 0]),
+                ..Default::default()
+            };
+            gap_history.push(frame, i == 9);
+            gap_auto.observe(&gap_history);
+            if i < 19 {
+                assert!(gap_auto.current.is_none(), "{i}");
+            } else {
+                assert!(gap_auto.current.is_some());
+            }
+        }
+        drop(gap_auto);
+        let gap_db = Library::open(&gap_root).unwrap();
+        assert_eq!(gap_db.list().unwrap().len(), 1);
+        drop(gap_db);
+        std::fs::remove_file(gap_root.join("history.sqlite3")).unwrap();
+        std::fs::remove_dir(gap_root).unwrap();
+        let root = std::env::temp_dir().join(format!("mnemis-combined-{:x}", uuid().unwrap()));
+        let mut h = History::new().unwrap();
+        let mut auto = Auto::new(root.clone()).unwrap();
+        auto.enabled = true;
+        auto.since = 0;
+        for i in 0..=16u64 {
+            h.push(
+                Frame {
+                    seq: i,
+                    start: i * 1_000_000,
+                    end: i * 1_000_000 + 100,
+                    utc: 10_000_000 * i,
+                    cores: 4,
+                    system: Some([i * 100, 0, 0]),
+                    ram: Some([2 << 30, 16 << 30, 97, 100]),
+                    ..Default::default()
+                },
+                false,
+            );
+            auto.observe(&h);
+            if i == 10 {
+                assert!(auto.current.is_some());
+            }
+        }
+        assert_eq!(auto.detector.reasons, 5);
+        drop(auto);
+        let db = Library::open(&root).unwrap();
+        let entries = db.list().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            db.auto_info(&entries[0].id).unwrap(),
+            Some((5, false, false))
         );
         drop(db);
         std::fs::remove_file(root.join("history.sqlite3")).unwrap();

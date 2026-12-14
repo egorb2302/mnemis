@@ -1,4 +1,5 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
+import { formatNumber, translate, type Lang, unit } from "./i18n";
 const labels = {
   cpu: "CPU",
   private: "Private memory",
@@ -17,10 +18,14 @@ export type Series = { samples: Point[]; children: string[]; count: number };
 export function ProcessChart({
   series,
   select,
+  lang = "en",
 }: {
   series: Series;
   select: (a: number, b: number) => void;
+  lang?: Lang;
 }) {
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
   const [metric, setMetric] = useState<Metric>("cpu");
   const p = series.samples;
   const [cursor, setCursor] = useState(p.length - 1);
@@ -29,9 +34,12 @@ export function ProcessChart({
   const fmt = (v: number | null) =>
     v == null
       ? "—"
-      : (v / (memory ? 1048576 : 1)).toLocaleString("en-US", {
-          maximumFractionDigits: 2,
-        }) + (memory ? " MiB" : metric === "cpu" ? "%" : " MiB/s");
+      : formatNumber(lang, v / (memory ? 1048576 : 1), 2) +
+        (memory
+          ? " " + unit(lang, "MiB")
+          : metric === "cpu"
+            ? "%"
+            : " " + unit(lang, "MiB") + "/" + unit(lang, "s"));
   const values = p.flatMap((x) => x[metric] ?? []);
   const max = Math.max(...values, 0) || 1;
   const x = (t: Point) =>
@@ -52,20 +60,20 @@ export function ProcessChart({
   return (
     <section className="processChart">
       <select
-        aria-label="Process metric"
+        aria-label={t("Process metric")}
         value={metric}
         onChange={(e) => setMetric(e.target.value as Metric)}
       >
         {Object.entries(labels).map(([k, name]) => (
           <option key={k} value={k}>
-            {name}
+            {t(name)}
           </option>
         ))}
       </select>
       <svg
         viewBox="0 0 320 100"
         role="img"
-        aria-label={labels[metric] + " and the process visibility strip"}
+        aria-label={t(labels[metric]) + " · process visibility"}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           const target = ((e.clientX - box.left) * 320) / box.width;
@@ -94,7 +102,7 @@ export function ProcessChart({
         />
       </svg>
       <input
-        aria-label="Process sample"
+        aria-label={t("Process sample")}
         type="range"
         min={0}
         max={p.length - 1}
@@ -102,36 +110,38 @@ export function ProcessChart({
         onChange={(e) => setCursor(Number(e.target.value))}
       />
       <b>
-        +{now.seconds.toFixed(1)} s · {fmt(now[metric])}
+        +{now.seconds.toFixed(1)} {unit(lang, "s")} · {fmt(now[metric])}
       </b>
       <small>
         {!now.present
-          ? "Process was not observed"
+          ? t("Process was not observed")
           : now[metric] == null
             ? memory
-              ? "Memory unavailable"
-              : "No comparable counter pair"
-            : "Process is visible"}{" "}
-        · the strip below shows visibility
+              ? t("Memory unavailable")
+              : t("No comparable counter pair")
+            : t("Process is visible")}{" "}
+        · {t("the strip below shows visibility")}
       </small>
       {values.length > 0 && (
         <small>
-          Min. {fmt(Math.min(...values))} · Max. {fmt(Math.max(...values))}
+          {t("Min.")} {fmt(Math.min(...values))} · {t("Max.")}{" "}
+          {fmt(Math.max(...values))}
         </small>
       )}
       {seen.length > 0 && (
         <button onClick={() => select(seen[0].seq, seen[seen.length - 1].seq)}>
-          Show observation period
+          {t("Show observation period")}
         </button>
       )}
       {series.count > 0 && (
         <details>
-          <summary>Direct children · {series.count}</summary>
+          <summary>
+            {t("Direct children · {n}", { n: series.count })}
+          </summary>
           {series.children.map((name, i) => (
             <p key={i}>{name}</p>
           ))}
-          {series.count > 50 &&
-            "The first 50. The rest are available in the tree."}
+          {series.count > 50 && t("The first 50. The rest are available in the tree.")}
         </details>
       )}
     </section>

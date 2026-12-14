@@ -1,0 +1,94 @@
+﻿# Mnemis static site
+
+Offline static product site for Mnemis 0.3.0 plus three interactive demos built from deterministic synthetic data. No deployment step, no CDN, no analytics, no external fonts or scripts. Everything is prepared locally and works from `file://`.
+
+## Source layout
+
+| Path | Purpose |
+| --- | --- |
+| `site/build.mjs` | Build script. Generates fixtures, runs the viewer build if missing, copies assets, inlines fonts, writes `site/dist/` |
+| `site/generate-demos.mjs` | Deterministic synthetic datasets in Mnemis report format v1. Validates each dataset with the strict parser in `viewer/src/strict.ts` |
+| `site/demos/data/*.mnemis.json` | Generated report fixtures (`build-spike`, `memory-growth`, `missing-data`) |
+| `site/src/index.html` | Landing page template and copy |
+| `site/src/landing.css`, `site/src/landing.js` | Landing styles, preloader, header, mobile menu, hero tape, FAQ, copy button |
+| `site/src/demo.html` | Shared demo page template |
+| `site/src/demo.css`, `site/src/demo.js` | Shared demo app: timeline scrubber, presence lanes, process table, inspector, question flow |
+| `site/src/demo-config.mjs` | Demo titles, questions, options, answer keys, hints, explanations, limitations |
+| `site/src/og.html`, `site/src/make-og.mjs` | Source for the 1200x630 Open Graph card and one-off PNG generator |
+| `site/assets/` | Real screenshots copied from `.impeccable/shots/` (`app-history.png`, `app-welcome.png`, `app-960.png`), `og.png`, `favicon.svg` |
+| `site/tests/site.mjs` | Playwright-core Edge checks against the built files |
+| `site/dist/` | Build output (generated) |
+| `site/shots/` | Screenshots written by the test run (generated) |
+
+## Build
+
+From the repository root (Bun available through `. .\dev.ps1`):
+
+```powershell
+. .\dev.ps1
+bun site/build.mjs
+```
+
+Or from the `site` directory:
+
+```powershell
+bun build.mjs
+```
+
+The build:
+
+1. Creates the `site/node_modules` junction to `../web/node_modules` when it is missing, following `viewer/build.mjs`.
+2. Runs `bun viewer/build.mjs` from the repository root if `viewer/dist/viewer.html` is missing.
+3. Generates and strictly validates the three synthetic report fixtures in `site/demos/data/`.
+4. Cleans and recreates `site/dist/`:
+   - `index.html` (landing page)
+   - `viewer.html` (copy of `viewer/dist/viewer.html`)
+   - `demos/build-spike.html`, `demos/memory-growth.html`, `demos/missing-data.html`
+   - `demos/data/*.mnemis.json` (downloadable synthetic reports)
+   - `assets/fonts.css` (Schibsted Grotesk and Martian Mono embedded as base64 data URLs), `assets/landing.css`, `assets/landing.js`, `assets/demo.css`, `assets/demo.js`, `assets/shots/*.png`, `assets/og.png`, `assets/favicon.svg`
+   - `docs/README.md` (local copy of the repository README)
+5. Embeds the hero tape data (from the app's built-in demo generator in `src/bin/mnemis-recorder/desktop/demo.rs`) and each report fixture into its HTML page. No runtime fetch is needed and no page makes an external request.
+
+To regenerate only the Open Graph image after changing `src/og.html` (needs Edge and `web/node_modules`):
+
+```powershell
+node site/src/make-og.mjs
+```
+
+To regenerate and validate only the fixtures:
+
+```powershell
+. .\dev.ps1
+bun site/generate-demos.mjs
+```
+
+## Tests
+
+After building:
+
+```powershell
+. .\dev.ps1
+node site/tests/site.mjs
+```
+
+The test resolves `playwright-core` from `web/node_modules` and launches Microsoft Edge headless. It opens the built pages over `file://` and checks:
+
+- zero page errors and zero external requests (only `file:`, `data:`, and `blob:` allowed)
+- custom scrollbar CSS and `scrollbar-color: auto` on `html`
+- meta description, Open Graph and Twitter tags, favicon
+- landing sections, verified measurement numbers, limitations, download notes, documentation links, demo links, viewer link
+- real screenshots load (`app-history.png`, `app-welcome.png`, `app-960.png`)
+- hero fits 100svh at 1440x900, timeline scrubbing updates the live readout, keycap snap works, header backs on scroll, FAQ opens and closes, mobile burger menu opens and closes with Escape
+- no horizontal overflow at 320, 360, 375, 480, 640, 768, 900, 1024, 1280, and 1440 px
+- each demo: synthetic data label, question, hint reveal, timeline scrub, gap note for missing data, process table modes and sorting, process inspector, limitations, wrong answer rejected, correct answer accepted with explanation, viewer and fixture links resolve, fixture copies match
+- standalone viewer validates a demo fixture in a Web Worker without external requests
+- `prefers-reduced-motion` hides the preloader and disables transitions
+
+Screenshots are written to `site/shots/`: `landing-1440.png`, `landing-full.png`, `landing-375.png`, `landing-full-375.png`, `landing-menu-375.png`, `demo-<slug>-1440.png`, `demo-<slug>-full.png`, `demo-<slug>-375.png`.
+
+## Notes
+
+- The site is offline by construction. External anchors (GitHub, repository docs) are plain links and are not requested by any page.
+- The download section does not link to a hosted binary. It describes the local portable archive pattern `target/Mnemis-*.zip`, the `.\portable.ps1` command, and links to the GitHub repository and releases page.
+- The three demo fixtures are synthetic data only. They are validated by importing `parseReport` from `viewer/src/strict.ts` under Bun.
+- Ignored entries: `/site/node_modules/`, `/site/dist/`, `/site/shots/`.

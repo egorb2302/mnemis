@@ -14,6 +14,15 @@ fn main() {
 }
 fn run() -> mnemis::library::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "run") {
+        match mnemis::launcher::run_cli(&args[1..]) {
+            Ok(code) => std::process::exit(code),
+            Err(message) => {
+                eprintln!("Mnemis · {message}");
+                std::process::exit(2)
+            }
+        }
+    }
     let suite = args.first().is_some_and(|s| s == "suite");
     if commands::dispatch(&args)? {
         return Ok(());
@@ -29,14 +38,14 @@ fn run() -> mnemis::library::Result<()> {
         {
             Some(&args[2])
         }
-        _ => return Err(commands::HELP.into()),
+        _ => return Err(commands::help().into()),
     };
     let seconds = if suite {
         151
     } else {
         args.first()
             .map_or(Ok(15), |s| s.parse::<u64>())
-            .map_err(|_| io::Error::other(commands::HELP))?
+            .map_err(|_| io::Error::other(commands::help()))?
     };
     if !(1..=86400).contains(&seconds) {
         return Err("Duration must be 1 to 86400 seconds".into());
@@ -68,13 +77,22 @@ fn run() -> mnemis::library::Result<()> {
             "tick start_us scan_us open_us rows unknown memory_missing io_missing session_errors incomplete handles private_bytes cpu100ns cores utc"
         )
     } else {
+        let lang = mnemis::i18n::current_language();
         println!(
-            "Mnemis  /  Recording the current session for {seconds} s  /  1 sample per second  /  {}",
-            if auto.is_some() {
-                "With saving"
-            } else {
-                "In memory"
-            }
+            "{}",
+            mnemis::i18n::tr(lang, "cli.record_header")
+                .replace("{seconds}", &seconds.to_string())
+                .replace(
+                    "{mode}",
+                    mnemis::i18n::tr(
+                        lang,
+                        if auto.is_some() {
+                            "cli.mode_saving"
+                        } else {
+                            "cli.mode_in_memory"
+                        }
+                    )
+                )
         )
     }
     while seq <= seconds {

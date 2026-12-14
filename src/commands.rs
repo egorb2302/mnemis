@@ -1,27 +1,33 @@
 use crate::show;
+use mnemis::i18n::{current_language, tr};
 use mnemis::{
     history::History,
     library::{Library, Result},
     snapshot::Snapshot,
 };
 use std::io::{self, Write};
-pub const HELP: &str = "mnemis [seconds] [--inspect | --save TITLE]\nmnemis list [search]\nmnemis open ID [--inspect]\nmnemis delete ID TITLE\nmnemis export ID FILE.json [FROM TO]\nmnemis report FILE.json [INTERVAL_NUMBER]";
+pub fn help() -> &'static str {
+    tr(current_language(), "cli.help")
+}
 pub fn save(s: &Snapshot, title: &str) -> Result<()> {
+    let lang = current_language();
     let receipt = Library::local()?.save(s, title)?;
     println!(
-        "Saved  {}  ·  {} KiB  ·  {}",
-        receipt.id,
-        receipt.bytes.div_ceil(1024),
-        title
+        "{}",
+        tr(lang, "cli.saved")
+            .replace("{id}", &receipt.id)
+            .replace("{kib}", &receipt.bytes.div_ceil(1024).to_string())
+            .replace("{title}", title)
     );
     if receipt.warning {
-        println!("Library is at least 80% full. Limit 512 MiB.")
+        println!("{}", tr(lang, "cli.library80"))
     }
     Ok(())
 }
 pub fn dispatch(args: &[String]) -> Result<bool> {
+    let lang = current_language();
     match args.first().map(String::as_str) {
-        Some("-h" | "--help") => println!("{HELP}"),
+        Some("-h" | "--help") => println!("{}", tr(lang, "cli.help")),
         Some("export") if matches!(args.len(), 3 | 5) => {
             let db = Library::local()?;
             let s = db.load(&args[1])?;
@@ -33,12 +39,10 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let bits = db.auto_info(&args[1])?.map_or(0, |v| v.0);
             let report = mnemis::report::Report::project(&s, a, b, bits)?;
             if !args[2].to_lowercase().ends_with(".json") {
-                return Err("Choose a .json file".into());
+                return Err(tr(lang, "cli.report_missing").into());
             }
             report.save(std::path::Path::new(&args[2]))?;
-            println!(
-                "Local copy created without original names. Relative time, tree, and load are preserved."
-            );
+            println!("{}", tr(lang, "cli.export_done"));
         }
         Some("report") if matches!(args.len(), 2 | 3) => {
             let report = mnemis::report::Report::read(std::path::Path::new(&args[1]))?;
@@ -70,7 +74,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 );
             }
             if !found {
-                println!("No matching snapshots. To record, run mnemis 15 --save Measurement")
+                println!("{}", tr(lang, "cli.no_matches"))
             }
         }
         Some("open") if args.len() == 2 || (args.len() == 3 && args[2] == "--inspect") => {
@@ -84,7 +88,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         }
         Some("delete") if args.len() >= 3 => {
             Library::local()?.delete(&args[1], &args[2..].join(" "))?;
-            println!("Snapshot deleted")
+            println!("{}", tr(lang, "cli.deleted"))
         }
         _ => return Ok(false),
     }
@@ -101,11 +105,12 @@ fn command(h: &History, line: &str, first: u64, last: u64, can_save: bool) -> Re
         words.next();
     }
     let mut number = || words.next().and_then(|x| x.parse::<u64>().ok());
+    let lang = current_language();
     let (Some(a), Some(b)) = (number(), number()) else {
-        return Err("Enter the start and end in seconds".into());
+        return Err(tr(lang, "cli.interval_prompt").into());
     };
     if a < first || a > b || b > last {
-        return Err("Interval outside the recording".into());
+        return Err(tr(lang, "cli.outside").into());
     }
     let text = words.collect::<Vec<_>>().join(" ");
     if writing {
@@ -116,12 +121,21 @@ fn command(h: &History, line: &str, first: u64, last: u64, can_save: bool) -> Re
     Ok(())
 }
 pub fn inspect(h: &History, first: u64, last: u64, can_save: bool) -> io::Result<()> {
+    let lang = current_language();
     if can_save {
-        println!("Save a range  ·  save {first} {last} Title\nLast 120 s  ·  recent Title")
+        println!(
+            "{}",
+            tr(lang, "cli.save_range")
+                .replace("{first}", &first.to_string())
+                .replace("{last}", &last.to_string())
+        )
     }
     loop {
         print!(
-            "\nStart and end in seconds ({first}–{last}), optionally a name or PID. Enter to exit\n> "
+            "{}",
+            tr(lang, "cli.inspect_prompt")
+                .replace("{first}", &first.to_string())
+                .replace("{last}", &last.to_string())
         );
         io::stdout().flush()?;
         let mut line = String::new();

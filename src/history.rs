@@ -33,21 +33,25 @@ pub fn span(a: u64, b: u64) -> Option<u64> {
     b.checked_sub(a).filter(|v| (1..=2500000).contains(v))
 }
 impl History {
+    pub fn check_label_value(name: &str) -> std::io::Result<()> {
+        if name.trim() != name
+            || name.is_empty()
+            || name.chars().count() > 64
+            || name.chars().any(char::is_control)
+        {
+            return Err(std::io::Error::other(
+                "Label must contain 1 to 64 characters without control characters",
+            ));
+        }
+        Ok(())
+    }
     pub fn check_label(&self, key: Key, value: Option<&str>) -> std::io::Result<()> {
         let c = self
             .cards
             .get(&key)
             .ok_or_else(|| std::io::Error::other("Run is no longer in the history"))?;
         if let Some(name) = value {
-            if name.trim() != name
-                || name.is_empty()
-                || name.chars().count() > 64
-                || name.chars().any(char::is_control)
-            {
-                return Err(std::io::Error::other(
-                    "Label must contain 1 to 64 characters without control characters",
-                ));
-            }
+            Self::check_label_value(name)?;
             if c.label.is_none() && self.cards.values().filter(|c| c.label.is_some()).count() >= 500
             {
                 return Err(std::io::Error::other("Limit of 500 labels reached"));

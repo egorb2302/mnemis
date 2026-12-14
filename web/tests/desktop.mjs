@@ -27,7 +27,8 @@ const replies = createInterface({ input: rust.stdout })[Symbol.asyncIterator]();
 const failed = [];
 let wait = false,
   release,
-  live = false;
+  live = false,
+  lost = false;
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
   page.setDefaultTimeout(180000);
@@ -48,6 +49,11 @@ try {
     if (payload.op === "reportOpen")
       payload.file = resolve("tests/sample.mnemis.json");
     calls.push(payload);
+    if (lost)
+      return {
+        code: "CONNECTION_LOST",
+        error: "Lost connection to the recorder. Start it again.",
+      };
     if (wait) await new Promise((resolve) => (release = resolve));
     rust.stdin.write(JSON.stringify(payload) + "\n");
     for (;;) {
@@ -154,6 +160,17 @@ try {
   release();
   await page.getByRole("alert").waitFor({ state: "detached" });
   await page.getByText("Recording", { exact: true }).waitFor();
+  lost = true;
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "Lost connection to the recorder" })
+    .waitFor();
+  await page.getByText("No connection", { exact: true }).waitFor();
+  assert.ok(await page.getByTitle("Pause").isDisabled());
+  lost = false;
+  await page.getByRole("alert").waitFor({ state: "detached" });
+  await page.getByText("Recording", { exact: true }).waitFor();
+  assert.ok(await page.getByTitle("Pause").isEnabled());
   assert.ok(calls.some((q) => q.op === "inspect" && q.to - q.from === 1));
   assert.ok(
     calls.every((q) =>

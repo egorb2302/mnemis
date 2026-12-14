@@ -7,3 +7,11 @@
 /web/dist/
 
 /.impeccable/shots/
+
+/viewer/node_modules/
+/viewer/dist/
+/viewer/tests/tmp/
+
+/site/node_modules/
+/site/dist/
+/site/shots/

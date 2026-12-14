@@ -1,0 +1,463 @@
+export type Lang = "en" | "ru";
+export const localeOf = (lang: Lang) => (lang === "ru" ? "ru-RU" : "en-US");
+export const unit = (lang: Lang, value: string) =>
+  lang === "ru"
+    ? ({ s: "с", MiB: "МиБ", GiB: "ГиБ", KiB: "КиБ", pp: "п.п." }[value] ?? value)
+    : value;
+export function formatNumber(
+  lang: Lang,
+  v: number | null,
+  digits = 1,
+  fallback = "—",
+) {
+  return v == null
+    ? fallback
+    : v.toLocaleString(localeOf(lang), { maximumFractionDigits: digits });
+}
+export function memory(lang: Lang, n: number | null) {
+  if (n == null) return "—";
+  return n >= 2 ** 30
+    ? formatNumber(lang, n / 2 ** 30, 2) + " " + unit(lang, "GiB")
+    : formatNumber(lang, n / 2 ** 20, 1) + " " + unit(lang, "MiB");
+}
+
+const ru: Record<string, string> = {
+  "CPU contribution": "Вклад CPU",
+  "Average CPU": "Средний CPU",
+  "Peak private memory": "Пик частной памяти",
+  "Peak working set": "Пик рабочего набора",
+  Read: "Чтение",
+  Write: "Запись",
+  "System CPU": "CPU системы",
+  "Available memory": "Доступная память",
+  "Committed memory": "Выделенная память",
+  "I/O": "В/В",
+  "Sample table · {n}": "Таблица замеров · {n}",
+  "Minimum and maximum in the selection": "Минимум и максимум в выделении",
+  Metric: "Метрика",
+  "Min.": "Мин.",
+  "Max.": "Макс.",
+  Samples: "Замеры",
+  "Values over time · rates refer to the previous pair of samples":
+    "Значения по времени · скорости относятся к предыдущей паре замеров",
+  Time: "Время",
+  Gap: "Пробел",
+  Earlier: "Раньше",
+  Later: "Позже",
+  "Start of the visible range": "Начало видимого диапазона",
+  "Zoom out": "Уменьшить",
+  "Zoom in": "Приблизить",
+  "All history": "Вся история",
+  "Which processes were running during the slowdown?":
+    "Какие процессы работали во время замедления?",
+  "Look at the last 20 minutes of computer activity. After a slowdown, press Ctrl + Alt + F8 once the computer responds again. Up to two minutes before the press are saved.":
+    "Смотрите последние 20 минут работы компьютера. После замедления нажмите Ctrl + Alt + F8, когда компьютер снова начнёт отвечать. Сохраняются до двух минут до нажатия.",
+  "What stays on the computer": "Что остаётся на компьютере",
+  "Every second, Mnemis collects process names, PIDs, start times, parent relationships, CPU load, memory, and I/O counters. Live history is kept in memory for up to 20 minutes. It is cleared on exit.":
+    "Раз в секунду Mnemis собирает имена процессов, PID, время запуска, связи с родителями, загрузку CPU, память и счётчики ввода-вывода. Живая история хранится в памяти до 20 минут. При выходе она очищается.",
+  "Snapshots with titles, labels, and notes are stored locally in %LOCALAPPDATA%\\Mnemis until deleted. File contents and command arguments are not collected.":
+    "Снимки с названиями, метками и заметками хранятся локально в %LOCALAPPDATA%\\Mnemis до удаления. Содержимое файлов и аргументы команд не собираются.",
+  "Recording starts after consent and turns on at each manual launch, honoring the paused state. Autostart is off. Closing the window leaves the recorder in the tray.":
+    "Запись начинается после согласия и включается при каждом ручном запуске с учётом паузы. Автозапуск выключен. Закрытие окна оставляет регистратор в трее.",
+  "Start recording": "Начать запись",
+  "Explore the demo": "Разобрать пример",
+  "View report…": "Просмотреть отчёт…",
+  "The demo runs without recording. To exit, close the window.":
+    "Пример работает без записи. Чтобы выйти, закройте окно.",
+  History: "История",
+  Saved: "Сохранённое",
+  Settings: "Настройки",
+  "No connection": "Нет связи",
+  Connecting: "Подключение",
+  "No new samples": "Нет новых замеров",
+  Paused: "Пауза",
+  Recording: "Запись",
+  "Demo · recording off": "Пример · запись выключена",
+  "Resume recording": "Продолжить запись",
+  Pause: "Пауза",
+  "Resume recording to get data": "Продолжите запись, чтобы получить данные",
+  "Waiting for the first samples…": "Ждём первые замеры…",
+  "The shortcut is unavailable. Save from the tray or choose another combination.":
+    "Сочетание недоступно. Сохраните из трея или выберите другое.",
+  "No new samples for more than 3 seconds. ": "Нет новых замеров больше 3 секунд. ",
+  "No CPU readings for three polls. ": "Нет показаний CPU три опроса подряд. ",
+  "No memory readings for three polls. ": "Нет показаний памяти три опроса подряд. ",
+  "The memory limit shortened the history to {n} s.":
+    "Лимит памяти сократил историю до {n} с.",
+  "The queue stopped ({n}). {failure}": "Очередь остановлена ({n}). {failure}",
+  "Retry recording": "Повторить запись",
+  "Saving · snapshots left in the queue {n}": "Сохранение · снимков в очереди {n}",
+  "Live history": "Живая история",
+  "History view": "Просмотр истории",
+  "Recording paused": "Запись на паузе",
+  "Latest data": "Последние данные",
+  "Collecting data": "Сбор данных",
+  "Export selection": "Экспорт выделения",
+  "Whole snapshot": "Весь снимок",
+  "Back to start": "К началу",
+  "Back to recording": "К записи",
+  Save: "Сохранить",
+  "Which of the two runner.exe runs disappeared before the end of the recording?":
+    "Какой из двух запусков runner.exe завершился до конца записи?",
+  "«Build» disappeared between seconds 32 and 33. Its child worker.exe was running during the CPU peak. «Preview» remained visible.":
+    "«Build» завершился между секундами 32 и 33. Его дочерний worker.exe работал во время пика CPU. «Preview» оставался видимым.",
+  "Show answer": "Показать ответ",
+  "System CPU peak": "Пик CPU системы",
+  "busiest: {name} at {n}% average": "самый активный: {name}, в среднем {n}%",
+  "No process readings in the selection": "В выделении нет показаний процессов",
+  Average: "Среднее",
+  Duration: "Длительность",
+  Gaps: "Пробелы",
+  Coverage: "Покрытие",
+  no: "нет",
+  Processes: "Процессы",
+  "CPU average": "Средний CPU",
+  "Gaps · {n}": "Пробелы · {n}",
+  "Jump to CPU peak": "К пику CPU",
+  "Whole interval": "Весь интервал",
+  "Data coverage · {n} samples": "Покрытие данных · {n} замеров",
+  " · Some limits apply": " · Есть ограничения",
+  "Available RAM": "Доступная RAM",
+  commit: "фиксация",
+  "I/O · sample pairs": "В/В · пары замеров",
+  "With incomplete data": "С неполными данными",
+  "Incomplete process lists": "Неполные списки процессов",
+  "Run could not be distinguished": "Запуск не удалось различить",
+  "Session detection errors": "Ошибки определения сеанса",
+  "History gaps": "Пробелы истории",
+  "Memory is measured in individual frames. A rate requires two adjacent samples without a gap. CPU counts only the time that overlaps the selection. Errors are counted at every poll, so one process can be counted several times. A dash means no data.":
+    "Память измеряется в отдельных кадрах. Для скорости нужны два соседних замера без пробела. CPU учитывает только время, пересекающееся с выделением. Ошибки считаются при каждом опросе, поэтому один процесс может учитываться несколько раз. Прочерк означает отсутствие данных.",
+  "What happened during the selection": "Что произошло за выделение",
+  "Show on the chart": "Показать на графике",
+  "Run contribution over the whole interval · {n}":
+    "Вклад запусков за весь интервал · {n}",
+  Run: "Запуск",
+  "CPU, pp": "CPU, п.п.",
+  "Coverage from": "Покрытие от",
+  "Peak private": "Пик частной",
+  Unlabeled: "Без метки",
+  "CPU contribution is calculated from the available samples over the whole interval. Coverage is shown for the member with the least observed time. Below 80% coverage the comparison is unreliable. * The membership changed. † Only part of the data is available. The search below affects only process rows.":
+    "Вклад CPU считается по доступным замерам за весь интервал. Покрытие показано для участника с наименьшим наблюдаемым временем. При покрытии ниже 80% сравнение ненадёжно. * Состав группы менялся. † Доступна только часть данных. Поиск ниже влияет только на строки процессов.",
+  "Processes found": "Найдено процессов",
+  "Over the interval": "За период",
+  "At a point": "В точке",
+  List: "Список",
+  Tree: "Дерево",
+  "Sort processes by descending value": "Сортировать процессы по убыванию значения",
+  "Name, PID, or label": "Имя, PID или метка",
+  "At a point · {time}. The table shows the last sample of the selection. The panel and summaries cover the whole interval.":
+    "В точке · {time}. Таблица показывает последний замер выделения. Панель и сводки относятся ко всему интервалу.",
+  Process: "Процесс",
+  "CPU avg.": "CPU ср.",
+  "Peak WS": "Пик WS",
+  "Working set": "Рабочий набор",
+  Private: "Частная",
+  "Start UTC": "Запуск UTC",
+  "Visible, s": "Видно, с",
+  State: "Состояние",
+  "No matching processes": "Подходящих процессов нет",
+  "Only instances observed at the selected point are shown.":
+    "Показаны только экземпляры, наблюдавшиеся в выбранной точке.",
+  "Branches are ordered by the largest value inside the branch. Parents outside the selection are shown in gray.":
+    "Ветви упорядочены по наибольшему значению внутри ветви. Родители вне выделения показаны серым.",
+  "Descending · {order}. Rows without a value are shown last.":
+    "По убыванию · {order}. Строки без значения показаны в конце.",
+  "* I/O is calculated from the available processes.":
+    "* В/В считается по доступным процессам.",
+  "Compare · {n}/2": "Сравнить · {n}/2",
+  "{count} snapshots · {used} of 512 MiB": "{count} снимков · {used} из 512 МиБ",
+  "Library sort": "Сортировка библиотеки",
+  "Newest first": "Сначала новые",
+  "Largest first": "Сначала крупные",
+  "Title, label, note": "Название, метка, заметка",
+  "Nothing found": "Ничего не найдено",
+  "Save an interval in History or from the tray menu":
+    "Сохраните интервал в истории или из меню трея",
+  Keep: "Оставить",
+  Properties: "Свойства",
+  "Comparison A and B": "Сравнение A и B",
+  Alignment: "Привязка",
+  "From start": "От начала",
+  "From marker": "От метки",
+  "Common interval": "Общий интервал",
+  Close: "Закрыть",
+  "The logical CPU count or RAM size changed. Account for the difference in resources.":
+    "Изменилось число логических CPU или объём RAM. Учтите разницу ресурсов.",
+  "No common part. Change the alignment or choose other snapshots.":
+    "Общей части нет. Измените привязку или выберите другие снимки.",
+  "Common interval on the full scale": "Общий интервал на полной шкале",
+  "System CPU, 0 to 100 percent": "CPU системы, от 0 до 100 процентов",
+  "Choose a process manually": "Выберите процесс вручную",
+  "Cursor · {t} s": "Курсор · {t} с",
+  "Start · {t} s": "Начало · {t} с",
+  "End · {t} s": "Конец · {t} с",
+  "Coverage below 80%": "Покрытие ниже 80%",
+  "The common interval is shown without stretching. I/O counts only known counters. To compare processes, choose both runs manually.":
+    "Общий интервал показан без растяжения. В/В учитывает только известные счётчики. Чтобы сравнить процессы, выберите оба запуска вручную.",
+  Observed: "Наблюдаемое время",
+  "Lowest available RAM": "Минимум доступной RAM",
+  "Peak commit": "Пик commit",
+  "Known I/O": "Известное В/В",
+  "CPU of the selected process": "CPU выбранного процесса",
+  "Launch at Windows sign-in": "Запуск при входе в Windows",
+  "In the tray without a window": "В трее без окна",
+  "Autostart is unavailable. Check whether another copy of Mnemis has it enabled.":
+    "Автозапуск недоступен. Проверьте, не включён ли он у другой копии Mnemis.",
+  "Keeps the paused state. Disable autostart before moving the application. Windows can also disable it separately in Task Manager.":
+    "Сохраняет состояние паузы. Отключите автозапуск перед переносом приложения. Windows также может отключить его отдельно в диспетчере задач.",
+  "Automatic captures · experiment": "Автоматические снимки · эксперимент",
+  Enable: "Включить",
+  "Captures up to 60 seconds before the episode, starting no earlier than when you enabled it, plus the episode itself. CPU ≥ 95% for 10 s, available RAM below 5% and 1 GiB for 15 s, or commit ≥ 95% for 15 s. Up to 6 snapshots per hour with a five-minute pause. Older automatic snapshots are removed when 20 records, 128 MiB, or seven days are reached. Choose «Keep» in the library to move one to the manual quota.":
+    "Сохраняет до 60 секунд до эпизода, но не раньше момента включения, и сам эпизод. CPU ≥ 95% в течение 10 с, доступная RAM ниже 5% и 1 ГиБ в течение 15 с или commit ≥ 95% в течение 15 с. До 6 снимков в час с пятиминутной паузой. Старые автоматические снимки удаляются при достижении 20 записей, 128 МиБ или семи суток. Нажмите «Оставить» в библиотеке, чтобы перевести снимок в ручную квоту.",
+  "This session · saved {saved} · queued {pending} · skipped {suppressed}":
+    "Этот сеанс · сохранено {saved} · в очереди {pending} · пропущено {suppressed}",
+  "Active · {active} · ": "Активно · {active} · ",
+  "Quick capture duration": "Длительность быстрого захвата",
+  "{n} seconds": "{n} секунд",
+  Shortcut: "Сочетание клавиш",
+  Disabled: "Выключено",
+  "Sampling rate": "Частота замеров",
+  "Once per second": "Раз в секунду",
+  "History in memory": "История в памяти",
+  "Up to 20 minutes": "До 20 минут",
+  "Snapshot storage location": "Расположение снимков",
+  "Delete history, snapshots, labels, notes, and settings":
+    "Удалить историю, снимки, метки, заметки и настройки",
+  "Reset Mnemis…": "Сбросить Mnemis…",
+  "Mnemis diagnostics · {version}": "Диагностика Mnemis · {version}",
+  "History depth": "Глубина истории",
+  "Buffer, estimate": "Буфер, оценка",
+  "Recorder private memory": "Частная память регистратора",
+  "Snapshot queue": "Очередь снимков",
+  "Evicted frames": "Вытеснено кадров",
+  "Gaps since the start of history": "Пробелы с начала истории",
+  "Clock jumps": "Скачки часов",
+  "Unidentified rows in the buffer": "Неопознанные строки в буфере",
+  "Incomplete polls in the buffer": "Неполные опросы в буфере",
+  "Memory readings refer to the last sample. The window and WebView2 are not included. To clear the buffer, choose «Clear live history» in the tray.":
+    "Показания памяти относятся к последнему замеру. Окно и WebView2 не учитываются. Чтобы очистить буфер, выберите «Очистить живую историю» в трее.",
+  "Closing the window leaves the recorder in the tray. To stop it, choose «Exit Mnemis» from the icon menu.":
+    "Закрытие окна оставляет регистратор в трее. Чтобы остановить его, выберите «Выйти из Mnemis» в меню значка.",
+  Language: "Язык",
+  English: "Английский",
+  Русский: "Русский язык",
+  Back: "Назад",
+  Next: "Далее",
+  "Snapshot properties": "Свойства снимка",
+  "Delete snapshot?": "Удалить снимок?",
+  "Measurements, labels, and the note will be deleted from the library. Enter the exact snapshot title to confirm.":
+    "Замеры, метки и заметка будут удалены из библиотеки. Введите точное название снимка для подтверждения.",
+  "Delete confirmation": "Подтверждение удаления",
+  Title: "Название",
+  "Local note": "Локальная заметка",
+  Cancel: "Отмена",
+  "Delete…": "Удалить…",
+  "Delete snapshot": "Удалить снимок",
+  "External report": "Внешний отчёт",
+  "Export preview": "Предпросмотр экспорта",
+  "Save JSON…": "Сохранить JSON…",
+  "Open another…": "Открыть другой…",
+  "The file was saved on this computer.": "Файл сохранён на этом компьютере.",
+  "Names, PIDs, paths, absolute times, titles, notes, and personal labels are excluded. Relative timing, the process tree, and resource values can still reveal details about the computer.":
+    "Имена, PID, пути, абсолютное время, названия, заметки и личные метки исключены. Относительное время, дерево процессов и значения ресурсов всё ещё могут раскрывать особенности компьютера.",
+  "Read-only. Nothing was added to the library. Process numbers apply only inside the file.":
+    "Только чтение. В библиотеку ничего не добавлено. Номера процессов действуют только внутри файла.",
+  "{duration} · processes {processes} · intervals {intervals} · gaps {gaps}":
+    "{duration} · процессов {processes} · интервалов {intervals} · пробелов {gaps}",
+  "CPU over time, 0 to 100 percent": "CPU по времени, от 0 до 100 процентов",
+  "Interval {n}": "Интервал {n}",
+  "Markers and gaps": "Метки и пробелы",
+  "Private, MiB": "Частная, МиБ",
+  "WS, MiB": "WS, МиБ",
+  "Read, KiB": "Чтение, КиБ",
+  "Write, KiB": "Запись, КиБ",
+  Parent: "Родитель",
+  Root: "Корень",
+  Unknown: "Неизвестно",
+  "{rows} rows · page {page}": "{rows} строк · страница {page}",
+  "Process {id}": "Процесс {id}",
+  "Close panel": "Закрыть панель",
+  "Loading chart…": "Загрузка графика…",
+  "Named manually": "Названо вручную",
+  "Process tree": "Дерево процессов",
+  "Demo · read-only": "Пример · только чтение",
+  "Run label": "Метка запуска",
+  "For example, project build": "Например, сборка проекта",
+  "Descendants over the interval: {n}. A shared terminal or IDE can merge different tasks. Nested labels are kept.":
+    "Потомков за период: {n}. Общий терминал или IDE может объединять разные задачи. Вложенные метки сохраняются.",
+  "Changes stay in this snapshot.": "Изменения остаются в этом снимке.",
+  "The label applies to the live history and is copied into new snapshots.":
+    "Метка применяется к живой истории и копируется в новые снимки.",
+  "Save label": "Сохранить метку",
+  "Change label": "Изменить метку",
+  "Label run": "Назвать запуск",
+  "Remove label": "Снять метку",
+  "Started (UTC)": "Запуск (UTC)",
+  "Samples from the interval start": "Замеры от начала интервала",
+  "Memory samples": "Замеры памяти",
+  "Read coverage": "Покрытие чтения",
+  "Write coverage": "Покрытие записи",
+  "CPU coverage": "Покрытие CPU",
+  "Recorded rate": "Записанная скорость",
+  "Process details": "Детали процесса",
+  "Private memory, MiB": "Частная память, МиБ",
+  "Working set, MiB": "Рабочий набор, МиБ",
+  "Read, MiB/s": "Чтение, МиБ/с",
+  "Write, MiB/s": "Запись, МиБ/с",
+  "CPU, percent": "CPU, проценты",
+  "Select a metric": "Выберите метрику",
+  "Metadata list": "Метка, заметка",
+  "By process tree": "По дереву процессов",
+  "Open the label form": "Открыть форму метки",
+  "Close process panel": "Закрыть панель процесса",
+  "Unsaved history may be lost.": "Несохранённая история может быть потеряна.",
+  "Last reply at {time}.": "Последний ответ в {time}.",
+  "Recorder is not responding. Data may be stale. Wait for a reply or reopen the window from the tray.":
+    "Регистратор не отвечает. Данные могут устареть. Дождитесь ответа или откройте окно заново из трея.",
+  "Recorder connection unavailable": "Связь с регистратором недоступна",
+  "The session changed. Open the window again.":
+    "Сеанс изменился. Откройте окно заново.",
+  "Lost connection to the recorder. Start it again.":
+    "Связь с регистратором потеряна. Запустите его заново.",
+  "Recorder is not responding": "Регистратор не отвечает",
+  "Recorder window is closed": "Окно регистратора закрыто",
+  "The window is closed. Reopen it from the tray.":
+    "Окно закрыто. Откройте его заново из трея.",
+  "The interval changed. Refresh the history.":
+    "Интервал изменился. Обновите историю.",
+  "Refresh the history": "Обновить историю",
+  "Refresh": "Обновить",
+  "The shortcut is unavailable. Save from the tray or choose another combination.Settings":
+    "Сочетание недоступно. Сохраните из трея или выберите другое.Настройки",
+  "Expand one of the branches before collapsing the next":
+    "Сначала разверните одну из ветвей, прежде чем свернуть следующую",
+  "Snapshot queued": "Снимок в очереди",
+  "Open Mnemis": "Открыть Mnemis",
+  "The app is shutting down": "Приложение завершает работу",
+  "Finish the save queue first": "Сначала дождитесь очереди сохранения",
+  "Retry the failed snapshot save first": "Сначала повторите сохранение неудачного снимка",
+  "A save is already in progress": "Сохранение уже идёт",
+  "No snapshot to retry": "Нет снимка для повтора",
+  CPU: "CPU",
+  "Recording gaps · {n}": "Пробелы записи · {n}",
+  "Between adjacent samples {s} s. What happened inside is unknown.":
+    "Между соседними замерами {s} с. Что было внутри — неизвестно.",
+  "Not enough CPU data to compare": "Недостаточно данных CPU для сравнения",
+  "CPU coverage · {n}%": "Покрытие CPU · {n}%",
+  "CPU coverage · {n}%. Choose a range without gaps.": "Покрытие CPU · {n}%. Выберите диапазон без пробелов.",
+  "CPU coverage · {n}. Choose a range without gaps.":
+    "Покрытие CPU · {n}%. Выберите диапазон без пробелов.",
+  "{title} · {n} s": "{title} · {n} с",
+  "CPU contribution among labeled runs · {n} pp":
+    "Вклад CPU среди названных запусков · {n} п.п.",
+  "{who}. The measured contribution does not prove the cause of the slowdown.":
+    "{who}. Измеренный вклад не доказывает причину замедления.",
+  "The same CPU contribution in {n} runs":
+    "Одинаковый вклад CPU в {n} запусках",
+  "By {n} pp each. See the contribution table for details.":
+    "По {n} п.п. у каждого. Подробности — в таблице вклада.",
+  "Peak CPU load · {n}%": "Пик CPU · {n}%",
+  "The peak covers the whole machine. Network, driver, and GPU latency are not measured here.":
+    "Пик относится ко всей машине. Задержки сети, драйверов и GPU здесь не измеряются.",
+  "Lowest available RAM · {n} MiB": "Минимум доступной RAM · {n} МиБ",
+  "A single sample cannot establish the cause of the memory change.":
+    "Один замер не позволяет установить причину изменения памяти.",
+  interrupted: "прерван",
+  kept: "оставлен",
+  samples: "замеров",
+  "Private memory": "Частная память",
+  "Process was not observed": "Процесс не наблюдался",
+  "Memory unavailable": "Память недоступна",
+  "No comparable counter pair": "Нет сравнимой пары счётчиков",
+  "Process is visible": "Процесс виден",
+  "the strip below shows visibility": "полоса ниже показывает видимость",
+  "Show observation period": "Показать период наблюдения",
+  "Direct children · {n}": "Прямые потомки · {n}",
+  "The first 50. The rest are available in the tree.":
+    "Первые 50. Остальные доступны в дереве.",
+  available: "доступно",
+  "CPU at or above 95%": "CPU не ниже 95%",
+  "Available RAM below 5% and 1 GiB": "Доступная RAM ниже 5% и 1 ГиБ",
+  "Committed at least 95% of the commit limit":
+    "Commit не ниже 95% лимита",
+  "Whole-machine load. The tree covers only the processes available in the session.":
+    "Нагрузка всей машины. Дерево охватывает только процессы, доступные в сеансе.",
+  "Process private memory and used physical memory are measured differently.":
+    "Частная память процесса и занятая физическая память измеряются по-разному.",
+  "The limit includes physical memory and the page file.":
+    "Лимит включает физическую память и файл подкачки.",
+  "Nearest processes": "Ближайшие процессы",
+  "not observed at the selected time": "не наблюдался в выбранное время",
+  "Label must contain 1 to 64 characters without control characters":
+    "Метка должна содержать от 1 до 64 символов без управляющих символов",
+  "Title must contain 1 to 120 characters without control characters":
+    "Название должно содержать от 1 до 120 символов без управляющих символов",
+  "Note must contain up to 2,000 characters without control characters":
+    "Заметка должна быть до 2000 символов без управляющих символов",
+  "Automatic snapshot limit": "Лимит автоматических снимков",
+  "Library limit reached. Saved snapshots left in place":
+    "Достигнут лимит библиотеки. Сохранённые снимки не тронуты",
+  "Not enough space for the snapshot and journal":
+    "Недостаточно места для снимка и журнала",
+  "No room in the manual library": "Нет места в ручной библиотеке",
+  "Snapshot changed or deleted. Refresh the list":
+    "Снимок изменён или удалён. Обновите список",
+  "Snapshot not found or unavailable": "Снимок не найден или недоступен",
+  "Snapshot integrity check failed": "Проверка целостности снимка не прошла",
+  "Unsupported library version. Data unchanged":
+    "Неподдерживаемая версия библиотеки. Данные не изменены",
+  "Choose a .json file": "Выберите файл .json",
+  "Failed to open the report": "Не удалось открыть отчёт",
+  "Failed to create the report. Choose a new file name":
+    "Не удалось создать отчёт. Выберите новое имя файла",
+  "Failed to write the report": "Не удалось записать отчёт",
+  "An external report is read-only": "Внешний отчёт доступен только для чтения",
+  "Create a new preview for the next export":
+    "Создайте новый предпросмотр для следующего экспорта",
+  "Open a report first": "Сначала откройте отчёт",
+  "Open a saved snapshot": "Откройте сохранённый снимок",
+  "Refresh the snapshot": "Обновите снимок",
+  "The demo is view-only": "Пример доступен только для просмотра",
+  "This snapshot is already saved": "Этот снимок уже сохранён",
+  "Invalid bounds": "Неверные границы",
+  "Invalid interval": "Неверный интервал",
+  "Invalid key": "Неверное сочетание",
+  "Invalid language": "Неверный язык",
+  "Unknown command": "Неизвестная команда",
+  "Recorder is busy": "Регистратор занят",
+  "Enter the snapshot title": "Введите название снимка",
+  "Start recording first for this operation":
+    "Сначала начните запись для этой операции",
+  "Saved · {reason}": "Сохранено · {reason}",
+  "Suppressed by limit": "Подавлено лимитом",
+  "Automatic snapshot write error": "Ошибка записи автоматического снимка",
+  "Not enough room in the automatic snapshot buffer":
+    "Недостаточно места в буфере автоматических снимков",
+  "UPDATED": "Обновлено",
+  "Sample on the chart. Arrows move the cursor, Shift extends the selection, Enter selects the interval":
+    "Замер на графике. Стрелки двигают курсор, Shift расширяет выделение, Enter выбирает интервал",
+  "Process metric": "Метрика процесса",
+  "Process sample": "Замер процесса",
+};
+const automaticRu = (text: string) => {
+  if (text.startsWith("Saved · ")) return "Сохранено · " + text.slice(8);
+  if (text.startsWith("Suppressed · ")) return "Подавлено · " + text.slice(13);
+  return ru[text] ?? text;
+};
+
+export function translate(
+  lang: Lang,
+  text: string,
+  vars?: Record<string, string | number>,
+) {
+  let out = lang === "ru" ? automaticRu(text) : text;
+  if (vars) {
+    for (const [key, value] of Object.entries(vars)) {
+      out = out.replaceAll("{" + key + "}", String(value));
+    }
+  }
+  return out;
+}
+export function hasTranslation(key: string) {
+  return Object.prototype.hasOwnProperty.call(ru, key);
+}

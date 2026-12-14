@@ -57,7 +57,120 @@ fn welcome_result(result: io::Result<bool>, success: bool) -> io::Result<bool> {
         other => other.map(|_| false),
     }
 }
-type Result<T> = std::result::Result<T, String>;
+#[derive(Debug)]
+pub struct Failure {
+    pub code: &'static str,
+    pub message: String,
+}
+impl Failure {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+    pub fn from_message(message: impl Into<String>) -> Self {
+        let message = message.into();
+        let code = classify(&message);
+        Self { code, message }
+    }
+}
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+impl std::error::Error for Failure {}
+impl From<&str> for Failure {
+    fn from(value: &str) -> Self {
+        Self::from_message(value)
+    }
+}
+impl From<String> for Failure {
+    fn from(value: String) -> Self {
+        Self::from_message(value)
+    }
+}
+impl From<std::io::Error> for Failure {
+    fn from(value: std::io::Error) -> Self {
+        Self::from_message(value.to_string())
+    }
+}
+impl From<serde_json::Error> for Failure {
+    fn from(value: serde_json::Error) -> Self {
+        Self::new("INVALID_REQUEST", value.to_string())
+    }
+}
+impl From<std::num::ParseIntError> for Failure {
+    fn from(value: std::num::ParseIntError) -> Self {
+        Self::new("INVALID_REQUEST", value.to_string())
+    }
+}
+impl From<Box<dyn std::error::Error>> for Failure {
+    fn from(value: Box<dyn std::error::Error>) -> Self {
+        Self::from_message(value.to_string())
+    }
+}
+fn classify(message: &str) -> &'static str {
+    if message.contains("Unknown command")
+        || message.contains("No operation")
+        || message.contains("Invalid interval")
+        || message.contains("Invalid language")
+        || message.contains("Invalid key")
+        || message.contains("Missing start")
+        || message.contains("Choose two snapshots")
+        || message.contains("No run given")
+        || message.contains("Invalid run")
+    {
+        "INVALID_REQUEST"
+    } else if message.contains("session changed") {
+        "SESSION_CHANGED"
+    } else if message.contains("Session ended") || message.contains("Session interrupted") {
+        "SESSION_ENDED"
+    } else if message.contains("interval changed")
+        || message.contains("Refresh the")
+        || message.contains("Refresh the snapshot")
+    {
+        "STALE_VIEW"
+    } else if message.contains("demo is view-only") {
+        "DEMO_READ_ONLY"
+    } else if message.contains("already saved") {
+        "ALREADY_SAVED"
+    } else if message.contains("already in progress") {
+        "CAPTURE_BUSY"
+    } else if message.contains("Open a saved snapshot")
+        || message.contains("Snapshot is unavailable")
+    {
+        "NO_SNAPSHOT"
+    } else if message.contains("Invalid bounds") || message.contains("Missing start") {
+        "INVALID_RANGE"
+    } else if message.contains("Automatic snapshot limit") {
+        "AUTO_LIMIT"
+    } else if message.contains("Library limit")
+        || message.contains("No room")
+        || message.contains("Not enough space")
+        || message.contains("Queue is full")
+    {
+        "STORE_FULL"
+    } else if message.contains("Unsupported library version") {
+        "STORE_VERSION"
+    } else if message.contains("integrity") {
+        "STORE_DAMAGED"
+    } else if message.contains("REPORT_NEWER") {
+        "REPORT_NEWER"
+    } else if message.contains("REPORT_INVALID") || message.contains("Invalid report") {
+        "REPORT_INVALID"
+    } else if message.contains("REPORT_TOO_LARGE")
+        || message.contains("limit exceeded")
+        || message.contains("Response too large")
+    {
+        "REPORT_TOO_LARGE"
+    } else if message.contains("Start recording first") {
+        "WELCOME_REQUIRED"
+    } else {
+        "REQUEST_FAILED"
+    }
+}
 enum Operation {
     ResetPrompt,
     Automatic(bool),
@@ -70,6 +183,7 @@ enum Operation {
     Pause(bool),
     Duration(usize),
     Key(usize),
+    Language(mnemis::i18n::Language),
 }
 struct Reply {
     state: Value,
@@ -78,7 +192,7 @@ struct Reply {
 struct Call {
     op: Operation,
     session: String,
-    result: SyncSender<Result<Reply>>,
+    result: SyncSender<std::result::Result<Reply, Failure>>,
     at: Instant,
 }
 pub struct Desktop {
@@ -167,14 +281,16 @@ pub fn dispatch(app: &mut App) {
         return;
     };
     if call.at.elapsed() > Duration::from_secs(3) || call.session != app.recorder.session() {
-        let _ = call
-            .result
-            .send(Err("The session changed. Open the window again.".into()));
+        let _ = call.result.send(Err(Failure::new(
+            "SESSION_CHANGED",
+            "The session changed. Open the window again.",
+        )));
         return;
     }
-    let _ = call
-        .result
-        .send(app.reply(call.op).map_err(|e| e.to_string()));
+    let _ = call.result.send(
+        app.reply(call.op)
+            .map_err(|e| Failure::from_message(e.to_string())),
+    );
 }
 impl App {
     pub fn check_window(&mut self) {
@@ -183,7 +299,10 @@ impl App {
         {
             self.desktop = None;
             if !status.success() {
-                self.tray.notify(WINDOW_FAILURE, true);
+                let lang =
+                    mnemis::i18n::Language::from_byte(self.settings.language).unwrap_or_default();
+                self.tray
+                    .notify(mnemis::i18n::tr(lang, "window.failure"), true);
             }
         }
     }
@@ -200,7 +319,10 @@ impl App {
                 true
             }
             Err(_) => {
-                self.tray.notify(WINDOW_FAILURE, true);
+                let lang =
+                    mnemis::i18n::Language::from_byte(self.settings.language).unwrap_or_default();
+                self.tray
+                    .notify(mnemis::i18n::tr(lang, "window.failure"), true);
                 false
             }
         }
@@ -248,10 +370,17 @@ impl App {
             Operation::Key(k) => {
                 self.act(DISABLE + k)?;
             }
+            Operation::Language(language) => self.change(Settings {
+                language: language.byte(),
+                ..self.settings
+            })?,
         }
+        let language = mnemis::i18n::Language::from_byte(self.settings.language)
+            .unwrap_or_default()
+            .code();
         Ok(Reply {
             snapshot,
-            state: json!({"startup":startup::enabled(&self.dir).ok(),"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed()}),
+            state: json!({"startup":startup::enabled(&self.dir).ok(),"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed(),"language":language}),
         })
     }
 }
@@ -282,7 +411,14 @@ impl Channel {
             source: String::new(),
         })
     }
-    fn control(&self, op: Operation) -> Result<Reply> {
+    fn control(&self, op: Operation) -> std::result::Result<Reply, Failure> {
+        self.control_with(op, Duration::from_secs(4))
+    }
+    fn control_with(
+        &self,
+        op: Operation,
+        timeout: Duration,
+    ) -> std::result::Result<Reply, Failure> {
         let (result, receiver) = mpsc::sync_channel(1);
         self.tx
             .try_send(Call {
@@ -291,13 +427,20 @@ impl Channel {
                 session: self.session.clone(),
                 at: Instant::now(),
             })
-            .map_err(|_| "Recorder is busy")?;
+            .map_err(|_| Failure::new("RECORDER_BUSY", "Recorder is busy"))?;
         if unsafe { PostMessageW(self.hwnd as HWND, POLL, 0, 0) } == 0 {
-            return Err("Recorder window is closed".into());
+            return Err(Failure::new("RECORDER_CLOSED", "Recorder window is closed"));
         }
-        receiver
-            .recv_timeout(Duration::from_secs(4))
-            .map_err(|_| "Recorder is not responding")?
+        match receiver.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(Failure::new(
+                "RECORDER_TIMEOUT",
+                "Recorder is not responding",
+            )),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(Failure::new("RECORDER_CLOSED", "Recorder window is closed"))
+            }
+        }
     }
     fn serve(
         mut self,
@@ -319,8 +462,10 @@ impl Channel {
             let payload = if consent {
                 json!({"accepted":true})
             } else {
-                self.query(q, welcome)
-                    .unwrap_or_else(|e| json!({"error":e.to_string()}))
+                match self.query(q, welcome) {
+                    Ok(payload) => payload,
+                    Err(e) => wire::failure(e.code, &e.message),
+                }
             };
             wire::send(
                 &mut output,
@@ -333,7 +478,7 @@ impl Channel {
             next += 1;
         }
     }
-    fn query(&mut self, q: &Value, welcome: bool) -> mnemis::library::Result<Value> {
+    fn query(&mut self, q: &Value, welcome: bool) -> std::result::Result<Value, Failure> {
         let op = q["op"].as_str().ok_or("No operation")?;
         let source = q["source"].as_str().unwrap_or("");
         let revision = q["revision"].as_str().unwrap_or("");
@@ -356,7 +501,7 @@ impl Channel {
             return self.respond(
                 q,
                 Reply {
-                    state: json!({"welcome":true,"paused":true}),
+                    state: json!({"welcome":true,"paused":true,"language":"en"}),
                     snapshot: None,
                 },
                 op,
@@ -380,6 +525,13 @@ impl Channel {
                 Some(v @ (30 | 60 | 120)) => Operation::Duration(v as usize),
                 _ => return Err("Invalid interval".into()),
             },
+            "language" => match q["value"]
+                .as_str()
+                .and_then(mnemis::i18n::Language::from_code)
+            {
+                Some(language) => Operation::Language(language),
+                None => return Err("Invalid language".into()),
+            },
             "shortcut" => match q["value"].as_u64() {
                 Some(v @ (0 | 8 | 9 | 10)) => Operation::Key(v as usize),
                 _ => return Err("Invalid key".into()),
@@ -397,7 +549,7 @@ impl Channel {
         source: &str,
         revision: &str,
         bounds: Option<(u64, u64)>,
-    ) -> mnemis::library::Result<Value> {
+    ) -> std::result::Result<Value, Failure> {
         let mut out = json!({"status":reply.state});
         match op {
             "reportClose" => {

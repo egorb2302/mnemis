@@ -125,7 +125,7 @@ impl Library {
         }
         let mut db = Connection::open(&path)?;
         db.execute_batch(
-            "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;",
+            "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=3000;",
         )?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         match version(&tx)?{

@@ -1,4 +1,5 @@
 import React from "react";
+import { formatNumber, translate, type Lang, unit } from "./i18n";
 type N = number | null;
 export type Report = {
   own: boolean;
@@ -15,28 +16,32 @@ export type Report = {
   count: number;
   index: number;
 };
-const sec = (n: number) =>
-  (n / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 }) + " s";
-const pct = (v: N) =>
-  v == null ? "—" : (v / 100).toLocaleString("en-US") + "%";
 export function ReportPanel({
   data: d,
   request,
   error,
   written,
+  lang = "en",
 }: {
   data: Report;
   request: (op: string, fields?: Record<string, unknown>) => unknown;
   error: string;
   written: boolean;
+  lang?: Lang;
 }) {
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
+  const sec = (n: number) =>
+    formatNumber(lang, n / 1000, 3) + " " + unit(lang, "s");
+  const pct = (v: N) =>
+    v == null ? "—" : formatNumber(lang, v / 100, 2) + "%";
   const [a, b, c, ram, k] = d.points[d.index];
   const page = (index: number, page = 0) =>
     request("reportPage", { index, page });
   return (
     <main className="report">
       <div className="bar">
-        <h1>{d.own ? "Export preview" : "External report"}</h1>
+        <h1>{d.own ? t("Export preview") : t("External report")}</h1>
         <div className="spacer" />
         {d.own ? (
           <button
@@ -44,34 +49,46 @@ export function ReportPanel({
             disabled={written}
             onClick={() => request("reportSave")}
           >
-            Save JSON…
+            {t("Save JSON…")}
           </button>
         ) : (
-          <button onClick={() => request("reportOpen")}>Open another…</button>
+          <button onClick={() => request("reportOpen")}>
+            {t("Open another…")}
+          </button>
         )}
-        <button onClick={() => request("reportClose")}>Close</button>
+        <button onClick={() => request("reportClose")}>{t("Close")}</button>
       </div>
       {error && (
         <div role="alert" className="error">
           {error}
         </div>
       )}
-      {written && <p role="status">The file was saved on this computer.</p>}
+      {written && (
+        <p role="status">{t("The file was saved on this computer.")}</p>
+      )}
       <section className="compare">
         <p>
           {d.own
-            ? "Names, PIDs, paths, absolute times, titles, notes, and personal labels are excluded. Relative timing, the process tree, and resource values can still reveal details about the computer."
-            : "Read-only. Nothing was added to the library. Process numbers apply only inside the file."}
+            ? t(
+                "Names, PIDs, paths, absolute times, titles, notes, and personal labels are excluded. Relative timing, the process tree, and resource values can still reveal details about the computer.",
+              )
+            : t(
+                "Read-only. Nothing was added to the library. Process numbers apply only inside the file.",
+              )}
         </p>
         <strong>
-          {sec(d.duration)} · processes {d.processes} · intervals{" "}
-          {d.points.length} · gaps {d.gaps.length}
+          {t("{duration} · processes {processes} · intervals {intervals} · gaps {gaps}", {
+            duration: sec(d.duration),
+            processes: d.processes,
+            intervals: d.points.length,
+            gaps: d.gaps.length,
+          })}
         </strong>
         <svg
           role="img"
-          aria-label="CPU over time, 0 to 100 percent"
+          aria-label={t("CPU over time, 0 to 100 percent")}
           viewBox="0 0 1000 110"
-          style={{ width: "100%", height: 120, background: "#f3f6fa" }}
+          style={{ width: "100%", height: 120, background: "#0a0a0a" }}
           preserveAspectRatio="none"
         >
           {d.gaps.map(([x, y]) => (
@@ -81,7 +98,7 @@ export function ReportPanel({
               y={0}
               width={((y - x) * 1000) / d.duration}
               height={110}
-              fill="#efd5bc"
+              fill="#ffffff14"
             />
           ))}
           {d.points.map(([x, y, cpu], i) =>
@@ -92,7 +109,7 @@ export function ReportPanel({
                 x2={(y * 1000) / d.duration}
                 y1={105 - cpu / 100}
                 y2={105 - cpu / 100}
-                stroke={i === d.index ? "#087258" : "#2365be"}
+                stroke={i === d.index ? "#d6ff3f" : "#6e6e6e"}
                 strokeWidth={4}
               />
             ),
@@ -102,12 +119,12 @@ export function ReportPanel({
             x2={(b * 1000) / d.duration}
             y1={0}
             y2={110}
-            stroke="currentColor"
+            stroke="#f2f2f2"
             strokeWidth={2}
           />
         </svg>
         <label>
-          Interval {d.index + 1}
+          {t("Interval {n}", { n: d.index + 1 })}
           <input
             type="range"
             min={0}
@@ -117,19 +134,21 @@ export function ReportPanel({
           />
         </label>
         <p>
-          {sec(a)} — {sec(b)} · CPU {pct(c)} · available{" "}
-          {ram == null ? "—" : ram + " MiB"} · commit {pct(k)}
+          {sec(a)} — {sec(b)} · CPU {pct(c)} ·{" "}
+          {t("available")}{" "}
+          {ram == null ? "—" : formatNumber(lang, ram, 1, "—") + " " + unit(lang, "MiB")} ·{" "}
+          {t("commit")} {pct(k)}
         </p>
         <details>
-          <summary>Markers and gaps</summary>
+          <summary>{t("Markers and gaps")}</summary>
           {d.marks.map(([x, label], i) => (
             <p key={i}>
-              {sec(x)} · {label}
+              {sec(x)} · {t(label)}
             </p>
           ))}
           {d.gaps.map(([x, y, label]) => (
             <p key={x}>
-              {sec(x)} — {sec(y)} · {label}
+              {sec(x)} — {sec(y)} · {t(label)}
             </p>
           ))}
         </details>
@@ -146,7 +165,7 @@ export function ReportPanel({
                   "Read, KiB",
                   "Write, KiB",
                 ].map((x) => (
-                  <th key={x}>{x}</th>
+                  <th key={x}>{t(x)}</th>
                 ))}
               </tr>
             </thead>
@@ -155,11 +174,14 @@ export function ReportPanel({
                 <tr key={p.id}>
                   <th>{p.id}</th>
                   <td>
-                    {p.parentId ?? (p.relation === "root" ? "Root" : "Unknown")}
+                    {p.parentId ??
+                      (p.relation === "root" ? t("Root") : t("Unknown"))}
                   </td>
                   <td>{pct(row[1])}</td>
                   {row.slice(2).map((v, i) => (
-                    <td key={i}>{v ?? "—"}</td>
+                    <td key={i}>
+                      {v == null ? "—" : formatNumber(lang, v, 0, "—")}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -168,14 +190,17 @@ export function ReportPanel({
         </div>
         <div className="bar">
           <button disabled={!d.page} onClick={() => page(d.index, d.page - 1)}>
-            Back
+            {t("Back")}
           </button>
-          {d.count} rows · page {d.page + 1}
+          {t("{rows} rows · page {page}", {
+            rows: d.count,
+            page: d.page + 1,
+          })}
           <button
             disabled={100 * (d.page + 1) >= d.count}
             onClick={() => page(d.index, d.page + 1)}
           >
-            Next
+            {t("Next")}
           </button>
         </div>
       </section>

@@ -10,6 +10,7 @@ pub struct Settings {
     pub shortcut: u8,
     pub clean: bool,
     pub automatic: bool,
+    pub language: u8,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -19,8 +20,14 @@ impl Default for Settings {
             shortcut: 8,
             clean: true,
             automatic: false,
+            language: 0,
         }
     }
+}
+pub enum Loaded {
+    Ready(Settings),
+    Missing,
+    Corrupt,
 }
 impl Settings {
     pub fn snapshot_ids(dir: &Path) -> mnemis::library::Result<Vec<String>> {
@@ -48,6 +55,20 @@ impl Settings {
         }
         Ok(())
     }
+    pub fn load(dir: &Path) -> Loaded {
+        match Self::read(dir) {
+            Ok(settings) => Loaded::Ready(settings),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Loaded::Missing,
+            Err(_) => Loaded::Corrupt,
+        }
+    }
+    pub fn safe() -> Self {
+        Self {
+            paused: true,
+            automatic: false,
+            ..Self::default()
+        }
+    }
     pub fn read(dir: &Path) -> io::Result<Self> {
         let bytes = fs::read(dir.join("recorder.v1"))?;
         match bytes.as_slice() {
@@ -65,6 +86,24 @@ impl Settings {
                 duration: *duration as u64,
                 shortcut: *shortcut,
                 clean: *clean != 0,
+                language: 0,
+            }),
+            [
+                b'M',
+                2,
+                paused @ 0..=1,
+                duration @ (30 | 60 | 120),
+                shortcut @ (0 | 8 | 9 | 10),
+                clean @ 0..=1,
+                automatic @ 0..=1,
+                language @ 0..=1,
+            ] => Ok(Self {
+                automatic: *automatic != 0,
+                paused: *paused != 0,
+                duration: *duration as u64,
+                shortcut: *shortcut,
+                clean: *clean != 0,
+                language: *language,
             }),
             _ => Err(io::Error::other(
                 "Settings are corrupt or the version is unknown",
@@ -77,15 +116,14 @@ impl Settings {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(&[
             b'M',
-            1,
+            2,
             self.paused as u8,
             self.duration as u8,
             self.shortcut,
             self.clean as u8,
+            self.automatic as u8,
+            self.language.min(1),
         ])?;
-        if self.automatic {
-            f.write_all(&[1])?;
-        }
         f.sync_all()?;
         drop(f);
         fs::rename(tmp, dir.join("recorder.v1"))
@@ -109,6 +147,22 @@ fn settings_require_valid_consent_and_preserve_pause() {
     let file = dir.join("recorder.v1");
     fs::write(&file, b"M\x02\0\x78\x08\x01").unwrap();
     assert!(Settings::read(&dir).is_err());
+    assert!(matches!(Settings::load(&dir), Loaded::Corrupt));
+    assert!(matches!(
+        Settings::load(&dir.join("missing")),
+        Loaded::Missing
+    ));
+    let safe = Settings::safe();
+    assert!(safe.paused && !safe.automatic && safe.clean);
+    fs::write(&file, b"M\x01\0\x78\x08\x01\x01").unwrap();
+    let upgraded = Settings::read(&dir).unwrap();
+    assert!(upgraded.automatic && upgraded.language == 0);
+    let ru = Settings {
+        language: 1,
+        ..Default::default()
+    };
+    ru.save(&dir).unwrap();
+    assert_eq!(Settings::read(&dir).unwrap().language, 1);
     fs::remove_file(file).unwrap();
     fs::remove_dir(dir).unwrap()
 }

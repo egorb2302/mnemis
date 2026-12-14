@@ -58,3 +58,21 @@ fn record_reopen_filter_and_delete() {
     fs::remove_dir(app).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn cli_help_follows_the_persisted_language_and_environment() {
+    let english = Command::new(env!("CARGO_BIN_EXE_mnemis"))
+        .arg("--help")
+        .env("MNEMIS_LANG", "en")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&english.stdout).contains("mnemis run --label"));
+    let russian = Command::new(env!("CARGO_BIN_EXE_mnemis"))
+        .arg("--help")
+        .env("MNEMIS_LANG", "ru")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&russian.stdout);
+    assert!(text.contains("Использование") || text.contains("mnemis run --label"));
+    assert!(text.contains("секунды") || text.contains("Секунды"));
+}

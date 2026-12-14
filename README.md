@@ -2,9 +2,9 @@
 
 Mnemis is a local performance recorder for Windows x64. If your PC slows down, press **Ctrl+Alt+F8** once it responds again. Mnemis saves up to the last two minutes so you can inspect CPU, memory, and I/O activity even after a process has exited.
 
-Mnemis runs without administrator privileges. The desktop interface, the recorder CLI and its messages are in English.
+Mnemis runs without administrator privileges. English is the default language; English and Russian can be selected in **Settings** and are applied to the window, tray, dialogs, CLI, and launcher. Dates, numbers, and units follow the selected locale.
 
-**Guides in Russian** · [Quick start for 0.2.0](START.md) · [Personal build acceptance checklist](MVP-ACCEPTANCE.md) · [Measurements and load tests](MEASUREMENTS.md)
+**Guides in Russian** · [Quick start for 0.3.0](START.md) · [Personal build acceptance checklist](MVP-ACCEPTANCE.md) · [Measurements and load tests](MEASUREMENTS.md) · [Release notes](RELEASE-NOTES.md) · [Distribution and update architecture](DISTRIBUTION.md)
 
 ## Getting started
 
@@ -27,7 +27,7 @@ The recorder starts the viewer as a separate process and passes data through two
 | Clear live history | Discard the in-memory history. Saved snapshots and snapshots waiting for a retry remain available. |
 | Exit Mnemis | Stop the recorder. During a normal shutdown, it waits for pending saves to finish. |
 
-In **Settings**, change the shortcut to **Ctrl+Alt+F9** or **Ctrl+Alt+F10**, or disable it. The tray and viewer share the shortcut and capture duration. If another application has claimed the shortcut, use the tray menu.
+In **Settings**, change the shortcut to **Ctrl+Alt+F9** or **Ctrl+Alt+F10**, or disable it. The tray and viewer share the shortcut and capture duration. If another application has claimed the shortcut, use the tray menu. **Language** switches between English and Russian immediately and is saved in `recorder.v1`; older 0.2.0 settings files are read with English defaults.
 
 Quick captures and selected intervals share a queue of up to three snapshots with an estimated combined limit of 16 MiB. A queued snapshot still needs to be written to disk. If a write fails, the queue stops while sampling continues. Retry from the viewer or tray, or skip the failed snapshot from the tray.
 
@@ -115,16 +115,36 @@ To remove all snapshots and settings, let the save queue finish and choose **Res
 
 The CLI records a separate session. Run `target\release\mnemis.exe`, reproduce the workload within 15 seconds, and wait for the table. For a longer session, run this from PowerShell in the repository root.
 
-```powershell.\target\release\mnemis.exe 60 --inspect
+```powershell
+.\target\release\mnemis.exe 60 --inspect
 ```
 
 After recording, enter `5 15` to examine seconds 5 through 15. Use `5 15 chrome` to filter by name or `5 15 1234` to find a PID. Press **Enter** on an empty line to exit. By default, the recording stays in memory and disappears on exit.
+
+### Labeling a command launch
+
+When the recorder is running, start a command through the launcher to label its root process automatically:
+
+```powershell
+.\target\release\mnemis.exe run --label "Project build" -- dotnet build
+```
+
+- The command runs exactly once with inherited stdin, stdout, stderr, and exit code.
+- If the recorder is not running, the launcher reports this before the command starts and exits with code 2. Run the command directly without `mnemis run` to continue.
+- Only the label, PID, and process creation time go to the recorder over a local named pipe. The pipe allows only the current Windows user SID, rejects remote clients, checks the session, and limits messages to 4 KiB. Command arguments are never sent to the recorder.
+- If the connection is lost after the command starts, the command keeps running and the launcher reports that the label was not accepted.
+- The launcher assigns the label to the matching process instance; a process that exits before the recorder samples it will not receive the label. Build servers that already run outside the launched process tree are not attributed.
 
 ### Saving and reopening snapshots
 
 At the interactive prompt, enter `save 5 15 Project build` to save a range or `recent Slowdown` to save up to the last 120 seconds. Use `--save` to save an entire recording without the interactive prompt.
 
-```powershell.\target\release\mnemis.exe 30 --save "Project build".\target\release\mnemis.exe list.\target\release\mnemis.exe list "build".\target\release\mnemis.exe open ID --inspect.\target\release\mnemis.exe delete ID "Project build"
+```powershell
+.\target\release\mnemis.exe 30 --save "Project build"
+.\target\release\mnemis.exe list
+.\target\release\mnemis.exe list "build"
+.\target\release\mnemis.exe open ID --inspect
+.\target\release\mnemis.exe delete ID "Project build"
 ```
 
 Replace `ID` with the identifier from `list`. Opening a snapshot reads existing measurements without starting a recording. Times are in seconds from the start of the original recording. Deletion requires the exact title.
@@ -135,8 +155,22 @@ Open a saved snapshot and preview an export of the full snapshot or a selection.
 
 Choose **View report** to open an external file in read-only mode without adding it to the local library. The CLI can also export or inspect a report. Use a new filename for each export.
 
-```powershell.\target\release\mnemis.exe export ID "mnemis-report.json".\target\release\mnemis.exe report "mnemis-report.json"
+```powershell
+.\target\release\mnemis.exe export ID "mnemis-report.json"
+.\target\release\mnemis.exe report "mnemis-report.json"
 ```
+
+### Standalone report viewer
+
+`viewer/dist/viewer.html` (built by `bun viewer/build.mjs`) is a single offline HTML file. It opens an anonymous report v1 file through a picker or drag and drop, validates it in a Web Worker against the same strict contract as the desktop viewer, and renders an interactive timeline, process inspection, gaps, marks, and coverage. It has no network requests, analytics, external scripts, or external fonts, and it never modifies the source file. Unknown versions, unknown or duplicate fields, cycles, overlapping intervals, data inside gaps, and oversized inputs are rejected with `REPORT_INVALID`, `REPORT_NEWER`, or `REPORT_TOO_LARGE`.
+
+### Product website and demos
+
+`site/dist/` (built by `bun site/build.mjs`) contains the offline product website with three interactive synthetic demos: a completed build with a temporary CPU spike, gradual private-memory growth with low available RAM, and missing data that prevents a reliable conclusion. The website has no analytics or external requests. Deployment is a separate decision and is not performed by the build.
+
+## Installing on Windows x64
+
+`Mnemis-<version>-x64-setup.exe` installs into `%LOCALAPPDATA%\Programs\Mnemis` without administrator rights, adds a Start Menu shortcut and an uninstall entry, and keeps user data in `%LOCALAPPDATA%\Mnemis` across upgrades. If the WebView2 Runtime is missing, the installer explains that the tray recorder still works and gives the official download address. Payload files are verified with SHA-256 before and after extraction; a failed swap restores the previous installation. The uninstaller asks whether to keep or delete local user data. See [DISTRIBUTION.md](DISTRIBUTION.md) for the update and signing architecture and the release checklist.
 
 ### Reading the console table
 
@@ -147,9 +181,37 @@ Choose **View report** to open an external file in read-only mode without adding
 
 ## Building from source
 
-Install stable x64 Rust with edition 2024 support, Windows build tools, and Bun. From the repository root, run `.\build.ps1`. The script checks TypeScript and builds the React frontend, Rust recorder, CLI, and Tauri 2 viewer into `target\release`.
+Install stable x64 Rust with edition 2024 support, Windows build tools, and Bun. From the repository root, run `.\build.ps1`. The script checks TypeScript and builds the React frontend, Rust recorder, CLI, setup executable, and Tauri 2 viewer into `target\release`.
 
-To package a portable build from a clean Git checkout on Windows x64 with the GNU toolchain, run `.\portable.ps1`. It bundles the executables, `WebView2Loader.dll`, and the quick start guide in a ZIP under `target`. It checks each file against its SHA-256 hash and prints the archive hash. An existing archive with the same name is left unchanged.
+Frontend and extra artifacts:
+
+```powershell
+bun viewer/build.mjs
+bun site/build.mjs
+```
+
+To package a portable build from a clean Git checkout on Windows x64 with the GNU toolchain, run `.\portable.ps1`. It bundles the executables, `WebView2Loader.dll`, and the quick start guide in a ZIP under `target`. It checks each file against its SHA-256 hash and prints the archive hash. An existing archive with the same name is left unchanged. To build and verify the Windows installer, run `.\installer\pack.ps1`, then exercise it with `.\installer\test-installer.ps1`.
+
+Automated checks:
+
+```powershell
+. .\dev.ps1
+.\build.ps1
+cargo fmt --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --manifest-path desktop/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --release --workspace --locked -- --test-threads=1
+Push-Location web
+bun test
+$env:MNEMIS_DEMO_TEST = '1'
+node tests/desktop.mjs
+Pop-Location
+Push-Location viewer
+bun test tests/strict.test.ts
+node tests/viewer.mjs
+Pop-Location
+node site/tests/site.mjs
+```
 
 ### Building without the viewer
 
@@ -185,4 +247,4 @@ Each run creates a directory under `runs`. Keep these files private because they
 
 The verifier builds the history before reading the reference events. The default run assigns test labels to root processes. The `-Unlabelled` run checks direct parent relationships without passing labels to the algorithm. Both modes use predefined intervals and process instances. They test measurement and relationship accuracy. Measuring how quickly a person can identify a slowdown requires a separate study.
 
-[Measurements and load tests](MEASUREMENTS.md) · [M01–M12 acceptance checklist and pilot log](MVP-ACCEPTANCE.md)
+[Measurements and load tests](MEASUREMENTS.md) · [Acceptance checklist and pilot log](MVP-ACCEPTANCE.md) · [Release notes](RELEASE-NOTES.md) · [Distribution and update architecture](DISTRIBUTION.md)

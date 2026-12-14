@@ -20,6 +20,7 @@ struct State {
     generation: u64,
     last_progress: Instant,
     stop: bool,
+    pending: Vec<(u32, u64, String, Instant)>,
 }
 impl State {
     fn active(&self) -> bool {
@@ -54,8 +55,25 @@ fn sample(source: Source, shared: Shared) {
         let mut state = lock.lock().unwrap();
         if state.active() && state.generation == epoch {
             state.history.push(frame, generation != epoch);
-            let State { auto, history, .. } = &mut *state;
+            let State {
+                auto,
+                history,
+                pending,
+                ..
+            } = &mut *state;
             auto.observe(history);
+            let now = Instant::now();
+            pending.retain_mut(|(pid, born, label, at)| {
+                if now.duration_since(*at) > Duration::from_secs(15) {
+                    return false;
+                }
+                if let Some(card) = history.cards.get_mut(&(*pid, *born)) {
+                    card.label = Some(std::mem::take(label));
+                    false
+                } else {
+                    true
+                }
+            });
             state.last_progress = Instant::now();
             generation = epoch;
         }
@@ -104,6 +122,7 @@ impl Recorder {
                 generation: 0,
                 last_progress: clock,
                 stop: false,
+                pending: Vec::new(),
             }),
             Condvar::new(),
         ));
@@ -128,6 +147,22 @@ impl Recorder {
     }
     pub fn session(&self) -> String {
         format!("{:032x}", self.shared.0.lock().unwrap().history.id)
+    }
+    pub fn label_launch(&self, pid: u32, born: u64, label: String) -> io::Result<()> {
+        crate::history::History::check_label_value(&label)?;
+        let mut state = self.shared.0.lock().unwrap();
+        if let Some(card) = state.history.cards.get_mut(&(pid, born)) {
+            card.label = Some(label);
+            return Ok(());
+        }
+        if !state.active() {
+            return Err(io::Error::other("Recording is paused"));
+        }
+        if state.pending.len() >= 16 {
+            state.pending.remove(0);
+        }
+        state.pending.push((pid, born, label, Instant::now()));
+        Ok(())
     }
     pub fn label(
         &self,

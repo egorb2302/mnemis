@@ -248,6 +248,104 @@ fn demo_bridge() -> mnemis::library::Result<()> {
     Ok(())
 }
 #[test]
+fn structured_failure_codes_cover_disconnects_delays_and_stale_data() -> mnemis::library::Result<()>
+{
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let mut c = Channel {
+        report: None,
+        tx,
+        session: "test".into(),
+        hwnd: 1,
+        dir: PathBuf::new(),
+        cache: Some(sample()),
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: String::new(),
+    };
+    assert_eq!(
+        c.query(&json!({"op":"status"}), false).err().unwrap().code,
+        "RECORDER_CLOSED"
+    );
+    assert_eq!(
+        c.query(&json!({"op":"unknown"}), false).err().unwrap().code,
+        "INVALID_REQUEST"
+    );
+    let stale = c
+        .respond(&json!({}), blank(), "inspect", "", "old", Some((0, 1)))
+        .err()
+        .unwrap();
+    assert_eq!(stale.code, "STALE_VIEW");
+
+    c.cache = None;
+    c.source = "demo".into();
+    let read_only = c
+        .respond(&json!({}), blank(), "save", "demo", "", None)
+        .err()
+        .unwrap();
+    assert_eq!(read_only.code, "DEMO_READ_ONLY");
+    let reply = c
+        .respond(&json!({}), blank(), "inspect", "demo", "", Some((0, 1)))
+        .err();
+    assert!(reply.is_some());
+    let screen = blank();
+    let (tx, _rx) = mpsc::sync_channel(0);
+    let busy = Channel {
+        report: None,
+        tx,
+        session: "busy".into(),
+        hwnd: 0,
+        dir: PathBuf::new(),
+        cache: None,
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: String::new(),
+    };
+    let err = busy
+        .control_with(Operation::Status, Duration::from_millis(50))
+        .err()
+        .unwrap();
+    assert_eq!(err.code, "RECORDER_BUSY");
+    let win = crate::window("Mnemis.FailureTest")?;
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let silent = Channel {
+        report: None,
+        tx,
+        session: "silent".into(),
+        hwnd: win.0 as usize,
+        dir: PathBuf::new(),
+        cache: None,
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: String::new(),
+    };
+    let err = silent
+        .control_with(Operation::Status, Duration::from_millis(60))
+        .err()
+        .unwrap();
+    assert_eq!(err.code, "RECORDER_TIMEOUT");
+    drop(win);
+    drop(screen);
+    let welcome = Channel::welcome()?;
+    let mut input = Vec::new();
+    wire::send(
+        &mut input,
+        &wire::packet(1, &welcome.session, json!({"op":"list"})),
+        wire::REQUEST,
+    )?;
+    let mut output = Vec::new();
+    assert!(welcome.serve(input.as_slice(), &mut output, true).is_err());
+    let mut stream = output.as_slice();
+    let hello = wire::receive(&mut stream, wire::RESPONSE)?;
+    assert_eq!(hello["requestId"], 0);
+    let reply = wire::receive(&mut stream, wire::RESPONSE)?;
+    assert_eq!(reply["payload"]["code"], "WELCOME_REQUIRED");
+    assert!(reply["payload"]["error"].is_string());
+    Ok(())
+}
+#[test]
 fn welcome_requires_explicit_consent_and_clean_exit() {
     for kind in [io::ErrorKind::BrokenPipe, io::ErrorKind::UnexpectedEof] {
         assert!(!welcome_result(Err(kind.into()), true).unwrap());
@@ -304,6 +402,7 @@ fn reopen_real_window() -> mnemis::library::Result<()> {
         settings: Settings::default(),
         restart: 0,
         exit_after_save: false,
+        launches: None,
     };
     let session = app.recorder.session();
     let cycles =

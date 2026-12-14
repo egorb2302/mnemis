@@ -39,6 +39,9 @@ pub fn verify(msg: &Value, id: u64, session: &str) -> io::Result<()> {
     }
     Ok(())
 }
+pub fn failure(code: &str, message: &str) -> Value {
+    json!({"code": code, "error": message})
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +60,11 @@ mod tests {
         send(&mut bytes, &msg, REQUEST).unwrap();
         assert!(receive(bytes.as_slice(), REQUEST).is_err());
         assert!(send(Vec::new(), &msg, 2).is_err());
+    }
+    #[test]
+    fn failures_carry_codes_and_messages() {
+        let value = failure("CONNECTION_LOST", "Lost connection");
+        assert_eq!(value["code"], "CONNECTION_LOST");
+        assert_eq!(value["error"], "Lost connection");
     }
 }

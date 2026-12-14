@@ -96,22 +96,25 @@ impl Tray {
         d.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
         d.uCallbackMessage = CALLBACK;
         d.hIcon = self.icons[settings.paused as usize];
+        let lang = mnemis::i18n::Language::from_byte(settings.language).unwrap_or_default();
+        let t = |key| mnemis::i18n::tr(lang, key);
         let state = if failed {
-            "Save failed"
+            t("tray.save_failed")
         } else if settings.paused {
-            "Paused"
+            t("tray.paused")
         } else {
-            "Recording"
+            t("tray.recording")
         };
         let key = if self.shortcut == 0 {
-            "via menu".into()
+            t("tray.via_menu").into()
         } else {
             format!("Ctrl+Alt+F{}", self.shortcut)
         };
-        fill(
-            &mut d.szTip,
-            &format!("Mnemis · {state}\nLast {} s · {key}", settings.duration),
-        );
+        let tip = t("tray.tip")
+            .replace("{state}", state)
+            .replace("{duration}", &settings.duration.to_string())
+            .replace("{key}", &key);
+        fill(&mut d.szTip, &tip);
         unsafe { Shell_NotifyIconW(if add { NIM_ADD } else { NIM_MODIFY }, &d) != 0 }
     }
     pub fn notify(&self, msg: &str, error: bool) {
@@ -180,10 +183,12 @@ impl Menu {
             }
             Ok(())
         };
-        add(STATUS, "Open Mnemis", 0)?;
+        let lang = mnemis::i18n::Language::from_byte(s.language).unwrap_or_default();
+        let t = |key| mnemis::i18n::tr(lang, key);
+        add(STATUS, t("menu.open"), 0)?;
         add(
             SAVE,
-            &format!("Save last {} s", s.duration),
+            &t("menu.save").replace("{duration}", &s.duration.to_string()),
             if s.paused || app.recorder.queued() >= 3 || app.recorder.pending() {
                 MF_GRAYED
             } else {
@@ -191,24 +196,24 @@ impl Menu {
             },
         )?;
         if app.recorder.pending() {
-            add(RETRY, "Retry save", 0)?;
-            add(DISCARD, "Skip retry…", 0)?;
+            add(RETRY, t("menu.retry"), 0)?;
+            add(DISCARD, t("menu.skip_retry"), 0)?;
         }
-        add(LAST, "Open last snapshot", 0)?;
+        add(LAST, t("menu.last"), 0)?;
         add(0, "", MF_SEPARATOR)?;
         add(
             PAUSE,
             if s.paused {
-                "Resume recording"
+                t("menu.resume")
             } else {
-                "Pause recording"
+                t("menu.pause")
             },
             0,
         )?;
-        add(CLEAR, "Clear live history…", 0)?;
+        add(CLEAR, t("menu.clear"), 0)?;
         add(
             RESET,
-            "Reset Mnemis…",
+            t("menu.reset"),
             if app.recorder.queued() > 0 {
                 MF_GRAYED
             } else {
@@ -219,7 +224,7 @@ impl Menu {
         for seconds in [30, 60, 120] {
             add(
                 seconds,
-                &format!("Capture {seconds} s"),
+                &t("menu.capture").replace("{seconds}", &seconds.to_string()),
                 if s.duration == seconds as u64 {
                     MF_CHECKED
                 } else {
@@ -230,7 +235,7 @@ impl Menu {
         add(0, "", MF_SEPARATOR)?;
         for key in [8, 9, 10, 0] {
             let label = if key == 0 {
-                "No shortcut".into()
+                t("menu.no_shortcut").into()
             } else {
                 format!("Ctrl+Alt+F{key}")
             };
@@ -245,7 +250,7 @@ impl Menu {
             )?
         }
         add(0, "", MF_SEPARATOR)?;
-        add(QUIT, "Exit Mnemis", 0)?;
+        add(QUIT, t("menu.exit"), 0)?;
         Ok(menu)
     }
     pub fn show(self, hwnd: HWND) -> usize {

@@ -1,21 +1,28 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { Track, Metric, measures, difference, overlap } from "./compare";
-const n = (x: number) =>
-  x.toLocaleString("en-US", { maximumFractionDigits: 2 });
-const fmt = (m: Metric) => (m.value == null ? "—" : n(m.value) + " " + m.unit);
+import { formatNumber, translate, type Lang, unit } from "./i18n";
 export function Compare({
   pending,
   pair,
   titles,
   select,
   close,
+  lang = "en",
 }: {
   pending: boolean;
   pair: Track[];
   titles: string[];
   select: (keys: string[]) => void;
   close: () => void;
+  lang?: Lang;
 }) {
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
+  const n = (x: number) => formatNumber(lang, x, 2);
+  const unitOf = (u: string) =>
+    u === "%" ? "%" : u === "s" ? unit(lang, "s") : unit(lang, u);
+  const fmt = (m: Metric) =>
+    m.value == null ? "—" : n(m.value) + " " + unitOf(m.unit);
   const [marks, setMarks] = useState(false),
     [range, setRange] = useState<number[]>(),
     [cursor, setCursor] = useState(0);
@@ -38,9 +45,9 @@ export function Compare({
   return (
     <section className="compare">
       <div className="bar">
-        <h2>Comparison A and B</h2>
+        <h2>{t("Comparison A and B")}</h2>
         <select
-          aria-label="Alignment"
+          aria-label={t("Alignment")}
           value={marks ? "mark" : "start"}
           onChange={(e) => {
             setMarks(e.target.value === "mark");
@@ -48,22 +55,27 @@ export function Compare({
             setCursor(0);
           }}
         >
-          <option value="start">From start</option>
+          <option value="start">{t("From start")}</option>
           <option value="mark" disabled={pair.some((t) => t.marker == null)}>
-            From marker
+            {t("From marker")}
           </option>
         </select>
-        <button onClick={() => setRange(undefined)}>Common interval</button>
-        <button onClick={close}>Close</button>
+        <button onClick={() => setRange(undefined)}>
+          {t("Common interval")}
+        </button>
+        <button onClick={close}>{t("Close")}</button>
       </div>
       {changed && (
         <p>
-          The logical CPU count or RAM size changed. Account for the difference
-          in resources.
+          {t(
+            "The logical CPU count or RAM size changed. Account for the difference in resources.",
+          )}
         </p>
       )}
       {span <= 0 ? (
-        <p>No common part. Change the alignment or choose other snapshots.</p>
+        <p>
+          {t("No common part. Change the alignment or choose other snapshots.")}
+        </p>
       ) : (
         <>
           <div className="twins">
@@ -76,13 +88,13 @@ export function Compare({
                     {i ? "B" : "A"} · {titles[i]}
                   </strong>
                   <small>
-                    {n(points[0].t)} … {n(points.at(-1)!.t)} s
+                    {n(points[0].t)} … {n(points.at(-1)!.t)} {unit(lang, "s")}
                   </small>
                   <svg
                     style={{ height: 10 }}
                     viewBox="0 0 600 10"
                     preserveAspectRatio="none"
-                    aria-label="Common interval on the full scale"
+                    aria-label={t("Common interval on the full scale")}
                   >
                     <rect
                       fill="#3a3a3a"
@@ -103,7 +115,7 @@ export function Compare({
                   <svg
                     viewBox="0 0 600 112"
                     role="img"
-                    aria-label="System CPU, 0 to 100 percent"
+                    aria-label={t("System CPU, 0 to 100 percent")}
                     onPointerMove={(e) => {
                       const box = e.currentTarget.getBoundingClientRect();
                       setCursor(
@@ -153,7 +165,7 @@ export function Compare({
                       )
                     }
                   >
-                    <option value="">Choose a process manually</option>
+                    <option value="">{t("Choose a process manually")}</option>
                     {pair[i].choices.map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -165,7 +177,7 @@ export function Compare({
             })}
           </div>
           <label>
-            Cursor · {n(at)} s
+            {t("Cursor · {t} s", { t: n(at) })}
             <input
               type="range"
               min={lo}
@@ -176,7 +188,7 @@ export function Compare({
             />
           </label>
           <label>
-            Start · {n(lo)} s
+            {t("Start · {t} s", { t: n(lo) })}
             <input
               type="range"
               min={left}
@@ -192,7 +204,7 @@ export function Compare({
             />
           </label>
           <label>
-            End · {n(hi)} s
+            {t("End · {t} s", { t: n(hi) })}
             <input
               type="range"
               min={left}
@@ -211,7 +223,7 @@ export function Compare({
             <table>
               <thead>
                 <tr>
-                  <th>Metric</th>
+                  <th>{t("Metric")}</th>
                   <th>A</th>
                   <th>B</th>
                   <th>B − A</th>
@@ -222,13 +234,16 @@ export function Compare({
                   const d = difference(m, b[i]);
                   return (
                     <tr key={m.name}>
-                      <th>{m.name}</th>
+                      <th>{t(m.name)}</th>
                       <td>{fmt(m)}</td>
                       <td>{fmt(b[i])}</td>
                       <td>
                         {d == null
-                          ? "Coverage below 80%"
-                          : n(d) + (m.unit === "%" ? " pp" : " " + m.unit)}
+                          ? t("Coverage below 80%")
+                          : n(d) +
+                            (m.unit === "%"
+                              ? " " + unit(lang, "pp")
+                              : " " + unitOf(m.unit))}
                       </td>
                     </tr>
                   );
@@ -237,8 +252,9 @@ export function Compare({
             </table>
           </div>
           <p>
-            The common interval is shown without stretching. I/O counts only
-            known counters. To compare processes, choose both runs manually.
+            {t(
+              "The common interval is shown without stretching. I/O counts only known counters. To compare processes, choose both runs manually.",
+            )}
           </p>
         </>
       )}

@@ -46,6 +46,22 @@ fn session(pid: u32) -> Option<u32> {
         (ProcessIdToSessionId(pid, &mut id) != 0).then_some(id)
     }
 }
+pub fn process_session(pid: u32) -> Option<u32> {
+    session(pid)
+}
+pub fn current_session() -> Option<u32> {
+    session(std::process::id())
+}
+pub fn creation_time(pid: u32) -> Option<u64> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let h = Owned(h);
+        times(h.0).map(|(born, _)| born)
+    }
+}
 pub fn handles() -> Option<u32> {
     unsafe {
         let mut n = 0;

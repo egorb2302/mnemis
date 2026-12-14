@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}} · Mnemis demos</title>
+  <meta name="description" content="{{DESCRIPTION}}">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mnemis">
+  <meta property="og:title" content="{{TITLE}} · Mnemis demos">
+  <meta property="og:description" content="{{DESCRIPTION}}">
+  <meta property="og:image" content="../assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{TITLE}} · Mnemis demos">
+  <meta name="twitter:description" content="{{DESCRIPTION}}">
+  <meta name="twitter:image" content="../assets/og.png">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/fonts.css">
+  <link rel="stylesheet" href="../assets/demo.css">
+</head>
+<body data-demo="{{SLUG}}">
+  <div id="preloader" aria-hidden="true">
+    <div class="pre-inner">
+      <span class="logo logo-lg"><i></i><i></i><i></i><i></i></span>
+      <span class="pre-name">Mnemis</span>
+      <span class="pre-line"><i></i></span>
+    </div>
+  </div>
+
+  <a class="skip-link" href="#demo-main">Skip to content</a>
+
+  <header class="demoHeader">
+    <div class="wrap demoHeaderInner">
+      <a class="brand" href="../index.html" aria-label="Mnemis home">
+        <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>Mnemis</span>
+      </a>
+      <span class="demoHeaderTag">Demos</span>
+      <nav class="demoNav" aria-label="Demo navigation">
+        <a href="../index.html">Overview</a>
+        <a href="../index.html#demos">All demos</a>
+        <a href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="demoMain" id="demo-main">
+    <div class="wrap">
+      <div class="demoTitle">
+        <div>
+          <h1>{{TITLE}}</h1>
+          <p class="demoTagline">{{TAGLINE}}</p>
+        </div>
+        <div class="demoBadges">
+          <span class="synthetic" data-synthetic>Synthetic data</span>
+          <span class="demoMeta">{{META}}</span>
+        </div>
+      </div>
+
+      <section class="questionBlock" aria-labelledby="q-title">
+        <div class="qIntro">
+          <span class="verdict-label">Your call</span>
+          <h2 id="q-title">{{QUESTION}}</h2>
+          <p class="qNote">Deterministic synthetic data in Mnemis report format v1. Not a real recording, and no network requests.</p>
+        </div>
+        <form class="answerForm" id="answer-form" novalidate>
+          {{PARTS}}
+          <div class="formActions">
+            <button class="btn btn-primary" type="submit" data-check>Check answer</button>
+            <button class="btn btn-secondary" type="button" data-hint-toggle aria-expanded="false" aria-controls="demo-hint">Show hint</button>
+          </div>
+          <div class="hint" id="demo-hint" data-hint aria-hidden="true"><div><p><b>Hint</b> {{HINT}}</p></div></div>
+          <div class="result" data-result="idle" role="status" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section class="summary" aria-label="Recording summary">
+        <div class="summaryMain">
+          <span class="verdict-label" data-summary-label>System CPU peak</span>
+          <b class="summaryValue"><span data-summary-value>-</span><em data-summary-unit>%</em></b>
+          <p data-summary-sub></p>
+        </div>
+        <dl class="summaryPairs">
+          <div><dt>Duration</dt><dd data-summary-duration>-</dd></div>
+          <div><dt>Samples</dt><dd data-summary-samples>-</dd></div>
+          <div><dt>Gaps</dt><dd data-summary-gaps>-</dd></div>
+          <div><dt>Processes</dt><dd data-summary-processes>-</dd></div>
+          <div><dt>Average CPU</dt><dd data-summary-avg-cpu>-</dd></div>
+          <div><dt>CPU coverage</dt><dd data-summary-coverage>-</dd></div>
+        </dl>
+      </section>
+
+      <section class="timelineBlock" aria-labelledby="timeline-title">
+        <div class="blockHead">
+          <div>
+            <h2 id="timeline-title">Timeline</h2>
+            <p class="blockNote">Hover or drag across the plot, use the slider, or focus the plot and use the arrow keys. Gaps are hatched and contain no samples.</p>
+          </div>
+          <p class="gapNote" data-gap-note hidden></p>
+        </div>
+        <div class="tl" data-timeline>
+          <div class="tlAxisRow">
+            <span></span>
+            <div class="tlAxis" data-axis></div>
+          </div>
+          <div class="tlChart">
+            <div class="tlLabels" aria-hidden="true">
+              <div class="tlLabel tlLabelCpu"><span>System CPU</span><b data-val="cpu">-</b></div>
+              <div class="tlLabel tlLabelMem"><span>Available memory</span><b data-val="mem">-</b></div>
+              <div class="tlLabel tlLabelCom"><span>Committed memory</span><b data-val="com">-</b></div>
+            </div>
+            <div class="tlPlot" data-plot tabindex="0" role="slider" aria-label="Timeline sample scrubber" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="">
+              <svg class="tlSvg" data-tl-svg viewBox="0 0 1000 240" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="tlCursor" data-tl-cursor><em data-tl-time>0 s</em></div>
+            </div>
+          </div>
+          <div class="tlPresence" data-presence aria-label="Process visibility"></div>
+          <div class="tlControls">
+            <button class="iconBtn" type="button" data-step="-1" aria-label="Previous sample">←</button>
+            <input type="range" data-scrubber min="0" max="0" value="0" step="1" aria-label="Selected sample">
+            <button class="iconBtn" type="button" data-step="1" aria-label="Next sample">→</button>
+            <span class="tlSample" data-sample-label>Sample 1</span>
+            <span class="tlJumps">
+              <button class="textBtn" type="button" data-jump="peak">Jump to CPU peak</button>
+              <button class="textBtn" type="button" data-jump="gap" hidden>Jump to gap</button>
+            </span>
+          </div>
+          <p class="tlNow" data-now></p>
+        </div>
+      </section>
+
+      <section class="processBlock" aria-labelledby="processes-title">
+        <div class="blockHead">
+          <div>
+            <h2 id="processes-title">Processes</h2>
+            <p class="blockNote" data-process-note>Showing processes present in the selected sample. Select a row to inspect the process.</p>
+          </div>
+          <div class="processTools">
+            <div class="segmented" role="group" aria-label="Table range">
+              <button type="button" data-mode="sample" aria-pressed="true">At sample</button>
+              <button type="button" data-mode="whole" aria-pressed="false">Whole recording</button>
+            </div>
+            <select data-sort aria-label="Sort processes">
+              <option value="cpu">CPU, descending</option>
+              <option value="private">Private memory, descending</option>
+              <option value="working">Working set, descending</option>
+              <option value="id">Process number</option>
+            </select>
+          </div>
+        </div>
+        <div class="tableWrap">
+          <table class="processTable" data-process-table>
+            <thead data-process-head></thead>
+            <tbody data-process-body></tbody>
+          </table>
+        </div>
+        <div class="inspector" data-inspector hidden></div>
+      </section>
+
+      <section class="limitations" aria-labelledby="limits-title">
+        <div class="blockHead">
+          <div>
+            <h2 id="limits-title">Measurement limits</h2>
+            <p class="blockNote">What this synthetic recording can and cannot support.</p>
+          </div>
+        </div>
+        <ul class="limitList">
+          {{LIMITATIONS}}
+        </ul>
+      </section>
+
+      <section class="viewerLink" aria-labelledby="viewer-title">
+        <div>
+          <h2 id="viewer-title">Open in report viewer</h2>
+          <p>This page uses the same report format v1 as the standalone viewer. Download the synthetic report, open <code>viewer.html</code>, and choose the file. Validation runs in a Web Worker on your computer and the file is never uploaded.</p>
+          <p class="viewerHint">The viewer shows process numbers only, matching the anonymous report contract used by exported snapshots.</p>
+        </div>
+        <div class="viewerActions">
+          <a class="btn btn-secondary" href="data/{{FIXTURE}}" download>Download synthetic report</a>
+          <a class="btn btn-secondary" href="../viewer.html" data-viewer-link>
+            Open in report viewer
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="demoFooter">
+    <div class="wrap demoFooterInner">
+      <span>Mnemis 0.2.0 · Synthetic data · No network requests</span>
+      <span><a href="../index.html#demos">All demos</a> · <a href="../index.html#privacy">Local data</a> · <a href="../index.html#measurements">Measurements</a></span>
+    </div>
+  </footer>
+
+  <script type="application/json" id="demo-config">{{CONFIG}}</script>
+  <script type="application/json" id="report-data">{{REPORT}}</script>
+  <script src="../assets/demo.js"></script>
+</body>
+</html>

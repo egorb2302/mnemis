@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -32,6 +32,20 @@ import { fit, zoom, type Bounds } from "./window";
 import { explain } from "./insights";
 import { ProcessChart, type Series } from "./ProcessChart";
 import { Coverage, observed, type Diagnostics } from "./Coverage";
+import {
+  BridgeError,
+  errorFromReply,
+  isConnectionCode,
+  connectionMessage,
+} from "./errors";
+import {
+  formatNumber,
+  memory,
+  translate,
+  localeOf,
+  unit,
+  type Lang,
+} from "./i18n";
 
 type Sample = {
   elapsed: number;
@@ -148,6 +162,7 @@ type Status = {
   queued: number;
   completed: number;
   failure?: string;
+  language?: Lang;
 };
 import { Editor } from "./Editor";
 type Item = {
@@ -183,6 +198,7 @@ type Reply = {
   used?: number;
   page?: number;
   error?: string;
+  code?: string;
   status: Status;
   view?: View;
   items?: Item[];
@@ -197,18 +213,13 @@ declare global {
     };
   }
 }
-const num = (n: number | null, d = 1) =>
-  n == null ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: d });
-const mem = (n: number | null) =>
-  n == null
-    ? "—"
-    : n >= 2 ** 30
-      ? num(n / 2 ** 30, 2) + " GiB"
-      : num(n / 2 ** 20) + " MiB";
+const num = (n: number | null, d = 1, lang: Lang = "en") =>
+  formatNumber(lang, n, d);
+const mem = (n: number | null, lang: Lang = "en") => memory(lang, n);
 import { startTime } from "./window";
-const clock = (s: Sample) =>
+const clock = (s: Sample, lang: Lang = "en") =>
   s.offset == null
-    ? new Date(s.time * 1000).toLocaleTimeString("en-US")
+    ? new Date(s.time * 1000).toLocaleTimeString(localeOf(lang))
     : new Date((s.time + 60 * s.offset) * 1000).toISOString().slice(11, 19);
 const charts = [
   { label: "System CPU", key: "cpu", icon: Cpu, color: "#d6ff3f", unit: "%" },
@@ -237,32 +248,40 @@ const charts = [
 function Readings({
   view,
   choose,
+  lang = "en",
 }: {
   view: View;
   choose: (a: number, b: number) => void;
+  lang?: Lang;
 }) {
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
   const [opened, setOpen] = useState(false);
   const selected = view.points.filter(
     (p) => p.seq >= view.from && p.seq <= view.to,
   );
   const format = (value: number | null, i: number) =>
-    value == null ? "—" : i === 1 ? mem(value) : num(value) + charts[i].unit;
+    value == null
+      ? "—"
+      : i === 1
+        ? mem(value, lang)
+        : num(value, 1, lang) + charts[i].unit;
   return (
     <details
       className="runs readings"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>Sample table · {selected.length}</summary>
+      <summary>{t("Sample table · {n}", { n: selected.length })}</summary>
       {opened && (
         <>
           <table>
-            <caption>Minimum and maximum in the selection</caption>
+            <caption>{t("Minimum and maximum in the selection")}</caption>
             <thead>
               <tr>
-                <th>Metric</th>
-                <th>Min.</th>
-                <th>Max.</th>
-                <th>Samples</th>
+                <th>{t("Metric")}</th>
+                <th>{t("Min.")}</th>
+                <th>{t("Max.")}</th>
+                <th>{t("Samples")}</th>
               </tr>
             </thead>
             <tbody>
@@ -276,7 +295,7 @@ function Readings({
                   selected.length - Number(key === "cpu" || key === "io");
                 return (
                   <tr key={key}>
-                    <th>{label}</th>
+                    <th>{t(label)}</th>
                     <td>
                       {available.length
                         ? format(Math.min(...available), i)
@@ -297,13 +316,13 @@ function Readings({
           </table>
           <table>
             <caption>
-              Values over time · rates refer to the previous pair of samples
+              {t("Values over time · rates refer to the previous pair of samples")}
             </caption>
             <thead>
               <tr>
-                <th>Time</th>
+                <th>{t("Time")}</th>
                 {charts.map((c) => (
-                  <th key={c.key}>{c.label}</th>
+                  <th key={c.key}>{t(c.label)}</th>
                 ))}
               </tr>
             </thead>
@@ -316,9 +335,9 @@ function Readings({
                         choose(j && !p.gap ? selected[j - 1].seq : p.seq, p.seq)
                       }
                     >
-                      {clock(p)}
+                      {clock(p, lang)}
                     </button>
-                    {p.gap && j > 0 ? " Gap" : ""}
+                    {p.gap && j > 0 ? " " + t("Gap") : ""}
                   </th>
                   {charts.map(({ key }, i) => (
                     <td key={key}>
@@ -342,12 +361,17 @@ function Timeline({
   choose,
   hold,
   scale,
+  lang = "en",
 }: {
   view: View;
   choose: (a: number, b: number) => void;
   hold: () => void;
   scale: (factor: number, pivot: number) => void;
+  lang?: Lang;
 }) {
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
+  const unitName = (u: string) => (u ? " " + unit(lang, u.trim()) : "");
   const scrub = useRef<HTMLDivElement>(null);
   const keyboardAnchor = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -396,7 +420,7 @@ function Timeline({
               transform: "translateX(-" + at(i) + "%)",
             }}
           >
-            {clock(p[i])}
+            {clock(p[i], lang)}
           </span>
         ))}
       </div>
@@ -463,7 +487,9 @@ function Timeline({
               ))}
             </svg>
             <b>
-              {key === "free" ? mem(val) : num(val) + unit}
+              {key === "free"
+                ? mem(val, lang)
+                : num(val, 1, lang) + unitName(unit)}
               {key === "io" && sample.partial ? " *" : ""}
             </b>
           </div>
@@ -474,11 +500,13 @@ function Timeline({
         ref={scrub}
         tabIndex={0}
         role="slider"
-        aria-label="Sample on the chart. Arrows move the cursor, Shift extends the selection, Enter selects the interval"
+        aria-label={t(
+          "Sample on the chart. Arrows move the cursor, Shift extends the selection, Enter selects the interval",
+        )}
         aria-valuemin={0}
         aria-valuemax={n}
         aria-valuenow={hover}
-        aria-valuetext={clock(sample)}
+        aria-valuetext={clock(sample, lang)}
         onKeyDown={(e) => {
           if (e.key === "Escape") keyboardAnchor.current = undefined;
           if (
@@ -559,7 +587,7 @@ function Timeline({
         )}
         {cursor != null && (
           <div className="cursor" style={{ left: at(hover) + "%" }}>
-            <em>{clock(sample)}</em>
+            <em>{clock(sample, lang)}</em>
           </div>
         )}
       </div>
@@ -600,7 +628,21 @@ function App() {
     [count, setCount] = useState(0),
     [frozen, setFrozen] = useState(false),
     [error, setError] = useState(""),
+    [disconnected, setDisconnected] = useState(false),
     [notice, setNotice] = useState("");
+  const offlineCode = useRef("");
+  const lang: Lang = s?.language === "ru" ? "ru" : "en";
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
+  const num = (n: number | null, d = 1) => formatNumber(lang, n, d);
+  const mem = (n: number | null) => memory(lang, n);
+  const clock = (sample: Sample) => {
+    if (sample.offset == null)
+      return new Date(sample.time * 1000).toLocaleTimeString(localeOf(lang));
+    return new Date((sample.time + 60 * sample.offset) * 1000)
+      .toISOString()
+      .slice(11, 19);
+  };
   const [selecting, setSelecting] = useState(false);
   const [series, setSeries] = useState<Series>();
   const detailRequest = useRef(0);
@@ -714,17 +756,16 @@ function App() {
         setReport(undefined);
         setWritten(false);
       }
-      if (r.error)
-        throw Error(
-          ["Recorder is not responding", "Recorder window is closed"].includes(
-            r.error,
-          )
-            ? "Recorder connection unavailable. " + r.error
-            : r.error,
-        );
+      const bridgeError = errorFromReply(r);
+      if (bridgeError) throw bridgeError;
       if (op === "consent") return true;
+      const reconnected = isConnectionCode(offlineCode.current);
+      if (reconnected) {
+        offlineCode.current = "";
+        setDisconnected(false);
+      }
       setStatus(r.status);
-      lastReply.current = new Date().toLocaleTimeString("en-US");
+      lastReply.current = new Date().toLocaleTimeString(localeOf(lang));
       if (r.pair && fields.token === compareId.current) setPair(r.pair);
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
@@ -740,11 +781,7 @@ function App() {
         });
       }
       if (r.status.welcome) pinned.current = true;
-      if (op !== "status") setError("");
-      else
-        setError((prev) =>
-          prev.includes("Recorder connection unavailable") ? "" : prev,
-        );
+      if (op !== "status" || reconnected) setError("");
       if (op === "live" && pinned.current) return false;
       if (op === "inspect" && fields.selection !== selection.current)
         return false;
@@ -787,16 +824,22 @@ function App() {
       }
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(
-        message.includes("Recorder connection unavailable")
-          ? message +
-              (lastReply.current
-                ? " Last reply at " + lastReply.current + "."
-                : "") +
-              " Unsaved history may be lost."
-          : message,
-      );
+      const code = e instanceof BridgeError ? e.code : "";
+      const text = e instanceof Error ? e.message : String(e);
+      if (isConnectionCode(code)) {
+        offlineCode.current = code;
+        setDisconnected(true);
+        setError(
+          translate(lang, text) +
+            (lastReply.current
+              ? " " + t("Last reply at {time}.", { time: lastReply.current })
+              : "") +
+            " " +
+            t("Unsaved history may be lost."),
+        );
+      } else {
+        setError(translate(lang, text));
+      }
       return false;
     } finally {
       if (op === "inspect" && fields.selection === selection.current)
@@ -924,11 +967,10 @@ function App() {
   }
   const demo = item?.id === "demo";
   const warning = delayed
-    ? "Recorder is not responding. Data may be stale. Wait for a reply or reopen the window from the tray." +
-      (lastReply.current ? " Last reply at " + lastReply.current + "." : "")
+    ? t("Recorder is not responding. Data may be stale. Wait for a reply or reopen the window from the tray.") +
+      (lastReply.current ? " " + t("Last reply at {time}.", { time: lastReply.current }) : "")
     : error;
-  const offline =
-    delayed || error.includes("Recorder connection unavailable");
+  const offline = delayed || disconnected;
   const live = !frozen && !s?.paused && !s?.health?.stale && !offline;
   const peak = v?.points
     .slice(1)
@@ -976,6 +1018,7 @@ function App() {
         request={request}
         written={written}
         error={warning}
+        lang={lang}
       />
     );
   if (!s && !warning) return <main className="empty">Opening Mnemis…</main>;
@@ -986,30 +1029,21 @@ function App() {
           <div className="welcomeBrand">
             <Activity /> Mnemis
           </div>
-          <h1>Which processes were running during the slowdown?</h1>
+          <h1>{t("Which processes were running during the slowdown?")}</h1>
           <p>
-            Look at the last 20 minutes of computer activity. After a slowdown,
-            press <b>Ctrl + Alt + F8</b> once the computer responds again. Up to
-            two minutes before the press are saved.
+            {t("Look at the last 20 minutes of computer activity. After a slowdown, press Ctrl + Alt + F8 once the computer responds again. Up to two minutes before the press are saved.")}
           </p>
           <details>
-            <summary>What stays on the computer</summary>
+            <summary>{t("What stays on the computer")}</summary>
             <p>
-              Every second, Mnemis collects process names, PIDs, start times,
-              parent relationships, CPU load, memory, and I/O counters. Live
-              history is kept in memory for up to 20 minutes. It is cleared on
-              exit.
+              {t("Every second, Mnemis collects process names, PIDs, start times, parent relationships, CPU load, memory, and I/O counters. Live history is kept in memory for up to 20 minutes. It is cleared on exit.")}
             </p>
             <p>
-              Snapshots with titles, labels, and notes are stored locally in{" "}
-              <code>%LOCALAPPDATA%\Mnemis</code> until deleted. File contents
-              and command arguments are not collected.
+              {t("Snapshots with titles, labels, and notes are stored locally in %LOCALAPPDATA%\\Mnemis until deleted. File contents and command arguments are not collected.")}
             </p>
           </details>
           <p>
-            Recording starts after consent and turns on at each manual launch,
-            honoring the paused state. Autostart is off. Closing the window
-            leaves the recorder in the tray.
+            {t("Recording starts after consent and turns on at each manual launch, honoring the paused state. Autostart is off. Closing the window leaves the recorder in the tray.")}
           </p>
           <div className="welcomeActions">
             <button
@@ -1017,29 +1051,29 @@ function App() {
               onClick={() => request("consent", { record: true })}
             >
               <Play />
-              Start recording
+              {t("Start recording")}
             </button>
-            <button onClick={() => open(demoItem)}>Explore the demo</button>
+            <button onClick={() => open(demoItem)}>{t("Explore the demo")}</button>
             <button onClick={() => request("reportOpen")}>
-              View report…
+              {t("View report…")}
             </button>
           </div>
           <small>
-            The demo runs without recording. To exit, close the window.
+            {t("The demo runs without recording. To exit, close the window.")}
           </small>
           {warning && <p role="alert">{warning}</p>}
         </section>
       </main>
     );
   const status = offline
-    ? "No connection"
+    ? t("No connection")
     : !s
-      ? "Connecting"
+      ? t("Connecting")
       : s.health?.stale
-        ? "No new samples"
+        ? t("No new samples")
         : s.paused
-          ? "Paused"
-          : "Recording";
+          ? t("Paused")
+          : t("Recording");
   const shown = v
     ? v.points.filter((p) => p.seq >= v.from && p.seq <= v.to)
     : [];
@@ -1075,19 +1109,19 @@ function App() {
                 onClick={() => navigate(i)}
               >
                 <Icon size={17} />
-                {String(label)}
+                {t(String(label))}
               </button>
             ))}
           </nav>
         )}
         <div className={"status " + (s?.paused || warning ? "quiet" : "")}>
           <i />
-          {s?.welcome ? "Demo · recording off" : status}
+          {s?.welcome ? t("Demo · recording off") : status}
         </div>
         {!s?.welcome && (
           <button
             className="icon"
-            title={s?.paused ? "Resume recording" : "Pause"}
+            title={s?.paused ? t("Resume recording") : t("Pause")}
             disabled={!s || offline}
             onClick={() => request("pause", { paused: !s?.paused })}
           >
@@ -1101,14 +1135,13 @@ function App() {
             {warning}
             <button disabled={delayed} onClick={() => navigate(tab)}>
               <RefreshCcw />
-              Refresh
+              {t("Refresh")}
             </button>
           </div>
         )}
         {s?.health && s.configuredKey !== s.key && (
           <div className="error">
-            The shortcut is unavailable. Save from the tray or choose another
-            combination.<button onClick={() => navigate(2)}>Settings</button>
+            {t("The shortcut is unavailable. Save from the tray or choose another combination.")}<button onClick={() => navigate(2)}>{t("Settings")}</button>
           </div>
         )}
         {!item &&
@@ -1118,24 +1151,27 @@ function App() {
             s.health.missingRam ||
             s.health.shortened) && (
             <div className="error">
-              {s.health.stale && "No new samples for more than 3 seconds. "}
-              {s.health.missingCpu && "No CPU readings for three polls. "}
-              {s.health.missingRam && "No memory readings for three polls. "}
+              {s.health.stale && t("No new samples for more than 3 seconds. ")}
+              {s.health.missingCpu && t("No CPU readings for three polls. ")}
+              {s.health.missingRam && t("No memory readings for three polls. ")}
               {s.health.shortened &&
-                "The memory limit shortened the history to " +
-                  num(s.health.seconds, 0) +
-                  " s."}
+                t("The memory limit shortened the history to {n} s.", {
+                  n: num(s.health.seconds, 0),
+                })}
             </div>
           )}
         {s?.failed && (
           <div className="error">
-            The queue stopped ({s.queued}). {s.failure}
-            <button onClick={() => request("retry")}>Retry recording</button>
+            {t("The queue stopped ({n}). {failure}", {
+              n: s.queued,
+              failure: translate(lang, s.failure || ""),
+            })}
+            <button onClick={() => request("retry")}>{t("Retry recording")}</button>
           </div>
         )}
         {!!s?.queued && !s.failed && (
           <div role="status">
-            Saving · snapshots left in the queue {s.queued}
+            {t("Saving · snapshots left in the queue {n}", { n: s.queued })}
           </div>
         )}
         {tab === 0 && (
@@ -1144,12 +1180,12 @@ function App() {
               <h1>
                 {item?.title ||
                   (live
-                    ? "Live history"
+                    ? t("Live history")
                     : frozen
-                      ? "History view"
+                      ? t("History view")
                       : s?.paused
-                        ? "Recording paused"
-                        : "Latest data")}
+                        ? t("Recording paused")
+                        : t("Latest data"))}
               </h1>
               {item ? (
                 <span>{item.time}</span>
@@ -1161,7 +1197,7 @@ function App() {
                       clock(v.points.find((p) => p.seq === v.to)!)
                     : v
                       ? clock(v.points[0]) + " – " + clock(v.points.at(-1)!)
-                      : "Collecting data"}
+                      : t("Collecting data")}
                 </span>
               )}
               <div className="spacer" />
@@ -1171,7 +1207,7 @@ function App() {
                     disabled={selecting || v.from === v.to}
                     onClick={() => request("reportExport", fixed)}
                   >
-                    Export selection
+                    {t("Export selection")}
                   </button>
                   <button
                     disabled={selecting}
@@ -1182,17 +1218,17 @@ function App() {
                       })
                     }
                   >
-                    Whole snapshot
+                    {t("Whole snapshot")}
                   </button>
                 </>
               )}
               {!item && !demo && (
-                <button onClick={() => open(demoItem)}>Explore the demo</button>
+                <button onClick={() => open(demoItem)}>{t("Explore the demo")}</button>
               )}
               {frozen && (
                 <button onClick={() => navigate(0)}>
                   <Radio />
-                  {s?.welcome ? "Back to start" : "Back to recording"}
+                  {s?.welcome ? t("Back to start") : t("Back to recording")}
                 </button>
               )}
               {!item && (
@@ -1214,7 +1250,7 @@ function App() {
                   }}
                 >
                   <Bookmark />
-                  Save
+                  {t("Save")}
                 </button>
               )}
             </div>
@@ -1222,8 +1258,8 @@ function App() {
               <div className="demoBar">
                 <div>
                   {v.from === 15 && v.to === 33
-                    ? "«Build» disappeared between seconds 32 and 33. Its child worker.exe was running during the CPU peak. «Preview» remained visible."
-                    : "Which of the two runner.exe runs disappeared before the end of the recording?"}
+                    ? t("«Build» disappeared between seconds 32 and 33. Its child worker.exe was running during the CPU peak. «Preview» remained visible.")
+                    : t("Which of the two runner.exe runs disappeared before the end of the recording?")}
                 </div>
                 <button
                   disabled={selecting}
@@ -1241,7 +1277,7 @@ function App() {
                     });
                   }}
                 >
-                  Show answer
+                  {t("Show answer")}
                 </button>
               </div>
             )}
@@ -1249,48 +1285,47 @@ function App() {
               <div className="empty">
                 <ChartNoAxesCombined />
                 {s?.paused
-                  ? "Resume recording to get data"
-                  : "Waiting for the first samples…"}
+                  ? t("Resume recording to get data")
+                  : t("Waiting for the first samples…")}
               </div>
             ) : (
               <>
                 <div className="summary">
                   <div>
-                    <small>System CPU peak</small>
+                    <small>{t("System CPU peak")}</small>
                     <b>
                       {num(peakCpu, 1)}
                       <em>%</em>
                     </b>
                     <p>
                       {busiest
-                        ? "busiest: " +
-                          busiest.name +
-                          " at " +
-                          num(busiest.cpu, 0) +
-                          "% average"
-                        : "No process readings in the selection"}
+                        ? t("busiest: {name} at {n}% average", {
+                            name: busiest.name,
+                            n: num(busiest.cpu, 0),
+                          })
+                        : t("No process readings in the selection")}
                     </p>
                   </div>
                   <div>
                     <div className="pairs">
                       <span>
-                        Average <b>{num(v.average, 1)}%</b>
+                        {t("Average")} <b>{num(v.average, 1)}%</b>
                       </span>
                       <span>
-                        Samples <b>{shown.length}</b>
+                        {t("Samples")} <b>{shown.length}</b>
                       </span>
                       <span>
-                        Duration <b>{num(v.duration, 0)} s</b>
+                        {t("Duration")} <b>{num(v.duration, 0)} {unit(lang, "s")}</b>
                       </span>
                       <span>
-                        Gaps <b>{v.gaps}</b>
+                        {t("Gaps")} <b>{v.gaps}</b>
                       </span>
                       <span>
-                        Coverage{" "}
-                        <b>{v.coverage == null ? "no" : num(v.coverage, 0) + "%"}</b>
+                        {t("Coverage")}{" "}
+                        <b>{v.coverage == null ? t("no") : num(v.coverage, 0) + "%"}</b>
                       </span>
                       <span>
-                        Processes <b>{v.count}</b>
+                        {t("Processes")} <b>{v.count}</b>
                       </span>
                     </div>
                   </div>
@@ -1311,11 +1346,11 @@ function App() {
                         }
                         onClick={() => preset(sec)}
                       >
-                        {sec / 60} min
+                        {sec / 60} {lang === "ru" ? "мин" : "min"}
                       </button>
                     ))}
                     <button
-                      aria-label="Earlier"
+                      aria-label={t("Earlier")}
                       disabled={left === oldest}
                       onClick={() => move(fit(v.timeline, left - span, span))}
                     >
@@ -1327,63 +1362,65 @@ function App() {
                       max={newest - span}
                       value={left}
                       disabled={span >= newest - oldest}
-                      aria-label="Start of the visible range"
+                      aria-label={t("Start of the visible range")}
                       onChange={(e) =>
                         move(fit(v.timeline, Number(e.target.value), span))
                       }
                     />
                     <button
-                      aria-label="Later"
+                      aria-label={t("Later")}
                       disabled={right === newest}
                       onClick={() => move(fit(v.timeline, right, span))}
                     >
                       <ChevronRight />
                     </button>
                     <button
-                      aria-label="Zoom out"
+                      aria-label={t("Zoom out")}
                       disabled={span >= newest - oldest}
                       onClick={() => scale(2)}
                     >
                       −
                     </button>
                     <button
-                      aria-label="Zoom in"
+                      aria-label={t("Zoom in")}
                       disabled={span <= 2}
                       onClick={() => scale(0.5)}
                     >
                       +
                     </button>
                     <button onClick={() => move([oldest, newest])}>
-                      All history
+                      {t("All history")}
                     </button>
                   </div>
                   <Timeline
                     view={v}
                     hold={hold}
                     scale={scale}
+                    lang={lang}
                     choose={(a, b) => fetchRows(filter, 0, a, b)}
                   />
                   <div className="tools">
                     <MousePointer2 />
-                    <strong>{num(v.duration)} s</strong>
+                    <strong>{num(v.duration)} {unit(lang, "s")}</strong>
                     <span>
-                      CPU average{" "}
+                      {t("CPU average")}{" "}
                       {v.average == null ? "—" : num(v.average) + "%"}
                     </span>
-                    <span>Coverage {num(v.coverage, 0)}%</span>
-                    {v.gaps > 0 && <b>Gaps · {v.gaps}</b>}
+                    <span>{t("Coverage")} {num(v.coverage, 0)}%</span>
+                    {v.gaps > 0 && <b>{t("Gaps · {n}", { n: v.gaps })}</b>}
                     <div className="spacer" />
                     <button disabled={peak?.cpu == null} onClick={atPeak}>
-                      <ArrowUpRight />Jump to CPU peak
+                      <ArrowUpRight />{t("Jump to CPU peak")}
                     </button>
                     <button disabled={!frozen} onClick={full}>
                       <Maximize2 />
-                      Whole interval
+                      {t("Whole interval")}
                     </button>
                   </div>
                 </section>
-                <Coverage view={v} />
+                <Coverage view={v} lang={lang} />
                 <Readings
+                  lang={lang}
                   view={v}
                   choose={(a, b) => {
                     hold();
@@ -1391,8 +1428,8 @@ function App() {
                   }}
                 />
                 <details className="runs">
-                  <summary>What happened during the selection</summary>
-                  {explain(v).map((f) => (
+                  <summary>{t("What happened during the selection")}</summary>
+                  {explain(v, lang).map((f) => (
                     <div className="finding" key={f.title}>
                       <div>
                         <strong>{f.title}</strong>
@@ -1405,26 +1442,26 @@ function App() {
                           fetchRows(filter, 0, f.from, f.to);
                         }}
                       >
-                        Show on the chart <ArrowUpRight />
+                        {t("Show on the chart")} <ArrowUpRight />
                       </button>
                     </div>
                   ))}
                 </details>
                 <details className="runs">
                   <summary>
-                    Run contribution over the whole interval · {v.groups.length}
+                    {t("Run contribution over the whole interval · {n}", { n: v.groups.length })}
                   </summary>
                   <div className="groupLine">
-                    <b>Run</b>
-                    <b>Processes</b>
-                    <b>CPU, pp</b>
-                    <b>Coverage from</b>
-                    <b>Peak private</b>
+                    <b>{t("Run")}</b>
+                    <b>{t("Processes")}</b>
+                    <b>{t("CPU, pp")}</b>
+                    <b>{t("Coverage from")}</b>
+                    <b>{t("Peak private")}</b>
                   </div>
                   {v.groups.map((g) => (
                     <div key={g.root ?? "other"} className="groupLine">
                       <strong title={g.root ?? undefined}>
-                        {g.label ?? "Unlabeled"}
+                        {g.label ?? t("Unlabeled")}
                         {g.pid != null && " · " + g.pid}
                       </strong>
                       <span>
@@ -1440,17 +1477,12 @@ function App() {
                     </div>
                   ))}
                   <p>
-                    CPU contribution is calculated from the available samples
-                    over the whole interval. Coverage is shown for the member
-                    with the least observed time. Below 80% coverage the
-                    comparison is unreliable. * The membership changed. † Only
-                    part of the data is available. The search below affects only
-                    process rows.
+                    {t("CPU contribution is calculated from the available samples over the whole interval. Coverage is shown for the member with the least observed time. Below 80% coverage the comparison is unreliable. * The membership changed. † Only part of the data is available. The search below affects only process rows.")}
                   </p>
                 </details>
                 <div className="bar compact">
-                  <h2>Processes</h2>
-                  <span className="count" title="Processes found">
+                  <h2>{t("Processes")}</h2>
+                  <span className="count" title={t("Processes found")}>
                     {v.hits}
                   </span>
                   <button
@@ -1462,7 +1494,7 @@ function App() {
                       fetchRows(filter);
                     }}
                   >
-                    {v.instant ? "Over the interval" : "At a point"}
+                    {v.instant ? t("Over the interval") : t("At a point")}
                   </button>
                   <button
                     disabled={selecting || v.instant}
@@ -1475,17 +1507,17 @@ function App() {
                     {v.tree ? (
                       <>
                         <List />
-                        List
+                        {t("List")}
                       </>
                     ) : (
                       <>
                         <ListTree />
-                        Tree
+                        {t("Tree")}
                       </>
                     )}
                   </button>
                   <select
-                    aria-label="Sort processes by descending value"
+                    aria-label={t("Sort processes by descending value")}
                     value={v.sort}
                     disabled={selecting}
                     onChange={(e) => {
@@ -1500,11 +1532,13 @@ function App() {
                         <option key={key} value={key}>
                           ↓{" "}
                           {v.instant
-                            ? title
-                                .replace("Average ", "")
-                                .replace("Peak private memory", "Private memory")
-                                .replace("Peak working set", "Working set")
-                            : title}
+                            ? t(
+                                title
+                                  .replace("Average ", "")
+                                  .replace("Peak private memory", "Private memory")
+                                  .replace("Peak working set", "Working set"),
+                              )
+                            : t(title)}
                         </option>
                       ))}
                   </select>
@@ -1512,7 +1546,7 @@ function App() {
                   <label className="search">
                     <Search />
                     <input
-                      placeholder="Name, PID, or label"
+                      placeholder={t("Name, PID, or label")}
                       value={filter}
                       onChange={(e) => find(e.target.value)}
                     />
@@ -1525,28 +1559,28 @@ function App() {
                 </div>
                 {v.instant && (
                   <p className="pointTime">
-                    At a point · {clock(v.points.find((p) => p.seq === v.to)!)}.
-                    The table shows the last sample of the selection. The panel
-                    and summaries cover the whole interval.
+                    {t("At a point · {time}. The table shows the last sample of the selection. The panel and summaries cover the whole interval.", {
+                      time: clock(v.points.find((p) => p.seq === v.to)!),
+                    })}
                   </p>
                 )}
                 <section className="rows">
                   <div className="row head">
-                    <span>Process</span>
-                    <span>{v.instant ? "CPU" : "CPU avg."}</span>
+                    <span>{t("Process")}</span>
+                    <span>{v.instant ? t("CPU") : t("CPU avg.")}</span>
                     <span>
                       {v.sort === "working"
                         ? v.instant
-                          ? "Working set"
-                          : "Peak WS"
+                          ? t("Working set")
+                          : t("Peak WS")
                         : v.sort === "read" || v.sort === "write"
-                          ? orders[v.sort] + ", MiB/s"
+                          ? t(orders[v.sort]) + ", " + unit(lang, "MiB") + "/" + unit(lang, "s")
                           : v.instant
-                            ? "Private"
-                            : "Peak private"}
+                            ? t("Private")
+                            : t("Peak private")}
                     </span>
-                    <span>{v.instant ? "Start UTC" : "Visible, s"}</span>
-                    <span>State</span>
+                    <span>{v.instant ? t("Start UTC") : t("Visible, s")}</span>
+                    <span>{t("State")}</span>
                     <span />
                   </div>
                   {v.rows.map((r) => (
@@ -1630,18 +1664,18 @@ function App() {
                     </div>
                   ))}
                   {!v.rows.length && (
-                    <div className="empty">No matching processes</div>
+                    <div className="empty">{t("No matching processes")}</div>
                   )}
                 </section>
                 <footer>
                   {v.instant
-                    ? "Only instances observed at the selected point are shown."
+                    ? t("Only instances observed at the selected point are shown.")
                     : v.tree
-                      ? "Branches are ordered by the largest value inside the branch. Parents outside the selection are shown in gray."
-                      : "Descending · " +
-                        orders[v.sort] +
-                        ". Rows without a value are shown last."}{" "}
-                  * I/O is calculated from the available processes.
+                      ? t("Branches are ordered by the largest value inside the branch. Parents outside the selection are shown in gray.")
+                      : t("Descending · {order}. Rows without a value are shown last.", {
+                          order: t(orders[v.sort]),
+                        })}{" "}
+                  {t("* I/O is calculated from the available processes.")}
                 </footer>
               </>
             )}
@@ -1650,18 +1684,21 @@ function App() {
         {tab === 1 && (
           <>
             <div className="bar">
-              <h1>Saved</h1>
+              <h1>{t("Saved")}</h1>
               <button onClick={() => request("reportOpen")}>
-                View report…
+                {t("View report…")}
               </button>
               <button disabled={picked.length !== 2} onClick={() => compare()}>
-                Compare · {picked.length}/2
+                {t("Compare · {n}/2", { n: picked.length })}
               </button>
               <span>
-                {count} snapshots · {mem(used)} of 512 MiB
+                {t("{count} snapshots · {used} of 512 MiB", {
+                  count,
+                  used: mem(used),
+                })}
               </span>
               <select
-                aria-label="Library sort"
+                aria-label={t("Library sort")}
                 defaultValue={largest.current ? "size" : "recent"}
                 onChange={(e) => {
                   largest.current = e.target.value === "size";
@@ -1671,14 +1708,14 @@ function App() {
                   });
                 }}
               >
-                <option value="recent">Newest first</option>
-                <option value="size">Largest first</option>
+                <option value="recent">{t("Newest first")}</option>
+                <option value="size">{t("Largest first")}</option>
               </select>
               <div className="spacer" />
               <label className="search">
                 <Search />
                 <input
-                  placeholder="Title, label, note"
+                  placeholder={t("Title, label, note")}
                   value={librarySearch}
                   maxLength={120}
                   onChange={(e) => {
@@ -1711,6 +1748,7 @@ function App() {
                 pending={comparing}
                 pair={pair}
                 titles={picked.map((x) => x.title)}
+                lang={lang}
                 select={compare}
                 close={() => {
                   compareId.current++;
@@ -1723,8 +1761,8 @@ function App() {
                 <div className="empty">
                   <Bookmark />
                   {librarySearch
-                    ? "Nothing found"
-                    : "Save an interval in History or from the tray menu"}
+                    ? t("Nothing found")
+                    : t("Save an interval in History or from the tray menu")}
                 </div>
               ) : (
                 items.map((x) => (
@@ -1752,14 +1790,14 @@ function App() {
                       {x.auto && (
                         <small>
                           {x.auto.reasons}
-                          {x.auto.gap ? " · interrupted" : ""}
-                          {x.auto.kept ? " · kept" : ""}
+                          {x.auto.gap ? " · " + t("interrupted") : ""}
+                          {x.auto.kept ? " · " + t("kept") : ""}
                         </small>
                       )}
-                      {x.gaps > 0 && <small>Gaps · {x.gaps}</small>}
+                      {x.gaps > 0 && <small>{t("Gaps · {n}", { n: x.gaps })}</small>}
                       <span>{x.time}</span>
                       <div className="spacer" />
-                      {x.to - x.from} s<span>{mem(x.bytes)}</span>
+                      {x.to - x.from} {unit(lang, "s")}<span>{mem(x.bytes)}</span>
                       <ChevronRight />
                     </button>
                     <button
@@ -1773,7 +1811,7 @@ function App() {
                         })
                       }
                     >
-                      Keep
+                      {t("Keep")}
                     </button>
                     <button
                       disabled={writing}
@@ -1784,7 +1822,7 @@ function App() {
                       }}
                     >
                       <Settings2 />
-                      Properties
+                      {t("Properties")}
                     </button>
                   </div>
                 ))
@@ -1795,11 +1833,11 @@ function App() {
         {tab === 2 && s && (
           <>
             <div className="bar">
-              <h1>Settings</h1>
+              <h1>{t("Settings")}</h1>
             </div>
             <section className="prefs">
               <div>
-                <strong>Launch at Windows sign-in</strong>
+                <strong>{t("Launch at Windows sign-in")}</strong>
                 <label>
                   <input
                     type="checkbox"
@@ -1809,18 +1847,18 @@ function App() {
                       request("startup", { enabled: e.target.checked })
                     }
                   />{" "}
-                  In the tray without a window
+                  {t("In the tray without a window")}
                 </label>
               </div>
               <div>
                 <span>
                   {s.startup == null
-                    ? "Autostart is unavailable. Check whether another copy of Mnemis has it enabled."
-                    : "Keeps the paused state. Disable autostart before moving the application. Windows can also disable it separately in Task Manager."}
+                    ? t("Autostart is unavailable. Check whether another copy of Mnemis has it enabled.")
+                    : t("Keeps the paused state. Disable autostart before moving the application. Windows can also disable it separately in Task Manager.")}
                 </span>
               </div>
               <div>
-                <strong>Automatic captures · experiment</strong>
+                <strong>{t("Automatic captures · experiment")}</strong>
                 <label>
                   <input
                     type="checkbox"
@@ -1829,35 +1867,31 @@ function App() {
                       request("automatic", { enabled: e.target.checked })
                     }
                   />{" "}
-                  Enable
+                  {t("Enable")}
                 </label>
               </div>
               <div>
                 <span>
-                  Captures up to 60 seconds before the episode, starting no
-                  earlier than when you enabled it, plus the episode itself. CPU
-                  ≥ 95% for 10 s, available RAM below 5% and 1 GiB for 15 s, or
-                  commit ≥ 95% for 15 s. Up to 6 snapshots per hour with a
-                  five-minute pause. Older automatic snapshots are removed when
-                  20 records, 128 MiB, or seven days are reached. Choose «Keep»
-                  in the library to move one to the manual quota.
+                  {t("Captures up to 60 seconds before the episode, starting no earlier than when you enabled it, plus the episode itself. CPU ≥ 95% for 10 s, available RAM below 5% and 1 GiB for 15 s, or commit ≥ 95% for 15 s. Up to 6 snapshots per hour with a five-minute pause. Older automatic snapshots are removed when 20 records, 128 MiB, or seven days are reached. Choose «Keep» in the library to move one to the manual quota.")}
                 </span>
               </div>
               {s.health && (
                 <div>
                   <span>
-                    This session · saved {s.health.automatic.saved} · queued{" "}
-                    {s.health.automatic.pending} · skipped{" "}
-                    {s.health.automatic.suppressed}
+                    {t("This session · saved {saved} · queued {pending} · skipped {suppressed}", {
+                      saved: s.health.automatic.saved,
+                      pending: s.health.automatic.pending,
+                      suppressed: s.health.automatic.suppressed,
+                    })}
                     <br />
                     {s.health.automatic.active &&
-                      "Active · " + s.health.automatic.active + " · "}
-                    {s.health.automatic.last}
+                      t("Active · {active} · ", { active: s.health.automatic.active })}
+                    {translate(lang, s.health.automatic.last)}
                   </span>
                 </div>
               )}
               <div>
-                <strong>Quick capture duration</strong>
+                <strong>{t("Quick capture duration")}</strong>
                 <select
                   value={s.duration}
                   onChange={(e) =>
@@ -1866,13 +1900,13 @@ function App() {
                 >
                   {[30, 60, 120].map((v) => (
                     <option key={v} value={v}>
-                      {v} seconds
+                      {t("{n} seconds", { n: v })}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <strong>Shortcut</strong>
+                <strong>{t("Shortcut")}</strong>
                 <select
                   value={s.configuredKey}
                   onChange={(e) =>
@@ -1881,47 +1915,61 @@ function App() {
                 >
                   {[8, 9, 10, 0].map((v) => (
                     <option key={v} value={v}>
-                      {v ? "Ctrl + Alt + F" + v : "Disabled"}
+                      {v ? "Ctrl + Alt + F" + v : t("Disabled")}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                Sampling rate<strong>Once per second</strong>
+                <strong>{t("Language")}</strong>
+                <select
+                  aria-label={t("Language")}
+                  value={lang}
+                  onChange={(e) => request("language", { value: e.target.value })}
+                >
+                  <option value="en">{t("English")}</option>
+                  <option value="ru">{t("Русский")}</option>
+                </select>
               </div>
               <div>
-                History in memory<strong>Up to 20 minutes</strong>
+                {t("Sampling rate")}<strong>{t("Once per second")}</strong>
               </div>
               <div>
-                Snapshot storage location
+                {t("History in memory")}<strong>{t("Up to 20 minutes")}</strong>
+              </div>
+              <div>
+                {t("Snapshot storage location")}
                 <strong>{"%LOCALAPPDATA%\\Mnemis"}</strong>
               </div>
               <div>
                 <span>
-                  Delete history, snapshots, labels, notes, and settings
+                  {t("Delete history, snapshots, labels, notes, and settings")}
                 </span>
                 <button
                   disabled={!!s.queued}
                   onClick={() => request("resetPrompt")}
                 >
-                  Reset Mnemis…
+                  {t("Reset Mnemis…")}
                 </button>
               </div>
             </section>
             {s.health && (
               <details className="runs" open>
-                <summary>Mnemis diagnostics · {s.health.version}</summary>
+                <summary>{t("Mnemis diagnostics · {version}", { version: s.health.version })}</summary>
                 <div className="coverageGrid">
                   {[
                     [
                       "History depth",
-                      num(s.health.seconds) + " s · " + s.frames + " samples",
+                      num(s.health.seconds) + " " + unit(lang, "s") + " · " + s.frames + " " + t("samples"),
                     ],
-                    ["Buffer, estimate", mem(s.health.buffer) + " of 32 MiB"],
+                    [
+                      "Buffer, estimate",
+                      mem(s.health.buffer) + (lang === "ru" ? " из 32 " : " of 32 ") + unit(lang, "MiB"),
+                    ],
                     ["Recorder private memory", mem(s.health.private)],
                     [
                       "Snapshot queue",
-                      s.queued + " of 3 · " + mem(s.health.queueBytes),
+                      s.queued + (lang === "ru" ? " из 3 · " : " of 3 · ") + mem(s.health.queueBytes),
                     ],
                     ["Evicted frames", s.health.evicted],
                     ["Gaps since the start of history", s.health.gaps],
@@ -1929,22 +1977,23 @@ function App() {
                     ["Unidentified rows in the buffer", s.health.unidentified],
                     ["Incomplete polls in the buffer", s.health.incomplete],
                   ].map(([label, value]) => (
-                    <div key={label}>
-                      <small>{label}</small>
+                    <div key={String(label)}>
+                      <small>{t(String(label))}</small>
                       <strong>{value}</strong>
                     </div>
                   ))}
                 </div>
                 <p>
-                  Memory readings refer to the last sample. The window and
-                  WebView2 are not included. To clear the buffer, choose «Clear
-                  live history» in the tray.
+                  {t(
+                    "Memory readings refer to the last sample. The window and WebView2 are not included. To clear the buffer, choose «Clear live history» in the tray.",
+                  )}
                 </p>
               </details>
             )}
             <footer>
-              Closing the window leaves the recorder in the tray. To stop it,
-              choose «Exit Mnemis» from the icon menu.
+              {t(
+                "Closing the window leaves the recorder in the tray. To stop it, choose «Exit Mnemis» from the icon menu.",
+              )}
             </footer>
           </>
         )}
@@ -1959,7 +2008,7 @@ function App() {
               }
             >
               <ChevronLeft />
-              Back
+              {t("Back")}
             </button>
             {page + 1}
             <button
@@ -1970,7 +2019,7 @@ function App() {
                   : request("list", { search: librarySearch, page: page + 1 })
               }
             >
-              Next
+              {t("Next")}
               <ChevronRight />
             </button>
           </div>
@@ -1982,6 +2031,7 @@ function App() {
           close={() => setEditor(undefined)}
           error={warning}
           busy={writing}
+          lang={lang}
           submit={(op, fields) => {
             setWriting(true);
             void request(op, { ...fields, page, search: librarySearch });
@@ -1997,7 +2047,7 @@ function App() {
       {detail && (
         <dialog
           ref={drawer}
-          aria-label={"Process " + detail.name}
+          aria-label={t("Process {id}", { id: detail.name })}
           onCancel={(event) => {
             event.preventDefault();
             if (!savingLabel) setDetail(undefined);
@@ -2008,7 +2058,7 @@ function App() {
           <aside onClick={(e) => e.stopPropagation()}>
             <button
               className="icon"
-              aria-label="Close panel"
+              aria-label={t("Close panel")}
               disabled={savingLabel}
               onClick={() => setDetail(undefined)}
             >
@@ -2016,32 +2066,33 @@ function App() {
             </button>
             <h2>{detail.name}</h2>
             <p>
-              PID {detail.pid} · {detail.state}
+              PID {detail.pid} · {t(detail.state)}
             </p>
             {series ? (
               <ProcessChart
                 series={series}
+                lang={lang}
                 select={(from, to) => {
                   setDetail(undefined);
                   fetchRows(filter, 0, from, to);
                 }}
               />
             ) : (
-              !warning && <p>Loading chart…</p>
+              !warning && <p>{t("Loading chart…")}</p>
             )}
             <section className="labels">
-              <b>{detail.label ?? "Unlabeled"}</b>
+              <b>{detail.label ?? t("Unlabeled")}</b>
               {detail.label &&
                 (detail.manual ? (
-                  <small>Named manually</small>
+                  <small>{t("Named manually")}</small>
                 ) : (
                   <details>
-                    <summary>Process tree</summary>PID{" "}
+                    <summary>{t("Process tree")}</summary>PID{" "}
                     {detail.chain.join(" → ")}
                   </details>
                 ))}
               {demo ? (
-                <small>Demo · read-only</small>
+                <small>{t("Demo · read-only")}</small>
               ) : editing ? (
                 <form
                   onSubmit={(e) => {
@@ -2050,32 +2101,32 @@ function App() {
                   }}
                 >
                   <input
-                    aria-label="Run label"
-                    placeholder="For example, project build"
+                    aria-label={t("Run label")}
+                    placeholder={t("For example, project build")}
                     autoFocus
                     maxLength={64}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                   />
                   <small>
-                    Descendants over the interval: {detail.descendants}. A
-                    shared terminal or IDE can merge different tasks. Nested
-                    labels are kept.
+                    {t("Descendants over the interval: {n}. A shared terminal or IDE can merge different tasks. Nested labels are kept.", {
+                      n: detail.descendants,
+                    })}
                   </small>
                   <small>
                     {item
-                      ? "Changes stay in this snapshot."
-                      : "The label applies to the live history and is copied into new snapshots."}
+                      ? t("Changes stay in this snapshot.")
+                      : t("The label applies to the live history and is copied into new snapshots.")}
                   </small>
                   <button disabled={!draft.trim() || savingLabel} type="submit">
-                    Save label
+                    {t("Save label")}
                   </button>
                   <button
                     type="button"
                     disabled={savingLabel}
                     onClick={() => setEditing(false)}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </form>
               ) : (
@@ -2084,14 +2135,14 @@ function App() {
                     disabled={savingLabel || selecting}
                     onClick={() => setEditing(true)}
                   >
-                    {detail.manual ? "Change label" : "Label run"}
+                    {detail.manual ? t("Change label") : t("Label run")}
                   </button>
                   {detail.manual && (
                     <button
                       disabled={savingLabel || selecting}
                       onClick={() => label(null)}
                     >
-                      Remove label
+                      {t("Remove label")}
                     </button>
                   )}
                 </section>
@@ -2100,12 +2151,12 @@ function App() {
             </section>
             {[
               ["Started (UTC)", startTime(detail.started, false)],
-              ["Parent", detail.parent || "Unknown"],
+              ["Parent", detail.parent || t("Unknown")],
               [
                 "Samples from the interval start",
                 detail.first == null
                   ? "—"
-                  : num(detail.first) + " – " + num(detail.last) + " s",
+                  : num(detail.first) + " – " + num(detail.last) + " " + unit(lang, "s"),
               ],
               [
                 "Average CPU",
@@ -2116,38 +2167,38 @@ function App() {
               [
                 "Memory samples",
                 detail.samples
-                  ? detail.memorySamples + " of " + detail.samples
+                  ? detail.memorySamples + (lang === "ru" ? " из " : " of ") + detail.samples
                   : "—",
               ],
               [
                 "Read",
-                detail.read == null ? "—" : num(detail.read) + " MiB/s",
+                detail.read == null ? "—" : num(detail.read) + " " + unit(lang, "MiB") + "/" + unit(lang, "s"),
               ],
               [
                 "Write",
-                detail.write == null ? "—" : num(detail.write) + " MiB/s",
+                detail.write == null ? "—" : num(detail.write) + " " + unit(lang, "MiB") + "/" + unit(lang, "s"),
               ],
               [
                 "Read coverage",
                 detail.samples && v
-                  ? observed(detail.readSeconds, v.duration)
+                  ? observed(detail.readSeconds, v.duration, lang)
                   : "—",
               ],
               [
                 "Write coverage",
                 detail.samples && v
-                  ? observed(detail.writeSeconds, v.duration)
+                  ? observed(detail.writeSeconds, v.duration, lang)
                   : "—",
               ],
               [
                 "CPU coverage",
                 detail.seen == null || !v
                   ? "—"
-                  : observed(detail.seen, v.duration),
+                  : observed(detail.seen, v.duration, lang),
               ],
             ].map(([l, x]) => (
-              <div key={l}>
-                {l}
+              <div key={String(l)}>
+                {t(String(l))}
                 <strong>{x}</strong>
               </div>
             ))}

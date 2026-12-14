@@ -1,3 +1,4 @@
+import { translate, type Lang } from "./i18n";
 type Point = {
   seq: number;
   elapsed: number;
@@ -23,7 +24,9 @@ type Input = {
 export type Fact = { title: string; limit: string; from: number; to: number };
 const n = (x: number) =>
   x.toLocaleString("en-US", { maximumFractionDigits: 1 });
-export function explain(v: Input): Fact[] {
+export function explain(v: Input, lang: Lang = "en"): Fact[] {
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(lang, text, vars);
   const p = v.points.filter((x) => x.seq >= v.from && x.seq <= v.to);
   if (!p.length) return [];
   const facts: Fact[] = [];
@@ -36,10 +39,10 @@ export function explain(v: Input): Fact[] {
       p[b].elapsed - p[b - 1].elapsed > p[a].elapsed - p[a - 1].elapsed ? b : a,
     );
     add(
-      "Recording gaps — " + gaps.length,
-      "Between adjacent samples " +
-        n(p[i].elapsed - p[i - 1].elapsed) +
-        " s. What happened inside is unknown.",
+      t("Recording gaps · {n}", { n: gaps.length }),
+      t("Between adjacent samples {s} s. What happened inside is unknown.", {
+        s: n(p[i].elapsed - p[i - 1].elapsed),
+      }),
       i - 1,
       i,
     );
@@ -47,10 +50,10 @@ export function explain(v: Input): Fact[] {
   const low = (v.coverage ?? 0) < 80;
   if (low)
     add(
-      "Not enough CPU data to compare",
-      "CPU coverage — " +
-        n(v.coverage ?? 0) +
-        "%. Choose a range without gaps.",
+      t("Not enough CPU data to compare"),
+      t("CPU coverage · {n}%. Choose a range without gaps.", {
+        n: n(v.coverage ?? 0),
+      }),
     );
   function sustained(
     valid: (x: Point) => boolean,
@@ -69,7 +72,7 @@ export function explain(v: Input): Fact[] {
       if (start < 0) start = cpu ? i - 1 : i;
       const dt = p[i].elapsed - p[start].elapsed;
       if (dt >= seconds) {
-        add(title + " · " + n(dt) + " s", limit, start, i);
+        add(t("{title} · {n} s", { title: t(title), n: n(dt) }), t(limit), start, i);
         return;
       }
     }
@@ -115,14 +118,19 @@ export function explain(v: Input): Fact[] {
     );
     if (tied.length <= 3)
       add(
-        "CPU contribution among labeled runs · " + n(best) + " pp",
-        tied.map((g) => g.label + " (PID " + g.pid + ")").join(", ") +
-          ". The measured contribution does not prove the cause of the slowdown.",
+        t("CPU contribution among labeled runs · {n} pp", {
+          n: n(best),
+        }),
+        t("{who}. The measured contribution does not prove the cause of the slowdown.", {
+          who: tied.map((g) => g.label + " (PID " + g.pid + ")").join(", "),
+        }),
       );
     else
       add(
-        "The same CPU contribution in " + tied.length + " runs",
-        "By " + n(best) + " pp each. See the contribution table for details.",
+        t("The same CPU contribution in {n} runs", { n: tied.length }),
+        t("By {n} pp each. See the contribution table for details.", {
+          n: n(best),
+        }),
       );
   }
   let peak = -1,
@@ -134,15 +142,17 @@ export function explain(v: Input): Fact[] {
   });
   if (peak >= 0)
     add(
-      "Peak CPU load · " + n(p[peak].cpu!) + "%",
-      "The peak covers the whole machine. Network, driver, and GPU latency are not measured here.",
+      t("Peak CPU load · {n}%", { n: n(p[peak].cpu!) }),
+      t("The peak covers the whole machine. Network, driver, and GPU latency are not measured here."),
       peak - 1,
       peak,
     );
   if (min >= 0)
     add(
-      "Lowest available RAM · " + n(p[min].free! / 2 ** 20) + " MiB",
-      "A single sample cannot establish the cause of the memory change.",
+      t("Lowest available RAM · {n} MiB", {
+        n: n(p[min].free! / 2 ** 20),
+      }),
+      t("A single sample cannot establish the cause of the memory change."),
       min,
       min,
     );

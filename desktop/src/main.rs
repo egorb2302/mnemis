@@ -27,18 +27,38 @@ async fn request(
 ) -> Result<Value, String> {
     if matches!(payload["op"].as_str(), Some("reportOpen" | "reportSave")) {
         let save = payload["op"] == "reportSave";
-        let owner = tauri::Manager::get_webview_window(&app, "main")
+        let Some(owner) = tauri::Manager::get_webview_window(&app, "main")
             .and_then(|w| w.hwnd().ok())
-            .ok_or("Window is closed")?;
-        let Some(file) = picker::choose(owner.0 as usize, save)? else {
-            return Ok(serde_json::json!({"cancelled":true}));
+        else {
+            return Ok(wire::failure(
+                "WINDOW_CLOSED",
+                "The window is closed. Reopen it from the tray.",
+            ));
         };
-        payload["file"] = Value::String(file);
+        match picker::choose(owner.0 as usize, save) {
+            Ok(Some(file)) => payload["file"] = Value::String(file),
+            Ok(None) => return Ok(serde_json::json!({"cancelled":true})),
+            Err(message) => return Ok(wire::failure("DIALOG_FAILED", &message)),
+        }
     }
-    let mut client = state.lock().map_err(|_| "No connection")?;
-    let response = client
-        .call(payload)
-        .map_err(|_| "Lost connection to the recorder. Start it again.".to_string())?;
+    let mut client = match state.lock() {
+        Ok(client) => client,
+        Err(_) => {
+            return Ok(wire::failure(
+                "CONNECTION_LOST",
+                "Lost connection to the recorder. Start it again.",
+            ));
+        }
+    };
+    let response = match client.call(payload) {
+        Ok(response) => response,
+        Err(_) => {
+            return Ok(wire::failure(
+                "CONNECTION_LOST",
+                "Lost connection to the recorder. Start it again.",
+            ));
+        }
+    };
     if response["accepted"] == true {
         app.exit(0)
     }

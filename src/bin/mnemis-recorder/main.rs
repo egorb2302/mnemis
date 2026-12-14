@@ -6,6 +6,8 @@ mod startup;
 #[cfg(test)]
 mod tests;
 use mnemis::{
+    i18n::{Language, tr},
+    launcher,
     library::Library,
     recorder::{Capture, Recorder},
     snapshot::Snapshot,
@@ -17,6 +19,9 @@ use std::{
     io,
     path::PathBuf,
     ptr::{null, null_mut},
+    sync::mpsc,
+    thread,
+    time::Duration,
 };
 use windows_sys::Win32::{
     Foundation::*,
@@ -26,6 +31,11 @@ use windows_sys::Win32::{
 
 const CLASS: &str = "Mnemis.Recorder.v1";
 const RESET_PROMPT: u32 = WM_APP + 24;
+const LAUNCH: u32 = WM_APP + 25;
+struct LaunchCall {
+    launch: launcher::Launch,
+    result: mpsc::SyncSender<launcher::Response>,
+}
 thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
 struct App {
     reset_after_exit: Option<Vec<String>>,
@@ -36,6 +46,21 @@ struct App {
     settings: Settings,
     restart: u32,
     exit_after_save: bool,
+    launches: Option<mpsc::Receiver<LaunchCall>>,
+}
+fn dispatch_launch(app: &mut App) {
+    let Some(call) = app.launches.as_ref().and_then(|rx| rx.try_recv().ok()) else {
+        return;
+    };
+    let response = match app.recorder.label_launch(
+        call.launch.pid,
+        call.launch.created,
+        call.launch.label.clone(),
+    ) {
+        Ok(()) => launcher::Response::accepted(app.recorder.session()),
+        Err(error) => launcher::Response::denied("RECORDER_REJECTED", error.to_string()),
+    };
+    let _ = call.result.send(response);
 }
 fn dialog(text: &str, flags: u32) -> i32 {
     unsafe {
@@ -47,7 +72,10 @@ fn dialog(text: &str, flags: u32) -> i32 {
         )
     }
 }
-fn summary(s: &Snapshot) -> String {
+fn lang_of(settings: Settings) -> Language {
+    Language::from_byte(settings.language).unwrap_or_default()
+}
+fn summary(s: &Snapshot, lang: Language) -> String {
     let (cpu, stats) = s.measure();
     let (a, b) = s.bounds();
     let mut rows: Vec<_> = stats.iter().filter(|(_, r)| r.cpu.us > 0).collect();
@@ -57,14 +85,17 @@ fn summary(s: &Snapshot) -> String {
             .total_cmp(&x.1.cpu.integral)
             .then(x.0.cmp(y.0))
     });
-    let mut text = format!(
-        "Interval {a}–{b} s   ·   Gaps {}\nSystem CPU {}   ·   Data for {:.1} s\n\nProcesses by CPU contribution",
-        s.view().gaps,
-        cpu.avg().map_or_else(|| "—".into(), |v| format!("{v:.1}%")),
-        cpu.us as f64 / 1e6
-    );
+    let mut text = tr(lang, "dialog.summary_head")
+        .replace("{a}", &a.to_string())
+        .replace("{b}", &b.to_string())
+        .replace("{gaps}", &s.view().gaps.to_string())
+        .replace(
+            "{cpu}",
+            &cpu.avg().map_or_else(|| "—".into(), |v| format!("{v:.1}%")),
+        )
+        .replace("{seconds:.1}", &format!("{:.1}", cpu.us as f64 / 1e6));
     if rows.is_empty() {
-        text.push_str("\nNo two consecutive samples yet.")
+        text.push_str(tr(lang, "dialog.no_pairs"))
     }
     for (k, r) in rows.into_iter().take(8) {
         let c = &s.view().cards[k];
@@ -75,13 +106,13 @@ fn summary(s: &Snapshot) -> String {
             c.name,
             k.0,
             if c.absent.is_some() {
-                "   ·   disappeared"
+                tr(lang, "dialog.disappeared")
             } else {
                 ""
             }
         ))
     }
-    text.push_str("\n\nPercentages are averaged over the observed time.");
+    text.push_str(tr(lang, "dialog.summary_footer"));
     text
 }
 impl App {
@@ -106,10 +137,13 @@ impl App {
             });
         }
         let old = self.tray.shortcut;
+        let lang = lang_of(settings);
         if settings.shortcut != self.settings.shortcut
             || old != settings.shortcut && settings == self.settings
         {
-            self.tray.bind(settings.shortcut)?
+            self.tray
+                .bind(settings.shortcut)
+                .map_err(|_| io::Error::other(tr(lang, "shortcut.busy")))?
         }
         if let Err(e) = settings.save(&self.dir) {
             let _ = self.tray.bind(old);
@@ -127,27 +161,30 @@ impl App {
     }
     fn tick(&mut self) {
         self.check_window();
+        let lang = lang_of(self.settings);
         if let Some(result) = self.recorder.poll() {
             match result {
                 Err(e) => {
                     self.exit_after_save = false;
-                    self.tray.notify(
-                        &format!("Snapshot not saved. Retry from the menu. {e}"),
-                        true,
-                    )
+                    self.tray
+                        .notify(&tr(lang, "notify.save_failed").replace("{error}", &e), true)
                 }
                 Ok(saved) => {
                     self.tray.notify(
-                        &format!(
-                            "Saved {:.1} s. From the last sample to the mark {:.1} s.{}",
-                            saved.duration_ms as f64 / 1000.,
-                            saved.lag_ms as f64 / 1000.,
-                            if saved.receipt.warning {
-                                " The library is 80% full or more."
-                            } else {
-                                ""
-                            }
-                        ),
+                        &tr(lang, "notify.saved_lag")
+                            .replace(
+                                "{duration:.1}",
+                                &format!("{:.1}", saved.duration_ms as f64 / 1000.),
+                            )
+                            .replace("{lag:.1}", &format!("{:.1}", saved.lag_ms as f64 / 1000.))
+                            .replace(
+                                "{warning}",
+                                if saved.receipt.warning {
+                                    tr(lang, "notify.library80")
+                                } else {
+                                    ""
+                                },
+                            ),
                         false,
                     );
                     if self.exit_after_save && !self.recorder.saving() {
@@ -160,17 +197,24 @@ impl App {
     }
     fn act(&mut self, id: usize) -> mnemis::library::Result<Option<String>> {
         let mut s = self.settings;
+        let lang = lang_of(s);
+        let t = |key| tr(lang, key);
         match id {
             STATUS => {
                 if self.open_window() {
                     return Ok(None);
                 }
-                let paused = if s.paused { "Paused" } else { "Recording" };
-                return Ok(Some(format!(
-                    "{paused}   ·   {} samples in history\n\n{}",
-                    self.recorder.frames(),
-                    summary(&self.recorder.preview()?)
-                )));
+                let paused = if s.paused {
+                    t("tray.paused")
+                } else {
+                    t("tray.recording")
+                };
+                return Ok(Some(
+                    t("dialog.status")
+                        .replace("{paused}", paused)
+                        .replace("{frames}", &self.recorder.frames().to_string())
+                        .replace("{summary}", &summary(&self.recorder.preview()?, lang)),
+                ));
             }
             LAST => {
                 let db = Library::open(&self.dir)?;
@@ -178,22 +222,20 @@ impl App {
                     .list()?
                     .into_iter()
                     .next()
-                    .ok_or("No saved snapshots yet")?;
-                return Ok(Some(format!(
-                    "{}   ·   {}\n\n{}",
-                    item.title,
-                    item.local_time,
-                    summary(&db.load(&item.id)?)
-                )));
+                    .ok_or_else(|| t("dialog.no_snapshots").to_string())?;
+                return Ok(Some(
+                    t("dialog.last")
+                        .replace("{title}", &item.title)
+                        .replace("{time}", &item.local_time)
+                        .replace("{summary}", &summary(&db.load(&item.id)?, lang)),
+                ));
             }
             SAVE => match self.recorder.capture(s.duration)? {
                 Capture::Started => (),
-                Capture::Duplicate => self.tray.notify("Duplicate mark skipped.", false),
-                Capture::Queued => self.tray.notify("Snapshot queued for saving.", false),
-                Capture::Paused => self.tray.notify("Resume recording first.", false),
-                Capture::RetryPending => self
-                    .tray
-                    .notify("Retry the previous snapshot save from the menu.", true),
+                Capture::Duplicate => self.tray.notify(t("notify.duplicate"), false),
+                Capture::Queued => self.tray.notify(t("notify.queued"), false),
+                Capture::Paused => self.tray.notify(t("notify.resume_first"), false),
+                Capture::RetryPending => self.tray.notify(t("notify.retry_previous"), true),
             },
             PAUSE => {
                 s.paused = !s.paused;
@@ -202,7 +244,7 @@ impl App {
             CLEAR => {
                 self.recorder.clear()?;
                 self.desktop = None;
-                self.tray.notify("Live history cleared.", false)
+                self.tray.notify(t("notify.cleared"), false)
             }
             RETRY => self.recorder.retry_save()?,
             RESET => {
@@ -241,30 +283,30 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
     APP.with(|app| app.try_borrow_mut().ok()?.as_mut().map(f))
 }
 fn action(id: usize) {
+    let lang = with_app(|a| lang_of(a.settings)).unwrap_or_default();
+    let t = |key| tr(lang, key);
     let completed = with_app(|a| a.recorder.completed());
     let failed = with_app(|a| a.recorder.failed_id()).flatten();
     let reset_ids = if id == RESET {
         match with_app(|a| Settings::snapshot_ids(&a.dir)) {
             Some(Ok(ids)) => Some(ids),
             _ => {
-                dialog("Could not read the snapshot list. Reset canceled.", MB_OK);
+                dialog(t("dialog.reset_read_error"), MB_OK);
                 return;
             }
         }
     } else {
         None
     };
-    let prompt = reset_ids.as_ref().map(|ids| format!("Delete ALL snapshots ({}), labels, notes, and Mnemis settings? Live history will be lost and the app will close. This cannot be undone. The next launch will ask for recording consent.", ids.len()));
+    let prompt = reset_ids
+        .as_ref()
+        .map(|ids| t("dialog.reset").replace("{count}", &ids.len().to_string()));
     let ask = match id {
         RESET => prompt.as_deref(),
-        CLEAR => Some("Clear live history? Saved snapshots stay in the library."),
-        DISCARD => Some("Skip the first failed snapshot and continue saving the rest?"),
-        QUIT if failed.is_some() => {
-            Some("Saving stopped. Exit and lose all unsaved snapshots in the queue?")
-        }
-        QUIT if with_app(|a| a.recorder.saving()).unwrap_or(false) => {
-            Some("Saving is in progress. Exit after it finishes?")
-        }
+        CLEAR => Some(t("dialog.clear")),
+        DISCARD => Some(t("dialog.discard")),
+        QUIT if failed.is_some() => Some(t("dialog.quit_failed")),
+        QUIT if with_app(|a| a.recorder.saving()).unwrap_or(false) => Some(t("dialog.quit_saving")),
         _ => None,
     };
     if let Some(q) = ask
@@ -276,10 +318,7 @@ fn action(id: usize) {
         return;
     }
     if id == RESET && completed != with_app(|a| a.recorder.completed()) {
-        dialog(
-            "The library changed. Check the new snapshots and retry the reset.",
-            MB_OK,
-        );
+        dialog(t("dialog.reset_changed"), MB_OK);
         return;
     }
     if let Some(result) = with_app(|a| {
@@ -313,6 +352,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         },
         OPEN => action(STATUS),
         RESET_PROMPT => action(RESET),
+        LAUNCH => {
+            with_app(dispatch_launch);
+        }
         desktop::POLL => {
             with_app(desktop::dispatch);
         }
@@ -428,14 +470,21 @@ fn run() -> mnemis::library::Result<()> {
         return Ok(());
     }
     let mut show_window = desktop::available(&ui);
-    let mut settings = match Settings::read(&dir) {
-        Ok(s) => s,
-        Err(e) => {
+    let mut settings = match Settings::load(&dir) {
+        settings::Loaded::Ready(s) => s,
+        settings::Loaded::Corrupt => {
             if tray_only {
                 return Ok(());
             }
-            if e.kind() != io::ErrorKind::NotFound {
-                return Err(e.into());
+            dialog(
+                tr(Language::En, "dialog.corrupt_settings"),
+                MB_OK | MB_ICONWARNING,
+            );
+            Settings::safe()
+        }
+        settings::Loaded::Missing => {
+            if tray_only {
+                return Ok(());
             }
             if show_window {
                 match desktop::welcome(ui) {
@@ -446,7 +495,7 @@ fn run() -> mnemis::library::Result<()> {
             }
             if !show_window
                 && dialog(
-                    "The Mnemis window is unavailable. Check the build files and the WebView2 Runtime. You can work from the tray icon without the window. Close this prompt or choose «No» to exit without recording.\n\nMnemis records process names, PIDs, connections, CPU, memory, and I/O once a second. Up to 20 minutes of history stays in memory. Snapshots stay on this computer in %LOCALAPPDATA%\\Mnemis.\n\nCtrl+Alt+F8 saves the last 2 minutes. Right-click the tray icon to open the menu. Startup is off.\n\nStart recording on every manual launch?",
+                    tr(Language::En, "dialog.window_unavailable"),
                     MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2,
                 ) != IDYES
             {
@@ -456,6 +505,50 @@ fn run() -> mnemis::library::Result<()> {
         }
     };
     let window = window(CLASS)?;
+    let (launch_tx, launch_rx) = mpsc::sync_channel::<LaunchCall>(4);
+    if let Ok(pipe) = launcher::pipe_name() {
+        let hwnd = window.0 as usize;
+        thread::Builder::new()
+            .name("mnemis-launch".into())
+            .spawn(move || {
+                loop {
+                    let tx = launch_tx.clone();
+                    let result = launcher::serve_one(&pipe, move |launch| {
+                        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+                        if tx
+                            .send(LaunchCall {
+                                launch: launch.clone(),
+                                result: reply_tx,
+                            })
+                            .is_err()
+                        {
+                            return launcher::Response::denied(
+                                "RECORDER_CLOSED",
+                                "Recorder is shutting down",
+                            );
+                        }
+                        if unsafe { PostMessageW(hwnd as HWND, LAUNCH, 0, 0) } == 0 {
+                            return launcher::Response::denied(
+                                "RECORDER_CLOSED",
+                                "Recorder window is closed",
+                            );
+                        }
+                        reply_rx
+                            .recv_timeout(Duration::from_secs(2))
+                            .unwrap_or_else(|_| {
+                                launcher::Response::denied(
+                                    "RECORDER_TIMEOUT",
+                                    "Recorder is not responding",
+                                )
+                            })
+                    });
+                    if result.is_err() {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                }
+            })
+            .ok();
+    }
     let mut tray = Tray::new(window.0)?;
     let hotkey = tray.bind(settings.shortcut);
     if !tray.update(true, settings, false) {
@@ -466,16 +559,17 @@ fn run() -> mnemis::library::Result<()> {
     settings.save(&dir)?;
     let recorder = Recorder::start(dir.clone(), settings.paused)?;
     recorder.automatic(settings.automatic);
-    if let Err(e) = hotkey {
-        tray.notify(&e.to_string(), true)
+    let lang = lang_of(settings);
+    if hotkey.is_err() {
+        tray.notify(tr(lang, "shortcut.busy"), true)
     } else if unexpected {
-        tray.notify("The previous session ended unexpectedly. Live history is lost; saved snapshots are available.",true)
+        tray.notify(tr(lang, "notify.unexpected"), true)
     } else {
         tray.notify(
             if settings.paused {
-                "Recording is paused. Resume from the menu."
+                tr(lang, "notify.paused")
             } else {
-                "Recording started. Right-click the icon to open the menu."
+                tr(lang, "notify.started")
             },
             false,
         )
@@ -491,13 +585,17 @@ fn run() -> mnemis::library::Result<()> {
             dir: dir.clone(),
             restart,
             exit_after_save: false,
+            launches: Some(launch_rx),
         })
     });
     let mut msg = MSG::default();
     if !tray_only && show_window {
         with_app(|a| a.open_window());
     } else if !tray_only {
-        with_app(|a| a.tray.notify(desktop::WINDOW_FAILURE, true));
+        with_app(|a| {
+            a.tray
+                .notify(tr(lang_of(a.settings), "window.failure"), true)
+        });
     }
     let result = loop {
         unsafe {
@@ -522,10 +620,7 @@ fn run() -> mnemis::library::Result<()> {
             Ok(true) => startup::set(&dir, false)?,
             Ok(false) => (),
             Err(_) => {
-                dialog(
-                    "Reset complete. A foreign or inaccessible Windows startup entry was left unchanged. Check the startup apps.",
-                    MB_OK,
-                );
+                dialog(tr(lang_of(settings), "dialog.startup_foreign"), MB_OK);
             }
         }
         return Ok(());
