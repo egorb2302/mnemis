@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 function Invoke-Native {
     param([string]$Label, [scriptblock]$Action)
     $ErrorActionPreference = 'Continue'
-    try { & $Action 2>&1 | ForEach-Object { Write-Host $_ } } finally { $ErrorActionPreference = 'Stop' }
+    try { & $Action 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = 'Stop' }
     if ($LASTEXITCODE) { throw "$Label failed" }
 }
 
