@@ -1,100 +1,167 @@
 # Mnemis
 
-[Быстрый старт 0.2.0](START.md) · [Приёмка личной сборки](MVP-ACCEPTANCE.md)
+Mnemis is a local performance recorder for Windows x64. If your PC slows down, press **Ctrl+Alt+F8** once it responds again. Mnemis saves up to the last two minutes so you can inspect CPU, memory, and I/O activity even after a process has exited.
 
-Для подготовки переносимой сборки из чистого коммита на Windows x64 с GNU выполни `.\portable.ps1`. Скрипт собирает обе программы и CLI, кладёт их в ZIP с WebView2Loader.dll и инструкцией, сверяет SHA-256 каждого файла и выводит хеш архива. Результат в `target`. При совпадении имени архив остаётся без изменений.
+Mnemis runs without administrator privileges. The desktop interface is in Russian. The English instructions below include the original control labels where useful.
 
-Локальный регистратор Windows x64. Работает без администратора.
+**Guides in Russian** · [Quick start for 0.2.0](START.md) · [Personal build acceptance checklist](MVP-ACCEPTANCE.md) · [Measurements and load tests](MEASUREMENTS.md)
 
-## Фоновая запись без консоли
+## Getting started
 
-В библиотеке выбери «Сначала крупные», чтобы найти самые большие снимки. В настройках «Сбросить Mnemis…» или через трей можно удалить все снимки и настройки после отдельного подтверждения. Сначала заверши очередь записи. В подтверждении указано число снимков. Если за время подтверждения список снимков изменится, сброс отменится. Сброс закрывает приложение и возвращает запрос согласия при следующем запуске. Удаление логическое. Пустая база может остаться на диске, физическая перезапись носителя не гарантируется. Для удаления только несохранённого участка выбери «Очистить живую историю» в трее.
+1. Run `mnemis-recorder.exe` from the extracted archive or `target\release\mnemis-recorder.exe` after building from source. Keep `mnemis-ui.exe` and `WebView2Loader.dll` in the same folder. The desktop window requires the Microsoft Edge WebView2 Runtime.
+2. Choose **Explore the demo** (Разобрать пример) to inspect one minute of synthetic data without recording. Find the process that disappeared, or select **Show answer** (Показать ответ). The demo is read-only. You can also view an external report before enabling recording.
+3. Choose **Start recording** (Начать запись) when ready. Closing the window before granting consent exits the app. **After recording starts, closing the window leaves the recorder running in the system tray.**
+4. After a slowdown, press **Ctrl+Alt+F8**. Open **Saved** (Сохранённое) to inspect the snapshot. A short session or a gap in the history can leave less than two minutes of data.
 
-В «Настройках» видны глубина и оценка размера буфера, последняя частная память регистратора, очередь записи, вытесненные кадры, пропуски и ошибки опроса. При конфликте сочетания выбери другое или отключи его. Если регистратор не отвечает, последние данные не следует считать текущими.
+The recorder samples once per second and keeps up to 20 minutes in memory, subject to an estimated 32 MiB buffer limit. When older samples are evicted, the start of the available range moves forward. Short-lived processes may fall between samples. A rate requires at least two observations.
 
-Открой `target\release\mnemis-recorder.exe`. При первом запуске выбери «Начать запись» или «Разобрать пример». До согласия доступен только синтетический пример. Закрытие окна на этом этапе завершает приложение без запуска регистратора. Автозапуска нет. После согласия каждый ручной запуск возобновляет работу с последними настройками, включая паузу. Если файлы окна отсутствуют или оно аварийно завершилось до согласия, появится системный запрос на запуск без окна. По умолчанию выбран отказ. При сбое WebView2 после начала работы используй правую кнопку на значке в трее для паузы, сохранения и выхода.
+The recorder starts the viewer as a separate process and passes data through two inherited pipes. The app requires no external server. If the viewer is missing or crashes before consent, Windows asks whether to start in tray mode. The default answer is **No**. If WebView2 fails during recording, the tray menu still provides pause, save, and exit controls.
 
-- **Ctrl+Alt+F8** сохраняет до 120 последних секунд. При первом замере или разрыве в истории доступно меньше данных. После замедления нажми сочетание, когда компьютер снова отвечает.
-- **Правый щелчок по значку** открывает меню. Можно сохранить снимок, открыть последний, выбрать 30, 60 или 120 секунд, сменить F8 на F9 или F10 с теми же модификаторами или отключить сочетание. Если клавиша занята, сохраняй через меню.
-- **Двойной щелчок** или повторный запуск открывает окно Mnemis или возвращает его на передний план. При отсутствии `mnemis-ui.exe` доступна краткая сводка.
-- **Пауза** останавливает опрос и отключает быстрое сохранение. После продолжения расчёт скоростей начинается заново. Очистка живой истории оставляет сохранённые снимки и ожидающий повтора снимок.
-- **Выйти из Mnemis** завершает регистратор. Закрытие окна оставляет регистратор в трее. Быстрые отметки и выделенные интервалы попадают в общую очередь до трёх снимков с общим расчётным лимитом 16 МиБ. Приём в очередь ещё не означает запись на диск. При ошибке запись очереди останавливается, опрос продолжается. Повтори сохранение из окна или трея. Через трей можно пропустить снимок с ошибкой. При штатном выходе приложение дожидается сохранения очереди.
+## Recording in the background
 
-Настройки хранятся в `%LOCALAPPDATA%\Mnemis\recorder.v1` отдельно от библиотеки. Без читаемых настроек сбор сам не включится. Если паузу не удалось записать на диск, она действует до выхода. После неожиданного завершения несохранённая история теряется.
+| Action | Result |
+| --- | --- |
+| Right-click the tray icon | Save a snapshot, open the latest one, or change the quick capture duration to 30, 60, or 120 seconds. |
+| Double-click the icon or launch Mnemis again | Open the viewer or bring it to the foreground. A short summary is available if `mnemis-ui.exe` is missing. |
+| Pause (Пауза) | Stop sampling and disable quick capture. Rate calculations start fresh when recording resumes. |
+| Clear live history (Очистить живую историю) | Discard the in-memory history. Saved snapshots and snapshots waiting for a retry remain available. |
+| Exit Mnemis (Выйти из Mnemis) | Stop the recorder. During a normal shutdown, it waits for pending saves to finish. |
 
-## Просмотр в окне
+In **Settings** (Настройки), change the shortcut to **Ctrl+Alt+F9** or **Ctrl+Alt+F10**, or disable it. The tray and viewer share the shortcut and capture duration. If another application has claimed the shortcut, use the tray menu.
 
-«В точке» оставляет в таблице процессы, видимые в последнем замере выделения. Здесь память берётся из этого кадра, CPU и скорости — из пары соседних измерений. После разрыва скорости остаются пустыми. Карточка и сводки сохраняют контекст всего выделения. «За период» возвращает обычную таблицу.
+Quick captures and selected intervals share a queue of up to three snapshots with an estimated combined limit of 16 MiB. A queued snapshot still needs to be written to disk. If a write fails, the queue stops while sampling continues. Retry from the viewer or tray, or skip the failed snapshot from the tray.
 
-Нажми Tab до графика. Стрелки перемещают курсор на замер, Home и End переходят к краям, Shift со стрелками расширяет выделение, Enter выбирает интервал перед курсором. Esc снимает выделение или закрывает карточку. Ctrl+S сохраняет выбранную живую историю. Клавиши в полях ввода работают как обычно. «Таблица замеров» показывает значения, экстремумы и доступность метрик. Нажми время строки, чтобы выделить интервал.
+Settings also shows the buffer duration and estimated size, the recorder's latest private memory reading, the save queue, evicted samples, gaps, and sampling errors. If the recorder stops responding, the displayed readings may be stale.
 
-Нажми строку процесса для графиков CPU, частной памяти, рабочего набора и скоростей чтения и записи. Ползунок выбирает конкретный замер. Полоса под графиком показывает видимость процесса. Кнопка «Показать период наблюдения» сужает выделение до первого и последнего наблюдения этого запуска в текущем интервале. В карточке видны до 50 прямых потомков.
+### Startup and automatic captures
 
-Список процессов и ветви дерева можно упорядочить по вкладу CPU за весь период, среднему CPU за время наблюдения, пику частной памяти или рабочего набора, скорости чтения или записи. Сортировка действует до разбивки на страницы. В дереве положение ветви задаёт наибольшее значение среди подходящих процессов ветви.
+After consent, subsequent launches restore the last settings, including the paused state. Launch at Windows sign-in is off by default. You can enable it separately in Settings to start in the tray without opening the viewer. Disable it before moving the application.
 
-«Покрытие данных» относится к выделенному периоду. Для CPU видно время наблюдения, для RAM и commit — количество замеров, для ввода-вывода — пары соседних кадров с доступными скоростями и число неполных пар. Карточка процесса показывает пик рабочего набора, число замеров памяти и отдельное время наблюдения CPU, чтения и записи.
+Automatic captures are experimental and off by default. When enabled, they use the sustained-load thresholds described below. A capture includes up to 60 seconds before the episode, starting no earlier than when you opted in, and continues through detection. Automatic captures are limited to one every five minutes and six per hour. Manual saves have a separate quota.
 
-«Разобрать пример» открывает минуту синтетических данных. Найди, какой запуск исчез, или нажми «Показать ответ». Пример доступен только для чтения. Переход в него не меняет состояние фонового сбора.
+## Exploring a recording
 
-«Что видно за выбранный период» показывает до трёх наблюдений и позволяет выделить их на графике. Сначала идут разрывы и ограничения покрытия. Для подсветки устойчивой нагрузки используются пробные пороги CPU от 95% за 10 с, commit от 95% за 15 с и доступная RAM ниже 5% и 1 ГиБ одновременно за 15 с. Разрыв сбрасывает отсчёт. При покрытии CPU ниже 80% именованные запуски не сравниваются. Фоновых оповещений нет.
+The **History** tab (История) opens with four charts covering the last minute. Choose 1, 5, or 20 minutes, or select **All history** (Вся история) to see the available buffer. Zoom with **Ctrl+mouse wheel** or the **+/−** buttons, then pan with the arrows or slider. Hover to inspect a sample, drag to select a range, or choose **Jump to CPU peak** (К пику CPU).
 
-«Вклад запусков» группирует процессы по ближайшей ручной метке. Одинаковые названия разных запусков остаются разными строками. Вклад в процентных пунктах равен сумме наблюдаемой загрузки CPU с учётом времени, делённой на длительность всего выделения. При пропусках видна лишь измеренная часть. Пик частной памяти берётся по сумме показаний в одном кадре.
+Selecting a range, process, filter, or tree view freezes the displayed data while the recorder continues sampling. **Back to recording** (К записи) restores live updates. The pause button in the header stops sampling itself. Opening the demo leaves the current recording state unchanged.
 
-Открой строку процесса и выбери «Назвать запуск». Проверь время запуска, PID и число потомков за выбранный период. Введи до 64 символов. У потомка нажми «По дереву процессов», чтобы увидеть цепочку PID. Поиск работает и по метке. Если назвать вложенный запуск, его ветвь получит собственную метку. После снятия снова действует ближайшая родительская метка.
+### Keyboard controls
 
-Метки живой истории хранятся в памяти регистратора. Снимок получает независимую копию меток при сохранении. В открытом снимке можно менять и снимать метки без изменения замеров. Локальная библиотека хранит эти названия в открытом виде. В одной истории или снимке доступно до 500 ручных меток.
+Press **Tab** to focus the chart. Text fields keep their usual editing shortcuts.
 
-Запускай `mnemis-recorder.exe`. Он открывает соседний `mnemis-ui.exe` и передаёт ему данные по двум унаследованным каналам. Для этой сборки оба файла и `WebView2Loader.dll` должны лежать рядом. Интерфейс требует установленный WebView2 Runtime. Внешнего сетевого сервера нет.
+| Key | Action |
+| --- | --- |
+| **← / →** | Move one sample at a time |
+| **Home / End** | Jump to the first or last visible sample |
+| **Shift+← / →** | Extend the selection |
+| **Enter** | Select the interval immediately before the cursor |
+| **Esc** | Clear the selection or close the process panel |
+| **Ctrl+S** | Save the selected live interval, including all processes |
 
-- На вкладке «История» есть четыре графика. По умолчанию видна последняя минута. Выбери 1, 5 или 20 минут. «Вся история» покажет доступные замеры от начала буфера. Приближай участок через Ctrl + колесо мыши или кнопки +/−. Перемещайся стрелками или ползунком. Наведи курсор для просмотра замера, протяни по графику для выделения или нажми «К пику CPU». Столбец ввода-вывода учитывает только процессы текущего сеанса с доступными счётчиками. Звёздочка означает неполное покрытие.
-- «Дерево» показывает связи, подтверждённые к концу выделенного периода. Стрелка у родителя сворачивает ветвь. Поиск по имени или PID раскрывает путь к совпадениям. Счётчик показывает число совпадений, включая скрытые сворачиванием. У родителей вне периода нет метрик. Вклад CPU указан для каждого процесса отдельно.
-- Когда выбраны дерево, процесс, фильтр или отрезок, окно фиксирует данные. Регистратор продолжает сбор. «К записи» возвращает живые обновления. Пауза в шапке останавливает сам сбор.
-- «Сохранить» записывает выбранный отрезок со всеми процессами. «Сохранённое» открывает общую библиотеку с консольной утилитой. Ищи по названию, заметке или метке запуска. В «Свойствах» можно переименовать снимок, добавить локальную заметку до 2 000 символов или удалить снимок, введя его точное название. Счётчик места учитывает размер замеров всех снимков до фильтрации.
-- В «Настройках» можно изменить горячую клавишу и продолжительность быстрой отметки. Они общие для трея и окна.
+The **Sample table** (Таблица замеров) lists readings, extrema, and metric availability. Select a timestamp to highlight the corresponding interval.
 
-## Консольная запись
+### Processes and coverage
 
-Это отдельный сеанс с общей библиотекой снимков. Открой `target\release\mnemis.exe`, воспроизведи нагрузку за 15 секунд и дождись таблицы. Для более длинной записи запусти из PowerShell
+- **At a point** (В точке) lists only processes observed in the last sample of the selection. Memory comes from that sample. CPU and rates use two adjacent samples and remain blank across gaps. The process panel and summaries still cover the whole selection. Choose **Over the interval** (За период) to restore the usual table.
+- Select a process to chart its CPU, private memory, working set, and read and write rates. The slider picks a sample, and the strip below the chart shows when the process was visible. **Show observation period** (Показать период наблюдения) narrows the selection to its first and last observations within the current interval. The panel lists up to 50 direct children.
+- **Tree** (Дерево) shows relationships observed by the end of the selection. Collapse a branch using the arrow next to its parent. Searching by name or PID expands the path to matches. The count includes matches hidden in collapsed branches. Ancestors outside the interval have no readings. CPU contribution is shown per process.
+- Sort processes or branches by CPU contribution over the whole interval, average CPU while observed, peak private memory, peak working set, or read or write rate. Sorting happens before pagination. A branch ranks by the largest matching value in that branch.
+- **Data coverage** (Покрытие данных) shows the observed duration for CPU, sample counts for RAM and commit, and the number of adjacent sample pairs with available or incomplete I/O rates. I/O includes only processes in the current Windows session with accessible counters. An asterisk indicates partial coverage. Each process panel also shows peak working set, memory sample count, and separate observation times for CPU, reads, and writes.
+
+### Interpreting observations
+
+**What happened during the selection** (Что видно за выбранный период) presents up to three observations. Select one to highlight it on the chart. Gaps and coverage limits take priority. The current thresholds are experimental.
+
+| Metric | Sustained condition |
+| --- | --- |
+| System CPU | At least 95% for 10 seconds |
+| Commit | At least 95% of the commit limit for 15 seconds |
+| Available RAM | Below both 5% of physical RAM and 1 GiB for 15 seconds |
+
+A gap resets the timer. Mnemis skips comparisons of labeled runs when CPU coverage falls below 80%. Viewing these observations does not enable automatic captures.
+
+### Labeling runs
+
+Open a process row and choose **Label run** (Назвать запуск). Check the start time, PID, and descendant count for the selected period, then enter up to 64 characters. On a child process, expand **Process tree** (По дереву процессов) to inspect the PID chain. Search also matches labels.
+
+**Run contribution** (Вклад запусков) groups processes under the nearest manually labeled ancestor, including the process itself. Labeling a nested run gives its branch a separate group. Removing the label restores the closest parent label. Distinct runs with identical names remain separate.
+
+CPU contribution in percentage points is the time integral of observed CPU usage divided by the full selection duration. Gaps leave only the measured contribution. Peak group private memory is the largest sum observed in a single sample.
+
+Live labels stay in recorder memory. Each snapshot receives its own copy when saved. You can edit or remove labels in a saved snapshot without changing the measurements. Each live history or snapshot supports up to 500 manual labels. The local library stores them in plain text.
+
+## Snapshots and local data
+
+**Save** (Сохранить) captures every process in the selected interval, regardless of the current filter. The desktop app and CLI share the **Saved** library. Search by title, note, or run label. Choose **Largest first** (Сначала крупные) to find large snapshots. In **Properties** (Свойства), rename a snapshot, add a local note of up to 2,000 characters, or enter its exact title to delete it.
+
+Select two saved snapshots to compare them from their starts or capture markers. Mnemis aligns the timelines without stretching them. Choose process instances manually when comparing individual runs. The viewer hides differences if either side has less than 80% coverage for that metric.
+
+| Location | Contents |
+| --- | --- |
+| `%LOCALAPPDATA%\Mnemis\recorder.v1` | Recording preferences and consent |
+| `%LOCALAPPDATA%\Mnemis\history.sqlite3` | Process names, PIDs, start times, relationships, measurements, labels, and notes |
+
+If settings cannot be read, recording will not start automatically. If a pause cannot be saved to disk, it lasts until exit. An unexpected shutdown loses unsaved history.
+
+**The database is unencrypted. Keep it private.** It may contain counters from adjacent samples used for calculations at interval boundaries. These counters cannot be viewed as a separate interval. SHA-256 checksums help detect accidental corruption.
+
+The manual library allows 512 MiB of snapshot data and warns at 80% usage. The storage indicator uses the total before filtering. The estimated in-memory limit per snapshot is 16 MiB. Choose a shorter interval if a snapshot is too large. Manual snapshots stay until you delete them.
+
+Automatic snapshots have separate limits of 20 snapshots, 128 MiB, and seven days. Older automatic snapshots are removed as limits are reached. Choose **Keep** (Оставить) to move a snapshot into the manual quota if space permits.
+
+To remove all snapshots and settings, let the save queue finish and choose **Reset Mnemis** (Сбросить Mnemis…) in Settings or the tray menu. The confirmation shows the snapshot count. If the list changes while you confirm, the reset is canceled. A successful reset closes the app and restores the consent prompt for the next launch. Deletion is logical. An empty database may remain, and physical erasure is not guaranteed.
+
+## Command-line recording
+
+The CLI records a separate session. Run `target\release\mnemis.exe`, reproduce the workload within 15 seconds, and wait for the table. For a longer session, run this from PowerShell in the repository root.
 
 ```powershell
 .\target\release\mnemis.exe 60 --inspect
 ```
 
-После записи введи `5 15`, чтобы посмотреть отрезок с 5-й по 15-ю секунду. Запрос `5 15 chrome` оставит совпадения по имени, `5 15 1234` найдёт PID. Пустая строка закрывает программу. По умолчанию запись остаётся в памяти и теряется при выходе.
+After recording, enter `5 15` to examine seconds 5 through 15. Use `5 15 chrome` to filter by name or `5 15 1234` to find a PID. Press **Enter** on an empty line to exit. By default, the recording stays in memory and disappears on exit.
 
-## Как сохранить и открыть запись
+### Saving and reopening snapshots
 
-После замера в интерактивном режиме введи `save 5 15 Сборка проекта`, чтобы сохранить отрезок с 5-й по 15-ю секунду. Фильтр просмотра не ограничивает содержимое снимка. Команда `recent Зависание` берёт последние 120 секунд до конца записи или доступную часть. Для сохранения всей записи без интерактивного режима используй `--save`.
+At the interactive prompt, enter `save 5 15 Project build` to save a range or `recent Slowdown` to save up to the last 120 seconds. Use `--save` to save an entire recording without the interactive prompt.
 
 ```powershell
-.\target\release\mnemis.exe 30 --save "Сборка проекта"
+.\target\release\mnemis.exe 30 --save "Project build"
 .\target\release\mnemis.exe list
-.\target\release\mnemis.exe list "сборка"
+.\target\release\mnemis.exe list "build"
 .\target\release\mnemis.exe open ID --inspect
-.\target\release\mnemis.exe delete ID "Сборка проекта"
+.\target\release\mnemis.exe delete ID "Project build"
 ```
 
-Вместо ID подставь идентификатор из списка. Открытие читает сохранённые данные без запуска нового замера. Границы указаны в секундах от начала исходной записи. Удаление требует точного названия. Оно не гарантирует физического стирания данных с диска.
+Replace `ID` with the identifier from `list`. Opening a snapshot reads existing measurements without starting a recording. Times are in seconds from the start of the original recording. Deletion requires the exact title.
 
-Библиотека хранится в `%LOCALAPPDATA%\Mnemis\history.sqlite3`. В ней есть имена процессов, PID, времена запуска, связи и показания. Для расчёта на границах могут храниться вспомогательные счётчики соседних замеров. Они недоступны как отдельный интервал. База не зашифрована, не публикуй её. Контрольная сумма SHA-256 обнаруживает случайную порчу.
+### Sharing a report
 
-Лимит полезных данных библиотеки 512 МиБ. При заполнении на 80% появится предупреждение. На один снимок выделено до 16 МиБ по оценке данных в памяти. Если отрезок слишком большой, выбери меньший через `--inspect`. Старые записи автоматически не удаляются.
+Open a saved snapshot and preview an export of the full snapshot or a selection. The JSON file excludes original process names, PIDs, absolute timestamps, paths, titles, notes, and personal labels. **Relative timing, process relationships, and resource usage can still reveal details about your work.** Review the preview before sharing.
 
-## Как читать таблицу в консоли
+Choose **View report** (Просмотреть отчёт…) to open an external file in read-only mode without adding it to the local library. The CLI can also export or inspect a report. Use a new filename for each export.
 
-- Сверху CPU всей машины. В таблице только текущий сеанс Windows. Видны до 15 строк по вкладу CPU за отрезок. Введи фильтр, чтобы найти остальные.
-- CPU в процентах всей машины усреднён по времени с показаниями. Столбец секунд показывает длительность этих наблюдений. Звёздочка означает покрытие менее 80%. Прочерк означает отсутствие данных.
-- Δ МиБ показывает изменение частной памяти на последнем непрерывном участке. Чтение и запись в МиБ/с относятся к вводу-выводу процесса. Эти показатели сами по себе не доказывают утечку памяти или задержку диска.
-- Стрелка ведёт к родителю, которого регистратор видел вместе с потомком. «Исчез» означает отсутствие в полном перечне к концу интервала. Точный момент выхода неизвестен.
-- Один опрос в секунду пропускает короткие запуски. Для скорости нужны минимум две точки. История ограничена 20 минутами и оценочным бюджетом 32 МиБ. При вытеснении начало доступного диапазона сдвигается.
+```powershell
+.\target\release\mnemis.exe export ID "mnemis-report.json"
+.\target\release\mnemis.exe report "mnemis-report.json"
+```
 
-## Сборка приложения
+### Reading the console table
 
-Установи Rust, инструменты сборки Windows и Bun. Запусти `.\build.ps1` из корня проекта. Скрипт проверит TypeScript и соберёт React, регистратор и Tauri 2 в `target\release`. Отдельная сборка консоли и регистратора описана ниже.
+- The header shows machine-wide CPU usage. The table covers the current Windows session and shows up to 15 rows ranked by CPU contribution. Use a filter to find other processes.
+- CPU is a percentage of total machine capacity averaged over the observed time. The seconds column shows that duration. An asterisk means coverage below 80%. A dash means no data.
+- **Δ MiB** measures the change in private memory over the last continuous segment. Read and write rates in MiB/s describe process I/O. These readings alone cannot establish a memory leak or disk latency.
+- An arrow points to a parent observed alongside the child. **Disappeared** (Исчез) means the process was absent from a complete process list by the end of the interval. Its exact exit time is unknown.
 
-## Сборка без графического окна
+## Building from source
 
-Rust stable x64 с поддержкой edition 2024 и штатным линкером Windows. Здесь в `.tools` подготовлен локальный Rust GNU с MinGW и Zig 0.17.1 для сборки встроенной SQLite. Файл Zig расположен в `.tools\zig\ziglang\zig.exe`. В текущей папке выполни
+Install stable x64 Rust with edition 2024 support, Windows build tools, and Bun. From the repository root, run `.\build.ps1`. The script checks TypeScript and builds the React frontend, Rust recorder, CLI, and Tauri 2 viewer into `target\release`.
+
+To package a portable build from a clean Git checkout on Windows x64 with the GNU toolchain, run `.\portable.ps1`. It bundles the executables, `WebView2Loader.dll`, and the quick start guide in a ZIP under `target`. It checks each file against its SHA-256 hash and prints the archive hash. An existing archive with the same name is left unchanged.
+
+### Building without the viewer
+
+The local GNU setup uses MinGW and Zig 0.17.1 to build bundled SQLite. It expects Zig at `.tools\zig\ziglang\zig.exe`. The local tools are excluded from the repository. On a machine with Rust MSVC and the Windows linker configured, skip the first line.
 
 ```powershell
 . .\dev.ps1
@@ -103,23 +170,30 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release --locked
 ```
 
-На другой машине с настроенным Rust MSVC пропусти первую строку. Локальные инструменты не входят в исходники.
-
-Дополнительная проверка значка и горячей клавиши требует интерактивного рабочего стола Windows. Тест ненадолго регистрирует свободное сочетание, отправляет тестовое сообщение WM_HOTKEY в собственное окно и использует временную библиотеку.
+The optional desktop tests require an interactive Windows session, a full build, and WebView2. The tray test briefly registers an available shortcut, sends a test `WM_HOTKEY` message to its own window, and uses a temporary library.
 
 ```powershell
 cargo test --release --locked --bin mnemis-recorder -- --include-ignored
 ```
 
-## Воспроизведение эксперимента
+## Reproducing the measurement experiment
 
 ```powershell
 .\experiment.ps1
 .\experiment.ps1 -Unlabelled
 ```
 
-Каждый прогон занимает около 151 секунды. Тест создаёт процессы load.exe с разными родителями, нагружает максимум два логических процессора, выделяет до 32 МиБ тестовых блоков и пишет небольшой временный файл. Дождись конца. В runs появится отдельный каталог. В нём truth.txt содержит эталон, observed.txt — измерения процессов с именем load.exe, bench.txt — счётчики регистратора, results.txt — результат сверки. Файлы содержат локальное время в FILETIME UTC и PID. Не публикуй их. Тест запускай без посторонних load.exe.
+Each run takes about 151 seconds. Start with no unrelated `load.exe` processes running. The experiment launches several `load.exe` processes with different parents, uses up to two logical CPUs, allocates up to 32 MiB of test blocks, and writes a small temporary file. Wait for the run to finish.
 
-Сверка строит историю до чтения эталона. В первом режиме корням сопоставляются тестовые метки, во втором проверяется прямой родитель без передачи меток в алгоритм. В обоих случаях интервалы и проверяемые экземпляры заданы тестом. Это проверка измерений и связей. Самостоятельный поиск причины человеком требует отдельного эксперимента.
+Each run creates a directory under `runs`. Keep these files private because they contain PIDs and UTC timestamps in Windows FILETIME format.
 
-[Замеры и нагрузочные тесты](MEASUREMENTS.md) · [Приёмка M01–M12 и журнал личного пилота](MVP-ACCEPTANCE.md)
+| File | Contents |
+| --- | --- |
+| `truth.txt` | Reference events |
+| `observed.txt` | Measurements for processes named `load.exe` |
+| `bench.txt` | Recorder counters |
+| `results.txt` | Comparison results |
+
+The verifier builds the history before reading the reference events. The default run assigns test labels to root processes. The `-Unlabelled` run checks direct parent relationships without passing labels to the algorithm. Both modes use predefined intervals and process instances. They test measurement and relationship accuracy. Measuring how quickly a person can identify a slowdown requires a separate study.
+
+[Measurements and load tests](MEASUREMENTS.md) · [M01–M12 acceptance checklist and pilot log](MVP-ACCEPTANCE.md)
