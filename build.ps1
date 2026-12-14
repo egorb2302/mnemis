@@ -1,4 +1,13 @@
 $ErrorActionPreference = 'Stop'
+
+# PowerShell 5.1 turns native stderr into terminating errors, so run tools with Continue and check exit codes.
+function Invoke-Native {
+    param([string]$Label, [scriptblock]$Action)
+    $ErrorActionPreference = 'Continue'
+    try { & $Action 2>&1 | ForEach-Object { Write-Host $_ } } finally { $ErrorActionPreference = 'Stop' }
+    if ($LASTEXITCODE) { throw "$Label failed" }
+}
+
 Push-Location $PSScriptRoot
 try {
     if (Test-Path .tools\rustup) {
@@ -7,15 +16,11 @@ try {
     }
     Push-Location web
     try {
-        bun install --frozen-lockfile
-        if ($LASTEXITCODE) { throw 'Frontend install failed' }
-        bun run build
-        if ($LASTEXITCODE) { throw 'Frontend build failed' }
+        Invoke-Native 'Frontend install' { bun install --frozen-lockfile }
+        Invoke-Native 'Frontend build' { bun run build }
     } finally { Pop-Location }
-    cargo build --locked --release
-    if ($LASTEXITCODE) { throw 'Recorder build failed' }
-    cargo build --manifest-path desktop/Cargo.toml --release --locked -j 2
-    if ($LASTEXITCODE) { throw 'Desktop build failed' }
+    Invoke-Native 'Recorder build' { cargo build --locked --release }
+    Invoke-Native 'Desktop build' { cargo build --manifest-path desktop/Cargo.toml --release --locked -j 2 }
     if ((rustc -vV) -match 'host: x86_64-pc-windows-gnu') {
         $loader = Get-ChildItem desktop\target\release\build -Recurse -Filter WebView2Loader.dll |
           Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
