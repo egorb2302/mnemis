@@ -1,7 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ui = resolve(root, "target/release/mnemis-ui.exe");

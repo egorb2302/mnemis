@@ -166,24 +166,35 @@ pub struct Pipe(Owned);
 impl Pipe {
     pub fn connect(name: &str, timeout_ms: u32) -> io::Result<Self> {
         let name_w = wide(name);
-        if unsafe { WaitNamedPipeW(name_w.as_ptr(), timeout_ms) } == 0 {
-            return Err(io::Error::last_os_error());
+        let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms as u64);
+        loop {
+            let h = unsafe {
+                CreateFileW(
+                    name_w.as_ptr(),
+                    GENERIC_READ | GENERIC_WRITE,
+                    0,
+                    null(),
+                    OPEN_EXISTING,
+                    0,
+                    null_mut(),
+                )
+            };
+            if h != INVALID_HANDLE_VALUE {
+                return Ok(Self(Owned(h)));
+            }
+            let error = io::Error::last_os_error();
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                return Err(error);
+            }
+            let remaining = deadline.saturating_duration_since(now).as_millis() as u32;
+            if error.raw_os_error() == Some(ERROR_PIPE_BUSY as i32)
+                && unsafe { WaitNamedPipeW(name_w.as_ptr(), remaining.max(1)) } != 0
+            {
+                continue;
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-        let h = unsafe {
-            CreateFileW(
-                name_w.as_ptr(),
-                GENERIC_READ | GENERIC_WRITE,
-                0,
-                null(),
-                OPEN_EXISTING,
-                0,
-                null_mut(),
-            )
-        };
-        if h == INVALID_HANDLE_VALUE {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self(Owned(h)))
     }
     fn server(name: &str) -> io::Result<Owned> {
         let sid = user_sid()?;

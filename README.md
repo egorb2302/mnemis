@@ -205,6 +205,7 @@ Push-Location web
 bun test
 $env:MNEMIS_DEMO_TEST = '1'
 node tests/desktop.mjs
+node tests/screens.mjs
 Pop-Location
 Push-Location viewer
 bun test tests/strict.test.ts

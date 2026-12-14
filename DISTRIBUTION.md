@@ -19,6 +19,7 @@ Portable archives are built by `portable.ps1`; installers are built by `installe
 - Start Menu shortcut: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Mnemis.lnk` pointing to `mnemis-recorder.exe`. The shortcut is not created on autostart; recording still requires consent.
 - Uninstall entry: `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mnemis`, including display name, version, publisher, install location, uninstall command, icon, and estimated size.
 - Installed uninstaller: a payload-stripped copy of the setup executable is stored as `mnemis-setup.exe`; `manifest.json` records version, install time, and per-file SHA-256 digests.
+- Version information: the root executables embed Windows file version resources from `build.rs` (product and file version 0.3.0), `mnemis --version` prints the CLI version, and the uninstall registry entry carries `DisplayVersion`.
 
 ## Install, upgrade, rollback
 

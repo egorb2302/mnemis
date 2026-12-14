@@ -251,33 +251,33 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="measurements-title">Measured on one Windows 10 machine</h2>
-          <p>These are the verified numbers in the repository's MEASUREMENTS.md, not general performance claims. One machine, two 151 s recorder runs, with development work running at the same time. Windows 11 was not tested in this run.</p>
+          <p>These are the verified numbers in the repository's MEASUREMENTS.md, not general performance claims. One machine: two 151 s signal runs and a separate 1800 s live 0.3.0 profile, with development work or browser checks running at the same time. Windows 11 was not tested.</p>
         </div>
 
         <div class="machine-line">
           <span>Windows 10 Pro x64 19045</span>
           <span>Core i3-1125G4, 8 logical processors</span>
           <span>15.75 GiB RAM, Balanced power plan</span>
-          <span>Mnemis 0.1.0 release console recorder, no WebView2</span>
-          <span>Two 151 s runs, no separate warmup</span>
+          <span>Mnemis 0.1.0 signal runs; 0.3.0 1800 s live profile, no WebView2</span>
+          <span>Development running during measurements</span>
         </div>
-        <p class="caveat">Both runs are experimental builds from before final output and unknown PID storage changes, recalculated with the final score. Results apply to this machine and these runs only.</p>
+        <p class="caveat">The 151 s signal runs are experimental builds recalculated with the final score. The 1800 s profile is an internal process measurement without an external tool or an open window. Results apply to this machine only.</p>
 
         <div class="stat-band" aria-label="Key verified measurements">
           <div class="stat-cell">
-            <span class="verdict-label">Recorder CPU, explicit roots</span>
-            <b>0.14<span>%</span></b>
-            <p>Average of 0.138% of the whole machine over two 151 s runs. p95 0.195%, max 0.391%.</p>
+            <span class="verdict-label">Recorder CPU, 30-minute live profile</span>
+            <b>0.17<span>%</span></b>
+            <p>Average of 0.168% of the whole machine over 1800 s. Median 0.195%, p95 0.197%, max 0.786%.</p>
           </div>
           <div class="stat-cell">
-            <span class="verdict-label">Recorder private memory, explicit roots</span>
-            <b>4.02<span>MiB</span></b>
-            <p>p95, with a maximum of 4.03 MiB. The observed parents mode measured p95 4.02 MiB and max 4.50 MiB.</p>
+            <span class="verdict-label">Recorder private memory, 30-minute profile</span>
+            <b>23.0<span>MiB</span></b>
+            <p>p95 23.0 MiB, max 23.5 MiB, median 14.6 MiB; handles stayed at 110 to 111.</p>
           </div>
           <div class="stat-cell">
-            <span class="verdict-label">Descendant links over both runs</span>
-            <b>22/22</b>
-            <p>Correct links checked against the reference, with 0/22 false links among those issued. 152/152 frames collected including the initial frame.</p>
+            <span class="verdict-label">Ticks over 30 minutes and links over both signal runs</span>
+            <b>1800/1800</b>
+            <p>Every expected tick was sampled over 30 minutes, with 168 rows per frame on average. Descendant links were 22/22 with 0/22 false among those issued in the 151 s runs.</p>
           </div>
         </div>
 
@@ -310,15 +310,15 @@
 
         <div class="measure-grid">
           <div class="measure-item">
-            <h3>Buffer and speed on the same PC</h3>
-            <p>Release build, 180 s, 180 frames, average 165 rows per frame, with development running during the test.</p>
+            <h3>Thirty-minute live profile, 0.3.0 release</h3>
+            <p>1800 s, 1800 of 1800 ticks, average 168 rows per frame, no WebView2. Development, builds, and Edge checks ran during the profile.</p>
             <dl class="measure-list">
-              <div><dt>Recorder CPU, average</dt><dd>0.1682% of machine</dd></div>
-              <div><dt>Recorder private memory, median / p95 / max</dt><dd>3,732 / 4,724 / 4,736 KiB</dd></div>
-              <div><dt>Poll time, median / p95 / max</dt><dd>14.966 / 18.905 / 108.883 ms</dd></div>
-              <div><dt>Handles at every observation</dt><dd>106</dd></div>
+              <div><dt>Recorder CPU, average / median / p95 / max</dt><dd>0.168 / 0.195 / 0.197 / 0.786% of machine</dd></div>
+              <div><dt>Recorder private memory, median / p95 / max</dt><dd>14,964 / 23,556 / 24,108 KiB</dd></div>
+              <div><dt>Poll pass, median / p95 / max</dt><dd>13.906 / 24.702 / 492.822 ms</dd></div>
+              <div><dt>Handles across the run</dt><dd>110 to 111</dd></div>
             </dl>
-            <p class="table-note">17 rows without confirmed identity and 5 incomplete polls. Identified rows had no memory or I/O gaps. This is a short measurement before the ring filled and without external verification.</p>
+            <p class="table-note">53 rows without confirmed identity, 0 memory or I/O gaps for identified rows, 6 incomplete polls. The 493 ms maximum pass occurred during concurrent builds and browser tests. This is an internal measurement without an external sampler.</p>
           </div>
           <div class="measure-item">
             <h3>What one second polling can miss</h3>
@@ -342,19 +342,18 @@
             <h3>Synthetic eight-hour test</h3>
             <p>28,800 synthetic frames with a 1 s step and 150 processes left the last 1,200 frames. Then 1,500 frames with 500 processes reduced the available window to 830 frames while pinned overview bounds stayed intact.</p>
             <dl class="measure-list">
-              <div><dt>Overview and JSON serialization, median / p95 / max</dt><dd>43.050 / 60.459 / 63.021 ms</dd></div>
-              <div><dt>Pin 120 seconds, median / p95 / max</dt><dd>0.978 / 1.314 / 1.327 ms</dd></div>
-              <div><dt>Open library and SQLite write, median / p95 / max</dt><dd>20.708 / 26.713 / 33.336 ms</dd></div>
-              <div><dt>Largest response, first series then heaviest case</dt><dd>311,736 then 254,784 bytes</dd></div>
+              <div><dt>Overview and JSON serialization, median / p95 / max</dt><dd>35.255 / 47.632 / 99.581 ms</dd></div>
+              <div><dt>Pin 120 seconds, median / p95 / max</dt><dd>0.810 / 1.299 / 1.964 ms</dd></div>
+              <div><dt>Open library and SQLite write, median / p95 / max</dt><dd>18.716 / 24.259 / 29.400 ms</dd></div>
+              <div><dt>Largest response, first series then heaviest case</dt><dd>311,286 then 254,184 bytes</dd></div>
             </dl>
-            <p class="table-note">Eight hours of synthetic time does not verify leaks across an eight-hour workday. Time to transfer to WebView2 and render was not measured.</p>
+            <p class="table-note">Latest 15 December run of the synthetic profile. Eight hours of synthetic time does not verify leaks across an eight-hour workday. Time to transfer to WebView2 and render was not measured; interactive JSON rendering is below the 150 ms p95 target.</p>
           </div>
         </div>
 
         <div class="pending-box" role="note">
           <h3>What is still unverified or pending</h3>
           <ul>
-            <li>Real long recording after the buffer ring fills, and the 30-minute buffer budget</li>
             <li>External measurements of tray and open window overhead, plus external verification of files and network traffic</li>
             <li>Actual slowdown of real builds, sleep and resume with the window open, and Windows 11</li>
             <li>Comparisons with WinMon, OpenEnd, and Process Explorer, and human response time 15 to 60 s after an event</li>
