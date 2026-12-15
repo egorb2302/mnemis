@@ -79,7 +79,10 @@ fn cli_help_follows_the_persisted_language_and_environment() {
         .arg("--version")
         .output()
         .unwrap();
-    assert!(String::from_utf8_lossy(&version.stdout).contains("Mnemis 0.3.0"));
+    assert!(
+        String::from_utf8_lossy(&version.stdout)
+            .contains(&format!("Mnemis {}", env!("CARGO_PKG_VERSION")))
+    );
     let dir = std::env::temp_dir().join(format!(
         "mnemis-cli-ru-{:032x}",
         mnemis::win::uuid().unwrap()

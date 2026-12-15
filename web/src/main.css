@@ -1285,3 +1285,180 @@ aside strong {
 input[type="checkbox"] {
   accent-color: var(--accent-text);
 }
+
+/* Incident card export sheet */
+.cardSheet {
+  width: min(1120px, calc(100vw - 32px));
+  max-width: min(1120px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+.cardSheet::backdrop {
+  background: #00000073;
+}
+.cardSheetInner {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px;
+  max-height: calc(100vh - 34px);
+  overflow: auto;
+}
+.cardSheetHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cardSheetHead h2 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.cardSheetHead p {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.cardControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.cardControls strong {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cardPrivacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+}
+.cardPrivacy input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.cardPrivacy span {
+  display: grid;
+  gap: 3px;
+}
+.cardPrivacy small,
+.cardFacts small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.cardBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 18px;
+  align-items: start;
+}
+.cardPreview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cardPreview canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.cardPreview p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.cardFacts {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.cardFacts h3 {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cardFacts p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mid);
+  overflow-wrap: anywhere;
+}
+.cardFacts .cardTiming {
+  color: var(--muted);
+  font-size: 11px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.cardError {
+  padding: 9px 12px;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  background: var(--surface);
+  font-size: 12px;
+}
+.cardSaved {
+  padding: 9px 12px;
+  border: 1px solid var(--accent);
+  color: var(--accent-text);
+  background: var(--bg);
+  font-size: 12px;
+}
+.cardConfirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn);
+  background: var(--bg);
+}
+.cardConfirm p {
+  flex: 1 1 100%;
+  color: var(--text);
+  font-size: 12px;
+}
+.cardActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0;
+  border-top: 1px solid var(--soft);
+  padding-top: 14px;
+}
+.cardActions span {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+@media (max-width: 860px) {
+  .cardBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cardFacts {
+    order: -1;
+  }
+  .cardSheetInner {
+    padding: 16px;
+  }
+  .cardActions {
+    flex-wrap: wrap;
+  }
+  .cardActions span {
+    flex: 1 1 100%;
+  }
+}

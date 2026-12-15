@@ -26,6 +26,7 @@ import {
   Check,
   ChartNoAxesCombined,
   RefreshCcw,
+  Image as ImageIcon,
 } from "lucide-react";
 import "./main.css";
 import { fit, zoom, type Bounds } from "./window";
@@ -184,11 +185,14 @@ const demoItem: Item = {
 import { Compare } from "./ComparisonPanel";
 import { Track } from "./compare";
 import { ReportPanel, Report } from "./ReportPanel";
+import { IncidentCard, type CardOptions } from "./IncidentCard";
+import { formatDuration, type CardProjection } from "./incidentCardLayout";
 type Reply = {
   report?: Report;
   cancelled?: boolean;
   written?: boolean;
   pair?: Track[];
+  card?: CardProjection;
   series?: Series;
   used?: number;
   page?: number;
@@ -206,6 +210,15 @@ declare global {
     __TAURI__: {
       core: {
         invoke(cmd: "request", args: { payload: Op }): Promise<Reply>;
+        invoke(
+          cmd: "save_png",
+          bytes: Uint8Array,
+        ): Promise<{
+          saved?: boolean;
+          cancelled?: boolean;
+          code?: string;
+          error?: string;
+        }>;
         invoke(cmd: "appearance", args: { mode: string }): Promise<void>;
       };
     };
@@ -609,6 +622,12 @@ function App() {
   const [report, setReport] = useState<Report>();
   const [written, setWritten] = useState(false);
   const showingReport = useRef(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [card, setCard] = useState<CardProjection>();
+  const [cardLoading, setCardLoading] = useState(false);
+  const [cardError, setCardError] = useState("");
+  const cardId = useRef(0);
+  const showingCard = useRef(false);
   const [picked, setPicked] = useState<Item[]>([]);
   const [pair, setPair] = useState<Track[]>();
   const [comparing, setComparing] = useState(false);
@@ -714,6 +733,7 @@ function App() {
         op.startsWith("report") ||
         op === "compare" ||
         op === "series" ||
+        op === "cardProject" ||
         op === "label" ||
         op === "inspect" ||
         op === "pause" ||
@@ -774,6 +794,10 @@ function App() {
       setStatus(r.status);
       lastReply.current = new Date().toLocaleTimeString(localeOf(lang));
       if (r.pair && fields.token === compareId.current) setPair(r.pair);
+      if (fields.token === cardId.current) {
+        if (r.card) setCard(r.card);
+        setCardLoading(false);
+      }
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
       if (
@@ -847,6 +871,10 @@ function App() {
       } else {
         setError(translate(lang, text));
       }
+      if (fields.token === cardId.current) {
+        setCardError(text);
+        setCardLoading(false);
+      }
       return false;
     } finally {
       if (op === "inspect" && fields.selection === selection.current)
@@ -868,6 +896,12 @@ function App() {
     selection.current++;
     setSelecting(false);
     collapsed.current.clear();
+    cardId.current++;
+    showingCard.current = false;
+    setCardOpen(false);
+    setCard(undefined);
+    setCardLoading(false);
+    setCardError("");
     compareId.current++;
     setPair(undefined);
     active.current = next;
@@ -890,7 +924,7 @@ function App() {
   useEffect(() => {
     navigate(0);
     const timer = setInterval(() => {
-      if (showingReport.current || document.hidden || busy.current) return;
+      if (showingReport.current || showingCard.current || document.hidden || busy.current) return;
       if (active.current === 0 && !pinned.current)
         void request("live", { search: query.current });
       else void request("status");
@@ -996,11 +1030,62 @@ function App() {
     if (!v) return;
     fetchRows(filter, 0, v.points[0].seq, v.points.at(-1)!.seq);
   };
+  const cardSelectionAvailable =
+    !!v &&
+    v.from !== v.to &&
+    (v.from !== v.timeline[0] || v.to !== v.timeline.at(-1));
+  function closeCard() {
+    cardId.current++;
+    showingCard.current = false;
+    setCardOpen(false);
+    setCard(undefined);
+    setCardLoading(false);
+    setCardError("");
+  }
+  function requestCard(options: CardOptions) {
+    if (!v || !item) return;
+    const token = ++cardId.current;
+    const fields: Op = {
+      source: item.id,
+      revision: v.revision,
+      token,
+      names: options.names,
+    };
+    if (options.range === "selection") {
+      fields.from = v.from;
+      fields.to = v.to;
+    } else {
+      fields.from = null;
+      fields.to = null;
+      if (cardSelectionAvailable) fields.selection = [v.from, v.to];
+    }
+    setCardLoading(true);
+    setCardError("");
+    setCard(undefined);
+    void request("cardProject", fields);
+  }
+  function openCard() {
+    if (!v || !item || selecting) return;
+    closeCard();
+    showingCard.current = true;
+    setCardOpen(true);
+  }
+  async function saveCardPng(bytes: Uint8Array) {
+    try {
+      return (await window.__TAURI__.core.invoke("save_png", bytes)) ?? {};
+    } catch (e) {
+      return {
+        code: "PNG_INVALID",
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
   const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (
         showingReport.current ||
+        showingCard.current ||
         editor ||
         (e.target instanceof HTMLElement &&
           e.target.closest("input,textarea,select,[contenteditable=true]"))
@@ -1223,6 +1308,29 @@ function App() {
                     {t("Whole snapshot")}
                   </button>
                 </>
+              )}
+              {item && v && (
+                <button disabled={selecting} onClick={openCard}>
+                  <ImageIcon />
+                  {t("Image card")}
+                </button>
+              )}
+              {!item && !demo && v && (
+                <button
+                  disabled={selecting}
+                  onClick={() => {
+                    if (selecting) return;
+                    hold();
+                    setNotice(
+                      t("Saving the selection. Open it from Saved to export an image card."),
+                    );
+                    setTimeout(() => setNotice(""), 4200);
+                    void request("save", fixed);
+                  }}
+                >
+                  <ImageIcon />
+                  {t("Image card")}
+                </button>
               )}
               {!item && !demo && (
                 <button onClick={() => open(demoItem)}>{t("Explore the demo")}</button>
@@ -2046,6 +2154,42 @@ function App() {
             setWriting(true);
             void request(op, { ...fields, page, search: librarySearch });
           }}
+        />
+      )}
+      {cardOpen && item && v && (
+        <IncidentCard
+          open={cardOpen}
+          sourceKey={item.id + "|" + v.revision}
+          projection={card}
+          busy={cardLoading}
+          error={cardError}
+          hasSelection={cardSelectionAvailable}
+          selectionDuration={formatDuration(
+            Math.max(
+              0,
+              ((v.points.find((p) => p.seq === v.to)?.elapsed ??
+                v.points.at(-1)?.elapsed ??
+                0) -
+                (v.points.find((p) => p.seq === v.from)?.elapsed ??
+                  v.points[0]?.elapsed ??
+                  0)) *
+                1000,
+            ),
+            lang,
+          )}
+          fullDuration={formatDuration(
+            Math.max(
+              0,
+              ((v.points.at(-1)?.elapsed ?? 0) -
+                (v.points[0]?.elapsed ?? 0)) *
+                1000,
+            ),
+            lang,
+          )}
+          lang={lang}
+          request={requestCard}
+          onClose={closeCard}
+          savePng={saveCardPng}
         />
       )}
       {notice && (

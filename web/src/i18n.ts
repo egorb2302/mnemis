@@ -443,6 +443,85 @@ const ru: Record<string, string> = {
     "Замер на графике. Стрелки двигают курсор, Shift расширяет выделение, Enter выбирает интервал",
   "Process metric": "Метрика процесса",
   "Process sample": "Замер процесса",
+  "The snapshot changed. Reopen the card to refresh.":
+    "Снимок изменился. Откройте карточку заново.",
+  "Save the selection first to export an image card.":
+    "Сначала сохраните выделение в библиотеку, чтобы экспортировать карточку.",
+  "Choose a range with at least two samples.":
+    "Выберите диапазон как минимум из двух выборок.",
+  "No samples fall inside this range.": "В этот диапазон не попали выборки.",
+  "Incident card": "Карточка инцидента",
+  "Selected range": "Выделенный диапазон",
+  "Peak sampled CPU: {cpu}. Lowest available RAM: {ram}. Peak observed read + write I/O: {io}.":
+    "Пик CPU: {cpu}. Минимум доступной RAM: {ram}. Пик наблюдаемого чтения и записи: {io}.",
+  partial: "частично",
+  "Executable names are hidden": "Имена исполняемых файлов скрыты",
+  "Executable names are shown in this preview only":
+    "Имена исполняемых файлов видны только в этом предпросмотре",
+  "Coverage warning: some readings are incomplete.":
+    "Предупреждение о покрытии: часть данных неполная.",
+  "The PNG could not be validated. Try again.":
+    "Не удалось проверить PNG. Попробуйте еще раз.",
+  "Could not write the PNG file. Choose a new file name or free space.":
+    "Не удалось записать PNG. Выберите новое имя или освободите место.",
+  "Could not open the file dialog. Try again.":
+    "Не удалось открыть диалог файла. Попробуйте еще раз.",
+  "Could not save the PNG.": "Не удалось сохранить PNG.",
+  "Preview the exact PNG before saving it locally.":
+    "Проверьте точный PNG перед локальным сохранением.",
+  Range: "Диапазон",
+  Selection: "Выделение",
+  Format: "Формат",
+  Landscape: "Альбом",
+  Square: "Квадрат",
+  Palette: "Палитра",
+  "Show executable names": "Показать имена исполняемых файлов",
+  "Names may reveal private activity and apply to this preview only. They are hidden again when the card closes.":
+    "Имена могут раскрыть частную активность. Они действуют только для этого предпросмотра и снова скрываются при закрытии карточки.",
+  "Incident card preview": "Предпросмотр карточки инцидента",
+  "Rendering preview…": "Рендеринг предпросмотра…",
+  "What the card shows": "Что показывает карточка",
+  "Loading card…": "Загрузка карточки…",
+  "Timing and resource patterns can still disclose activity even without names.":
+    "Даже без имен время работы и характер нагрузки могут раскрыть активность.",
+  "Save identified PNG": "Сохранить PNG с именами",
+  "Executable names will be visible in the saved image. This may reveal private activity. Continue?":
+    "В сохраненном изображении будут видны имена исполняемых файлов. Это может раскрыть частную активность. Продолжить?",
+  "The PNG was saved on this computer.": "PNG сохранен на этом компьютере.",
+  "Identified preview · names visible": "Предпросмотр с именами · имена видны",
+  "Anonymous preview · names hidden": "Анонимный предпросмотр · имена скрыты",
+  "Saving…": "Сохранение…",
+  "Save PNG": "Сохранить PNG",
+  "Peak CPU": "Пик CPU",
+  "Single sample": "Одна выборка",
+  "System CPU · 0 to 100%": "CPU системы · от 0 до 100%",
+  "Peak CPU interval": "Интервал пика CPU",
+  "Peak sampled CPU": "Пик CPU по выборкам",
+  "Peak observed I/O · read + write": "Пик наблюдаемого ввода-вывода · чтение и запись",
+  "the selected range": "выделенном диапазоне",
+  "the whole snapshot": "снимке целиком",
+  "Single sample in {scope}: available RAM {ram}; CPU and I/O need two samples.":
+    "Одна выборка в {scope}: доступно RAM {ram}; для CPU и ввода-вывода нужно две выборки.",
+  "Observed in {scope}: system CPU peaked at {cpu}, available RAM reached {ram}, and observed process read + write I/O peaked at {io}.":
+    "Наблюдение в {scope}: CPU системы достиг {cpu}, доступная RAM опустилась до {ram}, суммарный наблюдаемый ввод-вывод процессов достиг {io}.",
+  "Top processes by observed CPU contribution":
+    "Главные процессы по наблюдаемому вкладу CPU",
+  "Observed processes · ranking incomplete":
+    "Наблюдаемые процессы · неполное ранжирование",
+  "No process CPU pairs in this range": "В диапазоне нет пар CPU процессов",
+  "Process ranking omitted: incomplete process enumeration":
+    "Ранжирование процессов не показано: неполный перечень процессов",
+  "Process ranking omitted: low CPU coverage":
+    "Ранжирование процессов не показано: низкое покрытие CPU",
+  "No process readings in this range": "В диапазоне нет данных процессов",
+  "coverage is incomplete": "покрытие неполное",
+  "gaps are shown": "показаны пропуски",
+  "some process rows are partial": "часть строк процессов неполная",
+  "Coverage warning: {parts}.": "Предупреждение о покрытии: {parts}.",
+  "Image card": "Карточка инцидента",
+  "Saving the selection. Open it from Saved to export an image card.":
+    "Сохранение выделения. Откройте его в «Сохраненном», чтобы экспортировать карточку.",
+  "Synthetic example": "Синтетический пример",
 };
 const automaticRu = (text: string) => {
   if (text.startsWith("Saved · ")) return "Сохранено · " + text.slice(8);

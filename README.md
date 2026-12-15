@@ -167,6 +167,12 @@ Open a saved snapshot and preview an export of the full snapshot or a selection.
 
 Choose **View report** to open an external file in read-only mode without adding it to the local library. The CLI can also export or inspect a report. Use a new filename for each export.
 
+### Incident card PNG
+
+Open a saved snapshot or the synthetic built-in demo and choose **Image card**. Pick the selected range or whole snapshot, Landscape 1200×630 or Square 1080×1080, and light or dark. The preview is decoded from the exact PNG that will be saved. **Save PNG** opens a native Save As dialog for a new `.png` file; cancel, an existing file name and write errors leave the preview open for a retry. The desktop process accepts only a bounded PNG for the two card sizes, checks the signature, chunk CRC and allowed chunks (header, image data, end only), validates decoding, and writes it without replacing an existing file.
+
+Executable names are hidden by default and omitted by the recorder in anonymous mode. Rows use local aliases Process 1 to Process 3. **Show executable names** affects this preview only, asks for confirmation before saving an identified PNG, and resets when the card closes or the source changes. Paths, control characters and bidi overrides are removed from names. PIDs, creation times, original dates, titles, notes, labels, paths, arguments and window titles never enter the card; only relative times and resource values do. Timing and resource patterns can still disclose activity. The built-in demo card is marked as a synthetic example; user snapshots are never used as demos.
+
 ```powershell
 .\target\release\mnemis.exe export ID "mnemis-report.json"
 .\target\release\mnemis.exe report "mnemis-report.json"
