@@ -46,6 +46,7 @@ struct App {
     settings: Settings,
     restart: u32,
     exit_after_save: bool,
+    open_watch: bool,
     launches: Option<mpsc::Receiver<LaunchCall>>,
 }
 fn dispatch_launch(app: &mut App) {
@@ -162,6 +163,15 @@ impl App {
     fn tick(&mut self) {
         self.check_window();
         let lang = lang_of(self.settings);
+        let outcomes = self.recorder.watch_poll();
+        for outcome in outcomes {
+            if outcome.code == "SAVED" {
+                if outcome.notify {
+                    self.tray.notify(tr(lang, "notify.watch_saved"), false);
+                }
+                self.refresh();
+            }
+        }
         if let Some(result) = self.recorder.poll() {
             match result {
                 Err(e) => {
@@ -216,6 +226,12 @@ impl App {
                         .replace("{summary}", &summary(&self.recorder.preview()?, lang)),
                 ));
             }
+            WATCHLIST => {
+                if self.open_window() {
+                    self.open_watch = true;
+                }
+                return Ok(None);
+            }
             LAST => {
                 let db = Library::open(&self.dir)?;
                 let item = db
@@ -248,7 +264,7 @@ impl App {
             }
             RETRY => self.recorder.retry_save()?,
             RESET => {
-                if self.recorder.queued() > 0 {
+                if self.recorder.queued() > 0 || self.recorder.watch_pending() {
                     return Err("Finish the save queue first".into());
                 }
                 self.desktop = None;
@@ -558,6 +574,22 @@ fn run() -> mnemis::library::Result<()> {
     settings.clean = false;
     settings.save(&dir)?;
     let recorder = Recorder::start(dir.clone(), settings.paused)?;
+    let watch_config = match Library::open(&dir).and_then(|db| {
+        let (enabled, _, rules) = db.watch_state()?;
+        Ok(mnemis::watch::Config {
+            enabled,
+            rules,
+            degraded: false,
+        })
+    }) {
+        Ok(config) => config,
+        Err(_) => mnemis::watch::Config {
+            enabled: false,
+            rules: vec![],
+            degraded: true,
+        },
+    };
+    recorder.watch_configure(watch_config);
     recorder.automatic(settings.automatic);
     let lang = lang_of(settings);
     if hotkey.is_err() {
@@ -585,6 +617,7 @@ fn run() -> mnemis::library::Result<()> {
             dir: dir.clone(),
             restart,
             exit_after_save: false,
+            open_watch: false,
             launches: Some(launch_rx),
         })
     });

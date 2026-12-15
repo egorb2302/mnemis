@@ -359,6 +359,86 @@ fn what_changed_validates_source_revision_range_and_live_freeze() -> mnemis::lib
 }
 
 #[test]
+fn watch_bridge_validates_requests_and_lists_presets() -> mnemis::library::Result<()> {
+    let dir = std::env::temp_dir().join(format!("mnemis-watch-chan-{:032x}", uuid()?));
+    let draft = mnemis::watch::RuleDraft {
+        title: "Listed rule".into(),
+        enabled: false,
+        target_kind: "basename".into(),
+        target_name: "app.exe".into(),
+        target_session: String::new(),
+        scope: "instance".into(),
+        condition: "cpu".into(),
+        threshold: Some(50),
+        duration_s: 5,
+        before_s: 30,
+        after_s: 10,
+        cooldown_min: 5,
+        notify: false,
+    };
+    let rule = Library::open(&dir)?.create_watch_rule(&draft)?;
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let mut c = Channel {
+        report: None,
+        tx,
+        session: "test".into(),
+        hwnd: 0,
+        dir: dir.clone(),
+        cache: None,
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: String::new(),
+    };
+    let status = json!({"health":{"watch":{"degraded":false,"statuses":{}}}});
+    let reply = Reply {
+        state: status,
+        snapshot: None,
+    };
+    let listed = c.respond(&json!({}), reply, "watchList", "", "", None)?;
+    assert_eq!(listed["watch"]["degraded"], false);
+    assert_eq!(listed["watch"]["rules"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["watch"]["rules"][0]["id"], rule.id.as_str());
+    assert_eq!(listed["watch"]["presets"].as_array().unwrap().len(), 5);
+    assert_eq!(listed["watch"]["config"]["enabled"], false);
+    let stale = c
+        .respond(
+            &json!({"enabled":true,"expectedRevision":9}),
+            Reply {
+                state: json!({}),
+                snapshot: None,
+            },
+            "watchConfig",
+            "",
+            "",
+            None,
+        )
+        .err()
+        .unwrap();
+    assert_eq!(stale.code, "STALE_VIEW");
+    let bad = c
+        .respond(
+            &json!({"draft":{"title":"Bad","targetKind":"basename","targetName":"a*.exe","scope":"instance","condition":"cpu","threshold":50,"durationS":5,"beforeS":30,"afterS":10,"cooldownMin":5}}),
+            Reply {
+                state: json!({}),
+                snapshot: None
+            },
+            "watchCreate",
+            "",
+            "",
+            None,
+        )
+        .err()
+        .unwrap();
+    assert_eq!(bad.code, "WATCH_INVALID");
+    let mut guest = Channel::welcome()?;
+    assert!(guest.query(&json!({"op":"watchList"}), true).is_err());
+    let _ = std::fs::remove_file(dir.join("history.sqlite3"));
+    let _ = std::fs::remove_dir(&dir);
+    Ok(())
+}
+
+#[test]
 fn reset_removes_only_app_records_and_settings() -> mnemis::library::Result<()> {
     let dir = std::env::temp_dir().join(format!("mnemis-reset-{:032x}", uuid()?));
     Settings::default().save(&dir)?;
@@ -561,6 +641,7 @@ fn reopen_real_window() -> mnemis::library::Result<()> {
         settings: Settings::default(),
         restart: 0,
         exit_after_save: false,
+        open_watch: false,
         launches: None,
     };
     let session = app.recorder.session();

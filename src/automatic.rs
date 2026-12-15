@@ -166,14 +166,16 @@ impl Auto {
         }
         self.detector = Detector::default();
     }
-    pub fn observe(&mut self, h: &History) {
+    pub fn observe(&mut self, h: &History) -> bool {
         if !self.enabled {
-            return;
+            return false;
         }
         let mut ticks = h.ticks.iter().rev();
-        let Some(b) = ticks.next() else { return };
+        let Some(b) = ticks.next() else {
+            return false;
+        };
         if b.frame.start < self.since {
-            return;
+            return false;
         }
         let prev = ticks
             .next()
@@ -206,6 +208,7 @@ impl Auto {
             let id = shot.as_ref().map(Snapshot::id);
             if self.submit(shot.map(|s| Job::Save(Box::new(s), self.detector.reasons))) {
                 self.current = id;
+                return true;
             }
         } else if self.detector.active == 0 {
             self.current = None;
@@ -215,6 +218,7 @@ impl Auto {
         {
             self.submit(Some(Job::Update(id, self.detector.reasons, false)));
         }
+        false
     }
     pub fn saved(&self) -> u64 {
         self.status.lock().unwrap().saved

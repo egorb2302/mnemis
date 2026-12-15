@@ -116,6 +116,76 @@ fn percentiles(mut data: Vec<u64>) -> [u64; 3] {
     [50, 95, 100].map(|p| data[(data.len() * p).div_ceil(100) - 1])
 }
 #[test]
+#[ignore = "Synthetic Process Watch engine overhead comparison"]
+fn profile_watch_overhead() {
+    use mnemis::watch::{Config, Engine, Rule};
+    fn make_rules(count: u32) -> Vec<Rule> {
+        (1..=count)
+            .map(|n| Rule {
+                id: format!("{:032x}", n),
+                revision: 1,
+                version: 1,
+                title: format!("Rule {n}"),
+                enabled: true,
+                target_kind: "basename".into(),
+                target_name: format!("fixture-{n}"),
+                target_session: String::new(),
+                scope: "instance".into(),
+                condition: "memory".into(),
+                threshold: Some(1000),
+                duration_s: 5,
+                before_s: 30,
+                after_s: 10,
+                cooldown_min: 5,
+                notify: false,
+            })
+            .collect()
+    }
+    for processes in [150u32, 500] {
+        for rules in [0u32, 5, 20] {
+            let mut h = History::new().unwrap();
+            for i in 0..=90u64 {
+                generate(&mut h, i, processes);
+            }
+            let mut engine = Engine::new("a".repeat(32));
+            engine.configure(
+                Config {
+                    enabled: rules > 0,
+                    rules: make_rules(rules),
+                    degraded: false,
+                },
+                0,
+            );
+            let mut samples = vec![];
+            let mut captures = 0usize;
+            let mut partial = History::new().unwrap();
+            partial.id = h.id;
+            for i in 0..h.ticks.len() {
+                partial.ticks.push_back(h.ticks[i].clone());
+                partial.cards = h.cards.clone();
+                let start = Instant::now();
+                captures += engine.step(&partial).len();
+                samples.push(start.elapsed().as_nanos() as u64);
+            }
+            let units: usize = engine.statuses(90_000_000).as_object().map_or(0, |_| {
+                (1..=rules)
+                    .filter_map(|n| {
+                        engine.statuses(90_000_000)["statuses"]
+                            .get(format!("{:032x}", n).as_str())
+                            .map(|_| 1usize)
+                    })
+                    .sum()
+            });
+            println!(
+                "processes={processes} rules={rules} step_ns={:?} captures={captures} status_entries={units} bounded_state_limit={}",
+                percentiles(samples),
+                mnemis::watch::MAX_INSTANCES
+            );
+            assert_eq!(captures, 0);
+        }
+    }
+}
+#[test]
 #[ignore = "Live recorder profiling without writing process data"]
 fn profile_recorder() {
     let seconds = std::env::var("MNEMIS_PROFILE_SECONDS")

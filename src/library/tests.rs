@@ -348,3 +348,218 @@ fn reject_bad_sizes_and_truncation() -> Result<()> {
     assert!(Snapshot::decode(&mut buf.as_slice()).is_err());
     Ok(())
 }
+
+#[test]
+fn watch_config_rules_validation_limits_and_version_defaults_off() -> Result<()> {
+    let t = Temp::new();
+    let mut db = Library::open(&t.0)?;
+    assert_eq!(db.watch_config()?, (false, 0));
+    assert!(db.watch_rules()?.is_empty());
+    assert!(db.set_watch_config(true, 9).is_err());
+    let rev = db.set_watch_config(true, 0)?;
+    assert_eq!(rev, 1);
+    assert_eq!(db.watch_config()?, (true, 1));
+    assert!(db.set_watch_config(false, 0).is_err());
+    let draft = RuleDraft {
+        title: "Build watch".into(),
+        enabled: false,
+        target_kind: "basename".into(),
+        target_name: "msbuild.exe".into(),
+        target_session: String::new(),
+        scope: "tree".into(),
+        condition: "memory".into(),
+        threshold: Some(4096),
+        duration_s: 10,
+        before_s: 30,
+        after_s: 10,
+        cooldown_min: 5,
+        notify: false,
+    };
+    let mut rules = vec![];
+    for _ in 0..20 {
+        rules.push(db.create_watch_rule(&draft)?);
+    }
+    assert!(db.create_watch_rule(&draft).is_err());
+    assert!(
+        db.duplicate_watch_rule(&rules[0].id, rules[0].revision)
+            .is_err()
+    );
+    let updated = db.update_watch_rule(
+        &rules[0].id,
+        rules[0].revision,
+        &RuleDraft {
+            title: "Edited".into(),
+            ..draft.clone()
+        },
+    )?;
+    assert_eq!(updated.revision, 2);
+    assert!(db.update_watch_rule(&rules[0].id, 1, &draft).is_err());
+    assert!(
+        db.update_watch_rule(
+            &rules[0].id,
+            2,
+            &RuleDraft {
+                target_name: "C:\\evil.exe".into(),
+                ..draft.clone()
+            }
+        )
+        .is_err()
+    );
+    assert!(db.set_watch_rule_enabled(&rules[0].id, 1, true).is_err());
+    let enabled = db.set_watch_rule_enabled(&rules[0].id, 2, true)?;
+    assert!(enabled.enabled && enabled.revision == 3);
+    db.delete_watch_rule(&rules[1].id, 1)?;
+    let copy = db.duplicate_watch_rule(&rules[0].id, 3)?;
+    assert!(!copy.enabled && copy.revision == 1 && copy.id != rules[0].id);
+    assert!(copy.title.starts_with("Copy of "));
+    assert!(db.delete_watch_rule(&rules[2].id, 9).is_err());
+    // A stored unreadable/invalid rule is surfaced instead of silently re-enabled.
+    db.db.execute(
+        "UPDATE watch_rule SET target_name='bad*.exe' WHERE id=?1",
+        [&rules[3].id],
+    )?;
+    assert!(db.watch_rules().is_err());
+    drop(db);
+    // Simulate reopening after a version change: global watch defaults off, rules still present.
+    let db = Library::open(&t.0)?;
+    let (enabled_before, rev_before) = db.watch_config()?;
+    assert!(enabled_before && rev_before == 1);
+    db.db
+        .execute("UPDATE watch_config SET app_version='0.3.0' WHERE id=1", [])?;
+    drop(db);
+    let db = Library::open(&t.0)?;
+    let (enabled_after, rev_after) = db.watch_config()?;
+    assert!(!enabled_after);
+    assert_eq!(rev_after, 2);
+    Ok(())
+}
+
+#[test]
+fn watch_save_events_share_quota_cascade_and_reset() -> Result<()> {
+    let t = Temp::new();
+    let mut db = Library::open(&t.0)?;
+    let draft = RuleDraft {
+        title: "Disappearance".into(),
+        enabled: true,
+        target_kind: "basename".into(),
+        target_name: "task.exe".into(),
+        target_session: String::new(),
+        scope: "instance".into(),
+        condition: "disappear".into(),
+        threshold: None,
+        duration_s: 1,
+        before_s: 30,
+        after_s: 10,
+        cooldown_min: 5,
+        notify: true,
+    };
+    let rule = db.create_watch_rule(&draft)?;
+    let snap = fixture().view().overview()?;
+    assert!(snap.marker().is_none());
+    let events = vec![EventRow {
+        rule_id: rule.id.clone(),
+        rule_revision: rule.revision,
+        rule_title: "Disappearance".into(),
+        metric: "disappear".into(),
+        scope: "instance".into(),
+        threshold: None,
+        value: None,
+        onset_offset_us: Some(3000),
+        detection_offset_us: 5000,
+        last_seen_offset_us: Some(3000),
+        first_missing_offset_us: Some(4000),
+        shortened: false,
+        coalesced: false,
+        interrupted: false,
+        truncated: false,
+        target_name: Some("task.exe".into()),
+        target_key: Some("1-1".into()),
+        notify: true,
+    }];
+    let saved = db.save_watch(&snap, "Watch · Disappearance", &events, false)?;
+    assert_eq!(db.auto_kind(&saved.id)?, Some("watch".into()));
+    assert_eq!(db.auto_info(&saved.id)?, Some((0, false, false)));
+    let listed = db.watch_events(&saved.id)?;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].detection_offset_us, 5000);
+    assert_eq!(listed[0].last_seen_offset_us, Some(3000));
+    assert_eq!(listed[0].first_missing_offset_us, Some(4000));
+    assert!(listed[0].notify);
+    let recent = db.list_watch_events(10)?;
+    assert_eq!(recent[0]["snapshotId"], saved.id.as_str());
+    assert_eq!(recent[0]["detectionOffsetMs"], 5);
+    assert_eq!(recent[0]["ruleTitle"], "Disappearance");
+    // Watch captures share the automatic cooldown table with machine captures.
+    assert!(db.save_auto(&fixture(), 1).is_err());
+    // After the cooldown is moved back, a machine capture is allowed and consumes the next slot.
+    db.db
+        .execute("UPDATE auto_rate SET stamp=stamp-4000000000", [])?;
+    db.save_auto(&fixture(), 1)?;
+    assert!(db.save_auto(&fixture(), 1).is_err());
+    // Manual save still works while automatic quota is exhausted.
+    let manual = db.save(&fixture(), "Manual during watch limit")?;
+    assert!(manual.bytes > 0);
+    // Keep moves the watch capture to the manual quota.
+    db.keep(&saved.id)?;
+    assert_eq!(db.auto_info(&saved.id)?, Some((0, false, true)));
+    // Report v1 and card projection remain anonymous and omit watch marks.
+    let s = db.load(&saved.id)?;
+    let report = crate::report::Report::project(&s, s.bounds().0, s.bounds().1, 0)?;
+    assert!(report.preview(0, 0)["marks"].as_array().unwrap().is_empty());
+    let card = crate::analysis::card_projection(s.view(), None, None, false)?;
+    assert!(!card.to_string().contains("Disappearance"));
+    assert!(!card.to_string().contains("task.exe"));
+    // Deleting the rule preserves history; deleting the snapshot cascades events.
+    db.delete_watch_rule(&rule.id, rule.revision)?;
+    assert_eq!(db.watch_events(&saved.id)?.len(), 1);
+    let title = db
+        .list()?
+        .into_iter()
+        .find(|e| e.id == saved.id)
+        .unwrap()
+        .title;
+    db.delete_checked(&saved.id, &title, "")?;
+    assert!(db.watch_events(&saved.id)?.is_empty());
+    // Reset clears snapshots, rules and disables the global opt-in.
+    let ids = db.snapshot_ids()?;
+    db.clear_snapshots(&ids)?;
+    assert!(db.watch_rules()?.is_empty());
+    assert!(!db.watch_config()?.0);
+    Ok(())
+}
+
+#[test]
+fn migration_from_030_schema_adds_watch_tables_and_keeps_version_one() -> Result<()> {
+    let t = Temp::new();
+    let path = t.0.join("history.sqlite3");
+    {
+        let c = Connection::open(&path)?;
+        c.execute_batch(
+            "CREATE TABLE incident(id TEXT PRIMARY KEY, captured INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, gaps INTEGER NOT NULL, bytes INTEGER NOT NULL, digest BLOB NOT NULL, version INTEGER NOT NULL);
+             CREATE TABLE incident_chunk(id TEXT REFERENCES incident ON DELETE CASCADE, ordinal INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id,ordinal)) WITHOUT ROWID;
+             CREATE TABLE metadata(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE, title TEXT NOT NULL);
+             CREATE TABLE automatic(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE, reasons INTEGER NOT NULL, interrupted INTEGER NOT NULL DEFAULT 0, kept INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE auto_rate(stamp INTEGER NOT NULL);
+             CREATE TABLE incident_note(id TEXT PRIMARY KEY REFERENCES incident ON DELETE CASCADE, body TEXT NOT NULL, updated INTEGER NOT NULL);
+             CREATE TABLE process_label(id TEXT NOT NULL REFERENCES incident ON DELETE CASCADE, pid INTEGER NOT NULL, born INTEGER NOT NULL, name TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(id,pid,born)) WITHOUT ROWID;
+             INSERT INTO incident VALUES('id1',999999999999999999,0,1,0,1,x'00',1);
+             INSERT INTO metadata VALUES('id1','Old snapshot');
+             INSERT INTO automatic(id,reasons,interrupted,kept) VALUES('id1',1,0,0);
+             PRAGMA user_version=1;",
+        )?;
+    }
+    let db = Library::open(&t.0)?;
+    assert_eq!(db.auto_kind("id1")?, Some("machine".into()));
+    assert_eq!(db.watch_config()?, (false, 0));
+    assert!(db.watch_rules()?.is_empty());
+    assert_eq!(db.list()?.len(), 1);
+    // Opening again is idempotent and keeps prior state.
+    let rev = {
+        let mut d = Library::open(&t.0)?;
+        d.set_watch_config(true, 0)?
+    };
+    assert_eq!(rev, 1);
+    let reopened = Library::open(&t.0)?;
+    assert_eq!(reopened.watch_config()?, (true, 1));
+    Ok(())
+}
