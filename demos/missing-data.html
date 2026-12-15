@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The thirty second gap · Mnemis demos</title>
+  <meta name="description" content="Interactive Mnemis demo: a 90 second synthetic recording with a 30 second gap and processes observed only before and after the missing data">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7fb">
+  <script src="../assets/theme.js"></script>
+  <link rel="stylesheet" href="../assets/theme.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mnemis">
+  <meta property="og:title" content="The thirty second gap · Mnemis demos">
+  <meta property="og:description" content="Interactive Mnemis demo: a 90 second synthetic recording with a 30 second gap and processes observed only before and after the missing data">
+  <meta property="og:image" content="https://egorb2302.github.io/mnemis/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="The thirty second gap · Mnemis demos">
+  <meta name="twitter:description" content="Interactive Mnemis demo: a 90 second synthetic recording with a 30 second gap and processes observed only before and after the missing data">
+  <meta name="twitter:image" content="https://egorb2302.github.io/mnemis/assets/og.png">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/fonts.css">
+  <link rel="stylesheet" href="../assets/demo.css">
+</head>
+<body data-demo="missing-data">
+  <div id="preloader" aria-hidden="true">
+    <div class="pre-inner">
+      <img class="logo logo-lg" width="26" height="26" src="../assets/favicon.svg" alt="">
+      <span class="pre-name">Mnemis</span>
+      <span class="pre-line"><i></i></span>
+    </div>
+  </div>
+
+  <a class="skip-link" href="#demo-main">Skip to content</a>
+
+  <header class="demoHeader">
+    <div class="wrap demoHeaderInner">
+      <a class="brand" href="../index.html" aria-label="Mnemis home">
+        <img class="logo" width="26" height="26" src="../assets/favicon.svg" alt="">
+        <span>Mnemis</span>
+      </a>
+      <span class="demoHeaderTag">Demos</span>
+      <button class="demoMenu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="demo-nav"></button>
+      <nav id="demo-nav" class="demoNav" aria-label="Demo navigation">
+        <a href="../index.html">Overview</a>
+        <a href="../index.html#demos">All demos</a>
+        <a href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer"><svg aria-hidden="true" class="github" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="demoMain" id="demo-main">
+    <div class="wrap">
+      <div class="demoTitle">
+        <div>
+          <h1>The thirty second gap</h1>
+          <p class="demoTagline">90 s recording, no samples from 40 s to 70 s</p>
+        </div>
+        <div class="demoBadges">
+          <span class="synthetic" data-synthetic>Synthetic data</span>
+          <span class="demoMeta">90 s · 60 samples · 1 gap (30 s)</span>
+        </div>
+      </div>
+
+      <section class="questionBlock" aria-labelledby="q-title">
+        <div class="qIntro">
+          <span class="verdict-label">Your call</span>
+          <h2 id="q-title">A user reported a slowdown around 50 s. What can this recording tell you about whether the slowdown happened during the gap and which process caused it?</h2>
+          <p class="qNote">Deterministic synthetic data in Mnemis report format v1. Not a real recording, and no network requests.</p>
+        </div>
+        <form class="answerForm" id="answer-form" novalidate>
+          <fieldset class="qPart"><legend>Choose one answer</legend><label class="option"><input type="radio" name="answer" value="process1"><span class="radio" aria-hidden="true"></span><span class="optionText">Yes: process 1 (backup.exe) caused it before the recording lost samples</span></label><label class="option"><input type="radio" name="answer" value="process2"><span class="radio" aria-hidden="true"></span><span class="optionText">Yes: process 2 (sync.exe) caused it after the gap</span></label><label class="option"><input type="radio" name="answer" value="cannot"><span class="radio" aria-hidden="true"></span><span class="optionText">Cannot be determined from the data; the gap has no samples</span></label><label class="option"><input type="radio" name="answer" value="no-slowdown"><span class="radio" aria-hidden="true"></span><span class="optionText">Yes: system CPU stayed low, so there was no slowdown</span></label></fieldset>
+          <div class="formActions">
+            <button class="btn btn-primary" type="submit" data-check>Check answer</button>
+            <button class="btn btn-secondary" type="button" data-hint-toggle aria-expanded="false" aria-controls="demo-hint">Show hint</button>
+          </div>
+          <div class="hint" id="demo-hint" data-hint aria-hidden="true"><div><p><b>Hint</b> Look at the hatched region between 40 s and 70 s: there are no samples there. Process 1 is observed only before the gap and process 2 only after it, so neither was observed during the missing 30 seconds.</p></div></div>
+          <div class="result" data-result="idle" role="status" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section class="summary" aria-label="Recording summary">
+        <div class="summaryMain">
+          <span class="verdict-label" data-summary-label>System CPU peak</span>
+          <b class="summaryValue"><span data-summary-value>-</span><em data-summary-unit>%</em></b>
+          <p data-summary-sub></p>
+        </div>
+        <dl class="summaryPairs">
+          <div><dt>Duration</dt><dd data-summary-duration>-</dd></div>
+          <div><dt>Samples</dt><dd data-summary-samples>-</dd></div>
+          <div><dt>Gaps</dt><dd data-summary-gaps>-</dd></div>
+          <div><dt>Processes</dt><dd data-summary-processes>-</dd></div>
+          <div><dt>Average CPU</dt><dd data-summary-avg-cpu>-</dd></div>
+          <div><dt>CPU coverage</dt><dd data-summary-coverage>-</dd></div>
+        </dl>
+      </section>
+
+      <section class="timelineBlock" aria-labelledby="timeline-title">
+        <div class="blockHead">
+          <div>
+            <h2 id="timeline-title">Timeline</h2>
+            <p class="blockNote">Hover or drag across the plot, use the slider, or focus the plot and use the arrow keys. Gaps are hatched and contain no samples.</p>
+          </div>
+          <p class="gapNote" data-gap-note hidden></p>
+        </div>
+        <div class="tl" data-timeline>
+          <div class="tlAxisRow">
+            <span></span>
+            <div class="tlAxis" data-axis></div>
+          </div>
+          <div class="tlChart">
+            <div class="tlLabels" aria-hidden="true">
+              <div class="tlLabel tlLabelCpu"><span>System CPU</span><b data-val="cpu">-</b></div>
+              <div class="tlLabel tlLabelMem"><span>Available memory</span><b data-val="mem">-</b></div>
+              <div class="tlLabel tlLabelCom"><span>Committed memory</span><b data-val="com">-</b></div>
+            </div>
+            <div class="tlPlot" data-plot tabindex="0" role="slider" aria-label="Timeline sample scrubber" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="">
+              <svg class="tlSvg" data-tl-svg viewBox="0 0 1000 240" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="tlCursor" data-tl-cursor><em data-tl-time>0 s</em></div>
+            </div>
+          </div>
+          <div class="tlPresence" data-presence aria-label="Process visibility"></div>
+          <div class="tlControls">
+            <button class="playBtn" type="button" data-play>Play</button>
+            <button class="iconBtn" type="button" data-step="-1" aria-label="Previous sample">←</button>
+            <input type="range" data-scrubber min="0" max="0" value="0" step="1" aria-label="Selected sample">
+            <button class="iconBtn" type="button" data-step="1" aria-label="Next sample">→</button>
+            <span class="tlSample" data-sample-label>Sample 1</span>
+            <span class="tlJumps">
+              <button class="textBtn" type="button" data-jump="peak">Jump to CPU peak</button>
+              <button class="textBtn" type="button" data-jump="gap" hidden>Jump to gap</button>
+            </span>
+          </div>
+          <div class="playNote" role="status" data-play-note></div>
+          <p class="tlNow" data-now></p>
+        </div>
+      </section>
+
+      <section class="processBlock" aria-labelledby="processes-title">
+        <div class="blockHead">
+          <div>
+            <h2 id="processes-title">Processes</h2>
+            <p class="blockNote" data-process-note>Showing processes present in the selected sample. Select a row to inspect the process.</p>
+          </div>
+          <div class="processTools">
+            <div class="segmented" role="group" aria-label="Table range">
+              <button type="button" data-mode="sample" aria-pressed="true">At sample</button>
+              <button type="button" data-mode="whole" aria-pressed="false">Whole recording</button>
+            </div>
+            <select data-sort aria-label="Sort processes">
+              <option value="cpu">CPU, descending</option>
+              <option value="private">Private memory, descending</option>
+              <option value="working">Working set, descending</option>
+              <option value="id">Process number</option>
+            </select>
+          </div>
+        </div>
+        <div class="tableWrap">
+          <table class="processTable" data-process-table>
+            <thead data-process-head></thead>
+            <tbody data-process-body></tbody>
+          </table>
+        </div>
+        <div class="inspector" data-inspector hidden></div>
+      </section>
+
+      <section class="limitations" aria-labelledby="limits-title">
+        <div class="blockHead">
+          <div>
+            <h2 id="limits-title">Measurement limits</h2>
+            <p class="blockNote">What this synthetic recording can and cannot support.</p>
+          </div>
+        </div>
+        <ul class="limitList">
+          <li>Synthetic data: this recording is a deterministic dataset in Mnemis report format v1, not a real recording.</li>
+<li>The gap from 40 s to 70 s contains no samples, so no load reading, process, or relationship can be inferred inside it.</li>
+<li>One second polling: short-lived processes can fall between samples, and a single observation is not enough to compute a rate.</li>
+<li>Only processes while running: process 1 is not observed after 40 s and process 2 is not observed before 70 s. Absence from the samples does not reveal what happened during the gap.</li>
+<li>Gaps reset sustained-load timers, and comparisons of labeled runs are skipped when CPU coverage falls below 80%.</li>
+<li>A process that is not in the process list is not proof that it was idle or stopped at an exact second.</li>
+        </ul>
+      </section>
+
+      <section class="viewerLink" aria-labelledby="viewer-title">
+        <div>
+          <h2 id="viewer-title">Open in report viewer</h2>
+          <p>This page uses the same report format v1 as the standalone viewer. Download the synthetic report, open <code>viewer.html</code>, and choose the file. Validation runs in a Web Worker on your computer and the file is never uploaded.</p>
+          <p class="viewerHint">The viewer shows process numbers only, matching the anonymous report contract used by exported snapshots.</p>
+        </div>
+        <div class="viewerActions">
+          <a class="btn btn-secondary" href="data/missing-data.mnemis.json" download>Download synthetic report</a>
+          <a class="btn btn-secondary" href="../viewer.html" data-viewer-link>
+            Open in report viewer
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="demoFooter">
+    <div class="wrap demoFooterInner">
+      <span>Mnemis 0.3.0 · Synthetic data · No network requests</span>
+        <label>Theme <select data-appearance="" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
+      <span><a href="../index.html#demos">All demos</a> · <a href="../index.html#privacy">Local data</a> · <a href="../index.html#measurements">Measurements</a></span>
+    </div>
+  </footer>
+
+  <script type="application/json" id="demo-config">{"slug":"missing-data","fixture":"missing-data.mnemis.json","title":"The thirty second gap","shortTitle":"Missing data","tagline":"90 s recording, no samples from 40 s to 70 s","meta":"90 s · 60 samples · 1 gap (30 s)","metaDescription":"Interactive Mnemis demo: a 90 second synthetic recording with a 30 second gap and processes observed only before and after the missing data","question":"A user reported a slowdown around 50 s. What can this recording tell you about whether the slowdown happened during the gap and which process caused it?","parts":[{"id":"answer","legend":"Choose one answer","options":[{"value":"process1","label":"Yes: process 1 (backup.exe) caused it before the recording lost samples"},{"value":"process2","label":"Yes: process 2 (sync.exe) caused it after the gap"},{"value":"cannot","label":"Cannot be determined from the data; the gap has no samples"},{"value":"no-slowdown","label":"Yes: system CPU stayed low, so there was no slowdown"}]}],"correct":{"answer":"cannot"},"hint":"Look at the hatched region between 40 s and 70 s: there are no samples there. Process 1 is observed only before the gap and process 2 only after it, so neither was observed during the missing 30 seconds.","explanation":"Correct. The gap from 40 s to 70 s has no samples, so the recording cannot determine whether the slowdown happened during the gap or which process caused it. Process 1 was observed only before the gap and process 2 only after it; missing data supports no conclusion about that interval.","wrong":"Not quite. Look at the hatched region from 40 s to 70 s and at when each process was actually observed. Missing samples cannot carry a conclusion.","headlineMetric":"peakCpu","labels":{"1":{"name":"backup.exe","role":"Before gap"},"2":{"name":"sync.exe","role":"After gap"},"3":{"name":"shell.exe","role":"Both sides"}},"limitations":["Synthetic data: this recording is a deterministic dataset in Mnemis report format v1, not a real recording.","The gap from 40 s to 70 s contains no samples, so no load reading, process, or relationship can be inferred inside it.","One second polling: short-lived processes can fall between samples, and a single observation is not enough to compute a rate.","Only processes while running: process 1 is not observed after 40 s and process 2 is not observed before 70 s. Absence from the samples does not reveal what happened during the gap.","Gaps reset sustained-load timers, and comparisons of labeled runs are skipped when CPU coverage falls below 80%.","A process that is not in the process list is not proof that it was idle or stopped at an exact second."]}</script>
+  <script type="application/json" id="report-data">{"format":"mnemis-report","version":1,"durationMs":90000,"processes":[{"id":1,"parentId":null,"relation":"root"},{"id":2,"parentId":null,"relation":"root"},{"id":3,"parentId":null,"relation":"root"}],"samples":[[0,1000,2320,4280,5580,[[1,860,240,308,380,720],[3,100,318,396,18,8]]],[1000,2000,2365,4298,5594,[[1,930,245,313,412,785],[3,110,320,398,21,10]]],[2000,3000,2410,4316,5608,[[1,1000,250,318,444,850],[3,120,322,400,24,8]]],[3000,4000,2455,4334,5622,[[1,1070,255,323,476,915],[3,100,324,402,18,10]]],[4000,5000,2500,4352,5636,[[1,1140,260,328,380,980],[3,110,326,404,21,8]]],[5000,6000,2545,4280,5580,[[1,860,265,333,412,720],[3,120,318,396,24,10]]],[6000,7000,2320,4298,5594,[[1,930,270,338,444,785],[3,100,320,398,18,8]]],[7000,8000,2365,4316,5608,[[1,1000,240,308,476,850],[3,110,322,400,21,10]]],[8000,9000,2410,4334,5622,[[1,1070,245,313,380,915],[3,120,324,402,24,8]]],[9000,10000,2455,4352,5636,[[1,1140,250,318,412,980],[3,100,326,404,18,10]]],[10000,11000,2500,4280,5580,[[1,860,255,323,444,720],[3,110,318,396,21,8]]],[11000,12000,2545,4298,5594,[[1,930,260,328,476,785],[3,120,320,398,24,10]]],[12000,13000,2320,4316,5608,[[1,1000,265,333,380,850],[3,100,322,400,18,8]]],[13000,14000,2365,4334,5622,[[1,1070,270,338,412,915],[3,110,324,402,21,10]]],[14000,15000,2410,4352,5636,[[1,1140,240,308,444,980],[3,120,326,404,24,8]]],[15000,16000,2455,4280,5580,[[1,860,245,313,476,720],[3,100,318,396,18,10]]],[16000,17000,2500,4298,5594,[[1,930,250,318,380,785],[3,110,320,398,21,8]]],[17000,18000,2545,4316,5608,[[1,1000,255,323,412,850],[3,120,322,400,24,10]]],[18000,19000,2320,4334,5622,[[1,1070,260,328,444,915],[3,100,324,402,18,8]]],[19000,20000,2365,4352,5636,[[1,1140,265,333,476,980],[3,110,326,404,21,10]]],[20000,21000,2410,4280,5580,[[1,860,270,338,380,720],[3,120,318,396,24,8]]],[21000,22000,2455,4298,5594,[[1,930,240,308,412,785],[3,100,320,398,18,10]]],[22000,23000,2500,4316,5608,[[1,1000,245,313,444,850],[3,110,322,400,21,8]]],[23000,24000,2545,4334,5622,[[1,1070,250,318,476,915],[3,120,324,402,24,10]]],[24000,25000,2320,4352,5636,[[1,1140,255,323,380,980],[3,100,326,404,18,8]]],[25000,26000,2365,4280,5580,[[1,860,260,328,412,720],[3,110,318,396,21,10]]],[26000,27000,2410,4298,5594,[[1,930,265,333,444,785],[3,120,320,398,24,8]]],[27000,28000,2455,4316,5608,[[1,1000,270,338,476,850],[3,100,322,400,18,10]]],[28000,29000,2500,4334,5622,[[1,1070,240,308,380,915],[3,110,324,402,21,8]]],[29000,30000,2545,4352,5636,[[1,1140,245,313,412,980],[3,120,326,404,24,10]]],[30000,31000,2320,4280,5580,[[1,860,250,318,444,720],[3,100,318,396,18,8]]],[31000,32000,2365,4298,5594,[[1,930,255,323,476,785],[3,110,320,398,21,10]]],[32000,33000,2410,4316,5608,[[1,1000,260,328,380,850],[3,120,322,400,24,8]]],[33000,34000,2455,4334,5622,[[1,1070,265,333,412,915],[3,100,324,402,18,10]]],[34000,35000,2500,4352,5636,[[1,1140,270,338,444,980],[3,110,326,404,21,8]]],[35000,36000,2545,4280,5580,[[1,860,240,308,476,720],[3,120,318,396,24,10]]],[36000,37000,2320,4298,5594,[[1,930,245,313,380,785],[3,100,320,398,18,8]]],[37000,38000,2365,4316,5608,[[1,1000,250,318,412,850],[3,110,322,400,21,10]]],[38000,39000,2410,4334,5622,[[1,1070,255,323,444,915],[3,120,324,402,24,8]]],[39000,40000,2455,4352,5636,[[1,1140,260,328,476,980],[3,100,326,404,18,10]]],[70000,71000,1760,4184,5740,[[2,280,136,188,110,210],[3,98,319,395,19,7]]],[71000,72000,1792,4196,5750,[[2,315,139,191,119,224],[3,106,321,397,22,9]]],[72000,73000,1824,4160,5720,[[2,350,142,194,128,238],[3,90,323,399,16,7]]],[73000,74000,1856,4172,5730,[[2,385,145,197,137,210],[3,98,325,401,19,9]]],[74000,75000,1888,4184,5740,[[2,280,148,200,110,224],[3,106,327,403,22,7]]],[75000,76000,1760,4196,5750,[[2,315,151,203,119,238],[3,90,319,395,16,9]]],[76000,77000,1792,4160,5720,[[2,350,136,188,128,210],[3,98,321,397,19,7]]],[77000,78000,1824,4172,5730,[[2,385,139,191,137,224],[3,106,323,399,22,9]]],[78000,79000,1856,4184,5740,[[2,280,142,194,110,238],[3,90,325,401,16,7]]],[79000,80000,1888,4196,5750,[[2,315,145,197,119,210],[3,98,327,403,19,9]]],[80000,81000,1760,4160,5720,[[2,350,148,200,128,224],[3,106,319,395,22,7]]],[81000,82000,1792,4172,5730,[[2,385,151,203,137,238],[3,90,321,397,16,9]]],[82000,83000,1824,4184,5740,[[2,280,136,188,110,210],[3,98,323,399,19,7]]],[83000,84000,1856,4196,5750,[[2,315,139,191,119,224],[3,106,325,401,22,9]]],[84000,85000,1888,4160,5720,[[2,350,142,194,128,238],[3,90,327,403,16,7]]],[85000,86000,1760,4172,5730,[[2,385,145,197,137,210],[3,98,319,395,19,9]]],[86000,87000,1792,4184,5740,[[2,280,148,200,110,224],[3,106,321,397,22,7]]],[87000,88000,1824,4196,5750,[[2,315,151,203,119,238],[3,90,323,399,16,9]]],[88000,89000,1856,4160,5720,[[2,350,136,188,128,210],[3,98,325,401,19,7]]],[89000,90000,1888,4172,5730,[[2,385,139,191,137,224],[3,106,327,403,22,9]]]],"gaps":[[40000,70000,"missed"]],"marks":[]}</script>
+  <script src="../assets/demo.js"></script>
+</body>
+</html>
