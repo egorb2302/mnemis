@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const $ = s => document.querySelector(s)
   const all = s => [...document.querySelectorAll(s)]
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -16,7 +16,12 @@
   const walk = $('.walk')
   const stage = $('.stage')
   const laptop = $('.laptop')
-  let previousAngle, previousStep=-1
+  const heroTime=$('[data-hero-time]'), heroRunning=$('[data-hero-running]'), heroLoad=$('#load')
+  const UNIT = new Path2D()
+  UNIT.rect(0, 0, 1, 1)
+  let previousAngle, previousStep=-1, markerWidth=0, markerSolid=false
+  let quality=1, lastFrameStamp=0, gapSum=0, gapCount=0, qualityCooldown=0
+  const MIN_QUALITY=.5
   function updateLaptop(){
     const rect=walk.getBoundingClientRect()
     const height=innerHeight
@@ -129,13 +134,14 @@
     }
   }
 
-  function fit(canvas) {
+  function fit(canvas,scale=1) {
     const w = canvas.clientWidth, h = canvas.clientHeight
-    const d = Math.min(2,devicePixelRatio,Math.sqrt(2950000/Math.max(1,w*h)))
+    const d = Math.min(2,devicePixelRatio,Math.sqrt(2950000*scale/Math.max(1,w*h)))
     canvas.width = Math.round(w*d)
     canvas.height = Math.round(h*d)
     const ctx = canvas.getContext('2d')
     ctx.setTransform(d,0,0,d,0,0)
+    ctx.lineJoin='round'
     return {canvas,ctx,w,h,d}
   }
   function polygon(points) {
@@ -149,42 +155,65 @@
     for (const [t,c] of stops) g.addColorStop(t,c)
     return g
   }
-  function plate(ctx,a,b,height,thickness,selected,night,tilt=0) {
-    const up = p => [p[0]+tilt,p[1]-height]
-    const edge = p => [p[0]+thickness,p[1]+.28*thickness]
-    const c=up(b), d=up(a)
-    const face=polygon([a,b,c,d])
-    const side=polygon([a,d,edge(d),edge(a)])
-    const cap=polygon([d,c,edge(c),edge(d)])
-    const ink=night?'#bfacff':'#5022f9'
-    ctx.lineJoin='round'
-    ctx.lineWidth=clamp(thickness*.22,.55,1.3)
-    const angle=Math.abs(b[0]-a[0])/(Math.abs(b[1]-a[1])+1)
-    ctx.fillStyle=selected?ink:gradient(ctx,a,c,[
-      [0,night?'#bfb0ffad':'#592dec80'],[.075,'#fbf8ffae'],[.26,'#956bff34'],
-      [.64,angle>1?'#8f68fa24':'#7245ef42'],[.94,'#c7a8ff63'],[1,'#faf6ffca']
-    ])
-    ctx.fill(face)
-    ctx.strokeStyle=selected?ink:night?'#b29bffd9':'#622fffaa'
-    ctx.stroke(face)
-    if (!selected) {
-      ctx.fillStyle=gradient(ctx,d,a,[[0,'#ffffff80'],[.08,'#a789fd33'],[.72,'#7756e514'],[1,'#ffffff95']])
-      ctx.fill(face)
+  function gradient1(ctx,x0,y0,x1,y1,stops) {
+    const g=ctx.createLinearGradient(x0,y0,x1,y1)
+    for (const [t,c] of stops) g.addColorStop(t,c)
+    return g
+  }
+  function makeHeroGradients(ctx) {
+    ctx.save()
+    ctx.setTransform(1,0,0,1,0,0)
+    const face = (first,high) => [
+      [0,first],[.075,'#fbf8ffae'],[.26,'#956bff34'],
+      [.64,high?'#8f68fa24':'#7245ef42'],[.94,'#c7a8ff63'],[1,'#faf6ffca']
+    ]
+    const grads = {
+      faceDayLow: gradient1(ctx,0,0,1,1,face('#592dec80',false)),
+      faceDayHigh: gradient1(ctx,0,0,1,1,face('#592dec80',true)),
+      faceNightLow: gradient1(ctx,0,0,1,1,face('#bfb0ffad',false)),
+      faceNightHigh: gradient1(ctx,0,0,1,1,face('#bfb0ffad',true)),
+      side: gradient1(ctx,1,0,0,0,[[0,'#5430fbc9'],[.39,'#9b79ff94'],[.85,'#5027e8d9'],[1,'#ffffffc0']])
     }
-    ctx.fillStyle=selected?ink:gradient(ctx,d,a,[[0,'#5430fbc9'],[.39,'#9b79ff94'],[.85,'#5027e8d9'],[1,'#ffffffc0']])
-    ctx.fill(side)
-    ctx.strokeStyle=night?'#b997ffbd':'#4e29efcc'
-    ctx.stroke(side)
+    ctx.restore()
+    return grads
+  }
+  function plate(ctx,grads,a,b,height,thickness,selected,night,tilt,d) {
+    const ax=a[0], ay=a[1], bx=b[0], by=b[1]
+    const lx=bx-ax, ly=by-ay
+    const ex=thickness, ey=thickness*.28
+    const ink=night?'#bfacff':'#5022f9'
+    // Face: local unit square mapped to a, b, top(b), top(a).
+    ctx.setTransform(d*lx,d*ly,d*tilt,-d*height,d*ax,d*ay)
+    if (selected) {
+      ctx.fillStyle=ink
+      ctx.fill(UNIT)
+    } else {
+      const high=Math.abs(lx)>Math.abs(ly)+1
+      ctx.fillStyle=night?(high?grads.faceNightHigh:grads.faceNightLow):(high?grads.faceDayHigh:grads.faceDayLow)
+      ctx.fill(UNIT)
+    }
+    // Side: a, top(a), edge(top(a)), edge(a).
+    ctx.setTransform(d*tilt,-d*height,d*ex,d*ey,d*ax,d*ay)
+    ctx.fillStyle=selected?ink:grads.side
+    ctx.fill(UNIT)
+    // Cap: top(a), top(b), edge(top(b)), edge(top(a)).
+    ctx.setTransform(d*lx,d*ly,d*ex,d*ey,d*(ax+tilt),d*(ay-height))
     ctx.fillStyle=selected?'#855cff':'#d8caffd9'
-    ctx.fill(cap)
-    ctx.stroke(cap)
+    ctx.fill(UNIT)
+    const cx=bx+tilt, cy=by-height, dx=ax+tilt, dy=ay-height
+    const hx=ax+ex, hy=ay+ey, hdx=dx+ex, hdy=dy+ey, hcx=cx+ex, hcy=cy+ey
+    ctx.setTransform(d,0,0,d,0,0)
+    ctx.lineWidth=clamp(thickness*.22,.55,1.3)
+    ctx.strokeStyle=night?'#b997ffbd':'#4e29efcc'
+    ctx.beginPath()
+    ctx.moveTo(ax,ay);ctx.lineTo(dx,dy);ctx.lineTo(hdx,hdy);ctx.lineTo(hx,hy);ctx.closePath()
+    ctx.moveTo(dx,dy);ctx.lineTo(cx,cy);ctx.lineTo(hcx,hcy);ctx.lineTo(hdx,hdy);ctx.closePath()
+    ctx.moveTo(bx,by);ctx.lineTo(cx,cy)
+    ctx.stroke()
     ctx.strokeStyle='#ffffffed'
     ctx.beginPath()
-    ctx.moveTo(...edge(a))
-    ctx.lineTo(...edge(d))
-    ctx.lineTo(...edge(c))
+    ctx.moveTo(hx,hy);ctx.lineTo(hdx,hdy);ctx.lineTo(hcx,hcy)
     ctx.stroke()
-    return face
   }
 
   const names = ['studio.exe','node.exe','explorer.exe','editor.exe','chrome.exe','preview.exe','render.exe','msedge.exe','cargo.exe','runner.exe','rustc.exe','code.exe']
@@ -192,7 +221,7 @@
   const panes=Array.from({length:count},(_,i)=>({
     name:i===peak?'worker.exe':names[Math.floor(Math.random()*names.length)],
     load:i===peak?81:Math.round(2+Math.random()*9+54*Math.exp(-Math.abs(i-peak)/7)),
-    lift:0,velocity:0
+    lift:0,velocity:0,a:[0,0],b:[0,0],top:[0,0]
   }))
   const crest=[1,.85,.77,.71,.64,.59,.53,.45,.4,.34,.29,.26,.23,.17,.15,.13,.1,.08,.07,.05,.04,.03,.02,.01]
   let first=0, last=count-1, selected=peak, scene, shadow, tracks=[], previous=0, frame=0, settle=true
@@ -220,9 +249,12 @@
     const pane=panes[source]
     const second=source-64
     const time=(second<0?'−':'')+String(Math.floor(Math.abs(second)/60)).padStart(2,'0')+':'+String(Math.abs(second)%60).padStart(2,'0')
-    $('[data-hero-time]').textContent=time
-    $('[data-hero-running]').textContent=pane.name
-    $('#load').textContent=pane.load+'%'
+    if(heroTime.textContent!==time || heroRunning.textContent!==pane.name || heroLoad.textContent!==pane.load+'%'){
+      heroTime.textContent=time
+      heroRunning.textContent=pane.name
+      heroLoad.textContent=pane.load+'%'
+      markerWidth=marker.offsetWidth
+    }
     plot.setAttribute('aria-valuenow',selected)
     plot.setAttribute('aria-valuetext',time+' '+pane.name+' '+pane.load+'%')
     requestDraw()
@@ -231,7 +263,7 @@
     const s=1-t
     return p[0]*s*s*s+3*p[1]*t*s*s+3*p[2]*t*t*s+p[3]*t*t*t
   }
-  function point(i,inner) {
+  function point(i,inner,out) {
     const {w,h}=scene
     const m=mobile.matches
     const a=inner?1:0
@@ -252,7 +284,9 @@
       x=x*(m?1.18:1.04)-(m?185:95)
       y=y*.87+90
     }
-    return [x*w/1536,y*h/1024]
+    const px=x*w/1536, py=y*h/1024
+    if(out){out[0]=px;out[1]=py;return out}
+    return [px,py]
   }
   function shadows() {
     if(!shadow){
@@ -285,12 +319,11 @@
     output.globalAlpha=.62
     output.drawImage(mask,0,0,shadow.width,shadow.height)
   }
-  function placeMarker(p) {
+  function placeMarker(x,y) {
     const {w,h,bar,titleEnd,edge,introY,floor}=scene
-    const [x,y]=p
     const crowd=active || y>h*.6 || y<h*.4
-    marker.classList.toggle('solid',crowd)
-    const width=marker.offsetWidth
+    if(crowd!==markerSolid){markerSolid=crowd;marker.classList.toggle('solid',crowd)}
+    const width=markerWidth||marker.offsetWidth
     const arm=Math.min(w*.05,80)
     const flip=x+arm+width+22>w && x>width+22
     const left=clamp(x+(flip?-width-arm-10:arm+10),8,w-width-8)
@@ -326,11 +359,12 @@
     }
     const {edge,floor,bar}=scene
     ctx.clearRect(0,0,w,h)
+    const thickness=Math.max(1.35,w/385)
     for (let i=0;i<count;i++) {
       const p=panes[i]
       const position=i+offset
-      p.a=point(position,false)
-      p.b=point(position,true)
+      point(position,false,p.a)
+      point(position,true,p.b)
       const sample=panes[sourceAt(i)]
       const distance=Math.abs(i-focus)
       const target=active?Math.exp(-distance*.29):0
@@ -353,21 +387,21 @@
       const scale=position<64?1:lerp(available,1,clearance)
       const height=(baseline+(sample.base-baseline)*scale)*growth*(still?1:1-.52*scroll)+p.lift*rise*h*scale
       const tilt=(Math.sin((position-60)*.036)*.006+p.lift*clamp(i-focus,-5,5)*.004+(still?0:scroll*.045))*w
-      p.top=[p.b[0]+tilt,p.b[1]-height]
-      if(Math.min(p.a[0],p.b[0])+Math.min(0,tilt)>w || Math.max(p.a[1],p.b[1])<0){
-        p.face=null
+      p.top[0]=p.b[0]+tilt
+      p.top[1]=p.b[1]-height
+      if(Math.min(p.a[0],p.b[0])+Math.min(0,tilt)>w || Math.max(p.a[1],p.b[1])<0 || Math.min(p.a[1],p.b[1])-height>h){
+        p.face=false
         continue
       }
-      p.face=plate(ctx,p.a,p.b,height,Math.max(1.35,w/385),i===focus,night,tilt)
+      plate(ctx,scene.grads,p.a,p.b,height,thickness,i===focus,night,tilt,scene.d)
+      p.face=true
     }
     const p=panes[focus]
     const fade=active?1:clamp(Math.min((w-p.b[0])/(w*.07),(p.b[1]-bar)/(h*.09)),0,1)
     marker.style.opacity=fade
     if(!fade)return
-    ctx.globalAlpha=fade
     const fraction=clamp(Math.min((p.b[1]-bar-9)/Math.max(1,p.b[1]-p.top[1]),(w-p.b[0]-8)/Math.max(1,p.top[0]-p.b[0])),0,1)
-    placeMarker([lerp(p.b[0],p.top[0],fraction),lerp(p.b[1],p.top[1],fraction)+5])
-    ctx.globalAlpha=1
+    placeMarker(lerp(p.b[0],p.top[0],fraction),lerp(p.b[1],p.top[1],fraction)+5)
   }
   function drawTrack(track,dt,time) {
     const {canvas,ctx,w,h,values}=track
@@ -396,13 +430,43 @@
       const height=h*(.12+values[i]*.48+pulse*.14)*(.2+.8*clamp(f*1.35-.35*u,0,1))
       ctx.fillStyle=gradient(ctx,a,[x-step,y+h*.14],[[0,'#45109c66'],[1,'#45109c00']])
       ctx.fill(polygon([a,b,[b[0]-step*1.4,b[1]+h*.15],[x-step*1.4,y+h*.15]]))
-      plate(ctx,a,b,height,Math.max(1,step*.17),(track.hover?Math.round(track.position*(n-1)):track.feature)===i,night)
+      plate(ctx,track.grads,a,b,height,Math.max(1,step*.17),(track.hover?Math.round(track.position*(n-1)):track.feature)===i,night,0,track.d)
     }
+  }
+  function adjustQuality(time){
+    if(!scene || scroll>=.05 || document.hidden || reduced.matches || paused){
+      lastFrameStamp=0
+      gapSum=0
+      gapCount=0
+      return
+    }
+    if(lastFrameStamp){
+      const gap=time-lastFrameStamp
+      if(gap>0 && gap<50){
+        if(qualityCooldown>0){qualityCooldown--;gapSum=0;gapCount=0}
+        else {
+          gapSum+=gap
+          gapCount++
+          if(gapCount>=40){
+            const average=gapSum/gapCount
+            gapSum=0
+            gapCount=0
+            if(average>18.2 && quality>MIN_QUALITY+.01){
+              quality=Math.max(MIN_QUALITY,quality*.72)
+              qualityCooldown=25
+              resize()
+            }
+          }
+        }
+      }
+    }
+    lastFrameStamp=time
   }
   function draw(time){
     frame=0
     const dt=clamp((time-previous)/1000,.002,.03)
     previous=time
+    adjustQuality(time)
     settle=true
     if(scroll>0)updateLaptop()
     drawHero(time,dt)
@@ -418,8 +482,10 @@
   }
   function resize(){
     if(!plot.clientWidth || !plot.clientHeight)return
-    scene=fit(plot)
+    scene=fit(plot,quality)
+    scene.grads=makeHeroGradients(scene.ctx)
     measureHero()
+    markerWidth=marker.offsetWidth
     panes.forEach((p,i)=>{
       p.a=point(i+rotation%1,false)
       p.b=point(i+rotation%1,true)
@@ -445,7 +511,8 @@
         const group=data.slice(i,i+stride)
         values.push(group.includes(null)?null:(Math.max(...group)-min)/range)
       }
-      const track={...fit(canvas),values,arc,feature:!arc&&canvas===all("[data-series]")[0]?values.indexOf(1):-1,position:.5,target:.5,hover:false}
+      const fitted=fit(canvas)
+      const track={...fitted,grads:makeHeroGradients(fitted.ctx),values,arc,feature:!arc&&canvas===all("[data-series]")[0]?values.indexOf(1):-1,position:.5,target:.5,hover:false}
       const parent=arc?canvas:canvas.parentNode
       parent.onpointermove=e=>{
         const rect=canvas.getBoundingClientRect()
@@ -465,7 +532,16 @@
     let next=-1
     for(let i=last;i>=first;i--){
       const p=panes[i]
-      if(p.face && x>=Math.min(p.a[0],p.b[0])-scene.w*.08 && x<=Math.max(p.a[0],p.b[0])+scene.w*.08 && scene.ctx.isPointInPath(p.face,x*scene.d,y*scene.d)){next=i;break}
+      if(!p.face)continue
+      const ax=p.a[0], ay=p.a[1]
+      const ux=p.b[0]-ax, uy=p.b[1]-ay
+      const vx=p.top[0]-p.b[0], vy=p.top[1]-p.b[1]
+      const det=ux*vy-uy*vx
+      if(!det)continue
+      const px=x-ax, py=y-ay
+      const s=(px*vy-vx*py)/det
+      const t=(ux*py-px*uy)/det
+      if(s>=0&&s<=1&&t>=0&&t<=1){next=i;break}
     }
     if(next<0){
       let best=mobile.matches?42:25
@@ -497,7 +573,7 @@
   plot.onblur=release
   addEventListener('resize',resize)
   addEventListener('scroll',updateScroll,{passive:true})
-  document.addEventListener('visibilitychange',()=>{lastTick=0;requestDraw()})
+  document.addEventListener('visibilitychange',()=>{lastTick=0;lastFrameStamp=0;gapSum=0;gapCount=0;requestDraw()})
   reduced.addEventListener('change',()=>{rotation=0;release();updateLaptop()})
   mobile.addEventListener('change',()=>openMenu(false))
   new MutationObserver(requestDraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
