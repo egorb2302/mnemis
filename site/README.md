@@ -12,7 +12,7 @@ Offline static product site for Mnemis 0.3.0 plus three interactive demos built 
 | `site/src/index.html` | Landing page template and copy |
 | `site/src/landing.css`, `site/src/landing.js` | Landing styles, header, mobile menu, interactive glass timeline, FAQ, copy button |
 | `site/src/demo.html` | Shared demo page template |
-| `site/src/demo.css`, `site/src/demo.js` | Shared demo app: timeline scrubber, presence lanes, process table, inspector, question flow |
+| `site/src/demo.css`, `site/src/demo.js` | Shared demo app: playback, timeline scrubber, presence lanes, process table, inspector, question flow |
 | `site/src/demo-config.mjs` | Demo titles, questions, options, answer keys, hints, explanations, limitations |
 | `site/src/make-og.mjs` | Source for the 1200x630 Open Graph card and one-off PNG generator |
 | `site/assets/` | Real screenshots copied from `.impeccable/shots/` (`app-history.png`, `app-welcome.png`, `app-960.png`), `og.png`, `favicon.svg` |
@@ -81,7 +81,7 @@ The test resolves `playwright-core` from `web/node_modules` and launches Microso
 - real screenshots load (`app-history.png`, `app-welcome.png`, `app-960.png`)
 - hero fits 100svh at 1440x900, pointer and keyboard selection update simulated process details, keycap snap works, header backs on scroll, FAQ opens and closes, mobile burger menu opens and closes with Escape
 - no horizontal overflow at 320, 360, 375, 480, 640, 768, 900, 1024, 1280, and 1440 px
-- each demo: synthetic data label, question, hint reveal, timeline scrub, gap note for missing data, process table modes and sorting, process inspector, limitations, wrong answer rejected, correct answer accepted with explanation, viewer and fixture links resolve, fixture copies match
+- each demo: synthetic data label, question, hint reveal, play, pause, replay, mobile menu, timeline scrub, gap note for missing data, process table modes and sorting, process inspector, limitations, wrong answer rejected, correct answer accepted with explanation, viewer and fixture links resolve, fixture copies match
 - standalone viewer validates a demo fixture in a Web Worker without external requests
 - `prefers-reduced-motion` hides the preloader and disables transitions
 

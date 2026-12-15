@@ -330,6 +330,21 @@ try {
 
     // Timeline rendered and interactive.
     await page.locator("[data-timeline] svg polyline").first().waitFor();
+    const playback = page.locator("[data-play]");
+    const scrubber = page.locator("[data-scrubber]");
+    await scrubber.press("End");
+    assert.equal(await playback.innerText(), "Replay");
+    await playback.click();
+    assert.equal(await playback.innerText(), "Pause");
+    await page.waitForFunction(() => Number(document.querySelector("[data-scrubber]").value) > 0, null, {timeout: 4000});
+    await playback.click();
+    assert.equal(await playback.innerText(), "Play");
+    await playback.click();
+    await scrubber.press("Home");
+    assert.equal(await playback.innerText(), "Play");
+    await playback.click();
+    await page.locator("[data-process-body] tr[data-process-id]").first().focus();
+    assert.equal(await playback.innerText(), "Play");
     const beforeLabel = await page.locator("[data-sample-label]").innerText();
     await page.locator("[data-timeline]").scrollIntoViewIfNeeded();
     await page.waitForTimeout(100);
@@ -354,6 +369,10 @@ try {
       const gapLabel = await page.locator("[data-sample-label]").innerText();
       assert.ok(gapLabel.includes("Sample 40 of 60"), `jump to gap label: ${gapLabel}`);
       assert.ok(gapLabel.includes("39 s to 40 s"), `jump to gap interval: ${gapLabel}`);
+      await playback.click();
+      await page.getByText("Skipped 30 s of missing data").waitFor({timeout:4000});
+      assert.match(await page.locator("[data-sample-label]").innerText(), /70 s to 71 s/);
+      await playback.click();
     } else {
       assert.equal(gapsText.trim(), "0", `${slug} has no gaps`);
       assert.ok(!(await page.locator("[data-gap-note]").isVisible()), `${slug} gap note hidden`);
@@ -515,7 +534,21 @@ try {
     await page.waitForTimeout(250);
     await page.screenshot({ path: join(shots, `demo-${slug}-375.png`) });
 
-    // No horizontal overflow from 320 to 1440.
+    const menuButton = page.locator(".demoMenu");
+    const nav = page.locator(".demoNav");
+    for (const width of [375,320]) {
+      await page.setViewportSize({width, height: 812});
+      assert.ok(await page.locator(".presenceRow").evaluateAll(rows => rows.every(row =>
+        row.querySelector(".presenceName").getBoundingClientRect().height <= row.getBoundingClientRect().height
+      )), "process labels fit their tracks");
+      assert.ok(!(await nav.isVisible()));
+      await menuButton.click();
+      assert.equal(await nav.locator("a:visible").count(), 3);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Escape");
+      assert.ok(!(await nav.isVisible()));
+      assert.ok(await menuButton.evaluate(el => document.activeElement === el));
+    }
     await overflowAt(page, [320, 360, 375, 480, 640, 768, 900, 1024, 1280, 1440], `demo ${slug}`);
 
     assert.deepEqual(pageErrors, [], `${slug} page errors`);

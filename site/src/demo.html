@@ -42,7 +42,8 @@
         <span>Mnemis</span>
       </a>
       <span class="demoHeaderTag">Demos</span>
-      <nav class="demoNav" aria-label="Demo navigation">
+      <button class="demoMenu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="demo-nav"></button>
+      <nav id="demo-nav" class="demoNav" aria-label="Demo navigation">
         <a href="../index.html">Overview</a>
         <a href="../index.html#demos">All demos</a>
         <a href="https://github.com/egorb2302/mnemis" rel="noopener noreferrer">GitHub</a>
@@ -122,6 +123,7 @@
           </div>
           <div class="tlPresence" data-presence aria-label="Process visibility"></div>
           <div class="tlControls">
+            <button class="playBtn" type="button" data-play>Play</button>
             <button class="iconBtn" type="button" data-step="-1" aria-label="Previous sample">←</button>
             <input type="range" data-scrubber min="0" max="0" value="0" step="1" aria-label="Selected sample">
             <button class="iconBtn" type="button" data-step="1" aria-label="Next sample">→</button>
@@ -131,6 +133,7 @@
               <button class="textBtn" type="button" data-jump="gap" hidden>Jump to gap</button>
             </span>
           </div>
+          <div class="playNote" role="status" data-play-note></div>
           <p class="tlNow" data-now></p>
         </div>
       </section>

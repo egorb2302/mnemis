@@ -3,6 +3,26 @@
 
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  const menu = document.querySelector(".demoMenu");
+  const header = document.querySelector(".demoHeader");
+  const closeMenu = () => menu.setAttribute("aria-expanded", "false");
+  menu.addEventListener("click", () => {
+    menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      closeMenu();
+      menu.focus();
+    }
+  });
+  for (const type of ["pointerdown", "focusin"]) {
+    document.addEventListener(type, event => {
+      if (!header.contains(event.target)) closeMenu();
+    });
+  }
+  header.querySelector("nav").addEventListener("click", closeMenu);
+  matchMedia("(max-width: 760px)").addEventListener("change", closeMenu);
+
   function esc(value) {
     return String(value)
       .replace(/&/g, "&amp;")
@@ -854,13 +874,52 @@
     if (mode === "sample") renderTable();
   }
 
+  const play = document.querySelector("[data-play]");
+  const playNote = document.querySelector("[data-play-note]");
+  let timer = null;
+
+  function pause(message = "") {
+    clearTimeout(timer);
+    timer = null;
+    play.textContent = index === samples.length - 1 ? "Replay" : "Play";
+    playNote.textContent = message;
+  }
+
+  function scheduleSample() {
+    const current = samples[index];
+    timer = setTimeout(() => {
+      const gap = samples[index + 1].a - current.b;
+      index++;
+      renderSelection();
+      if (gap > 0) playNote.textContent = "Skipped " + secOf(gap) + " s of missing data";
+      if (index === samples.length - 1) pause("Recording finished");
+      else scheduleSample();
+    }, current.b - current.a);
+  }
+
+  if (tableBody) {
+    for (const type of ["focusin", "pointerdown"]) {
+      tableBody.addEventListener(type, () => {
+        if (timer !== null && mode === "sample") pause();
+      });
+    }
+  }
+
+  play.addEventListener("click", () => {
+    if (timer !== null) return pause();
+    if (index === samples.length - 1) setIndex(0);
+    play.textContent = "Pause";
+    playNote.textContent = "";
+    scheduleSample();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && timer !== null) pause();
+  });
+
   function setIndex(next) {
     var clamped = Math.max(0, Math.min(samples.length - 1, next));
-    if (clamped === index) {
-      renderSelection();
-      return;
-    }
     index = clamped;
+    pause();
     renderSelection();
   }
 
@@ -899,7 +958,7 @@
       pick(event.clientX);
     });
     plot.addEventListener("pointermove", function (event) {
-      if (dragging || event.pointerType === "mouse") pick(event.clientX);
+      if (dragging || (event.pointerType === "mouse" && timer === null)) pick(event.clientX);
     });
     function endDrag(event) {
       dragging = false;
@@ -1038,4 +1097,5 @@
 
   /* Initial paint */
   renderSelection();
+  pause();
 })();
