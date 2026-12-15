@@ -72,3 +72,7 @@ World: A final quiet sample line separates alpha information from documents.
 ## Motion and appearance revision
 Status: done in site/src/landing.js, site/src/landing.css and site/src/index.html
 The samples travel counterclockwise through the visible arc. Hold the selected sample on hover and keyboard navigation. Restore motion on exit, after a short touch inspection or on explicit resume. Respect the reduced motion setting. The header offers light, dark and system modes. Use the GitHub mark on repository links and the Windows symbol for installation. Section headings and icons enter and exit on the native scroll timeline.
+
+## Laptop and footer revision
+Status: done in site/src/index.html, site/src/landing.css, site/src/landing.js, site/build.mjs and site/assets/iris-valley.webp
+Keep the glass arc at display cadence with a cached shadow and a bounded backing store. Tie the hinge, deck and viewing angle to scroll position. Show the real screenshots inside the bezel. Reference the full-width illustrated ending from the Astrydra project notes in a new glass landscape built around the Pulse Iris silhouette.

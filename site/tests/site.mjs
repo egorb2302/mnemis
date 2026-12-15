@@ -176,6 +176,10 @@ try {
     assert.ok(hasHref("MVP-ACCEPTANCE.md"), "MVP-ACCEPTANCE.md link");
     assert.ok(hasHref("MEASUREMENTS.md"), "MEASUREMENTS.md link");
 
+    await page.locator("footer").evaluate(el=>el.scrollIntoView({block:"end"}));
+    await page.locator(".valley img").evaluate(img=>img.decode());
+    assert.equal(await page.locator(".valley img").evaluate(img=>img.naturalWidth),2172);
+
     // Real screenshots load.
     for (const shot of ["app-history.png", "app-welcome.png", "app-960.png"]) {
       const img = page.locator(`img[src="assets/shots/${shot}"]`);

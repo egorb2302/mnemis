@@ -87,7 +87,8 @@ for (const file of readdirSync(join(assets, "shots"))) {
 if (!existsSync(join(assets, "og.png"))) {
   fail("site/assets/og.png is missing. Run node site/src/make-og.mjs first.");
 }
-copyFileSync(join(assets, "og.png"), join(dist, "assets", "og.png"));
+for (const name of ["og.png", "iris-valley.webp"])
+  copyFileSync(join(assets, name), join(dist, "assets", name));
 for (const file of ["theme.css", "theme.js"])
   copyFileSync(join(root, "brand", file), join(dist, "assets", file));
 copyFileSync(join(root, "brand", "pulse-iris.svg"), join(dist, "assets", "favicon.svg"));

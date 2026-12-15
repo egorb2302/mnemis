@@ -124,12 +124,14 @@ kbd{display:inline-block;padding:.45em .74em;background:white;color:#21105d;box-
 code{font:500 .84em Martian,monospace;overflow-wrap:anywhere}
 #changelog{margin-top:5vw;border-top:1px solid var(--strong);border-bottom:0;font-size:.86em}
 #changelog p{max-width:70ch}
-footer{display:grid;grid-template-columns:2fr repeat(3,1fr);align-items:start;gap:2em;padding-block:5vw}
-footer>div{display:grid;justify-items:start;gap:.65em}
+footer{display:grid;grid-template-columns:2fr repeat(3,1fr);align-items:start;gap:2em;padding-block:5vw 0;row-gap:1.6vw}
+footer>div:not(.valley){display:grid;justify-items:start;gap:.65em}
 @media(max-width:850px){
   .intro{font-size:clamp(16px,2.38vw,22px)}
   .walk{grid-template-columns:36% 1fr}
   footer{grid-template-columns:repeat(2,1fr)}
+  footer .foot-actions{grid-area:1/2;justify-self:end}
+  footer .brand{align-self:center}
 }
 @media(max-aspect-ratio:1/1){
   h1{top:12%;font-size:10vw} h1 span{transform:scaleX(1.04)}
@@ -171,7 +173,7 @@ footer>div{display:grid;justify-items:start;gap:.65em}
   #changelog{display:block;font-size:15px}
   #changelog a{display:block;margin-top:16px}
   footer{font-size:14px;padding-block:44px;gap:32px 10px}
-  footer select{max-width:100%}
+  footer{padding-bottom:0}
 }
 @media(max-height:540px) and (orientation:landscape){
   :root{--bar:46px}
@@ -253,5 +255,20 @@ a:hover .icon{transform:translateY(-2px)}
       animation:iconPass linear both;animation-timeline:view()
     }
     .block :focus-within,.block :focus-visible{animation:none}
+  }
+}
+
+footer .brand{font-size:clamp(23px,3vw,60px)}
+.valley{grid-column:1/-1;margin-inline:calc(-1 * var(--pad));overflow:clip;mask-image:linear-gradient(transparent,#000 23%)}
+.valley img{display:block;width:100%;height:auto;object-fit:cover}
+:root[data-theme=dark] .valley{mask-image:linear-gradient(transparent,#000 34%)}
+:root[data-theme=dark] .valley img{filter:invert(1) hue-rotate(180deg) brightness(1.22) saturate(1.12)}
+@media(max-width:680px){
+  .valley img{height:58vw}
+}
+@media(prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()){
+    @keyframes valley-in{from{transform:translateY(7%) scale(1.08)}to{transform:none}}
+    .valley img{animation:valley-in linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
   }
 }

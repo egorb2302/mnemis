@@ -10,7 +10,7 @@ Offline static product site for Mnemis 0.3.0 plus three interactive demos built 
 | `site/generate-demos.mjs` | Deterministic synthetic datasets in Mnemis report format v1. Validates each dataset with the strict parser in `viewer/src/strict.ts` |
 | `site/demos/data/*.mnemis.json` | Generated report fixtures (`build-spike`, `memory-growth`, `missing-data`) |
 | `site/src/index.html` | Landing page template and copy |
-| `site/src/landing.css`, `site/src/landing.js` | Landing styles, header, mobile menu, interactive glass timeline, FAQ, copy button |
+| `site/src/landing.css`, `site/src/landing.js` | Landing styles, header, mobile menu, interactive glass timeline, scroll-controlled CSS 3D laptop, FAQ, copy button |
 | `site/src/demo.html` | Shared demo page template |
 | `site/src/demo.css`, `site/src/demo.js` | Shared demo app: playback, timeline scrubber, presence lanes, process table, inspector, question flow |
 | `site/src/demo-config.mjs` | Demo titles, questions, options, answer keys, hints, explanations, limitations |
@@ -91,7 +91,7 @@ Screenshots are written to `site/shots/`: `landing-1440.png`, `landing-full.png`
 
 - The site is offline by construction. External anchors (GitHub, repository docs) are plain links and are not requested by any page.
 - The download section does not link to a hosted binary. It describes the local portable archive pattern `target/Mnemis-*.zip`, the `.\portable.ps1` command, and links to the GitHub repository and releases page.
-- The hero uses Canvas 2D to project each plate onto a curved path. The peak travels with the ring. Hover holds a sample until the pointer leaves, and touch holds it for 2.4 seconds. The pause control freezes rotation. Reduced motion keeps the ring still. The header offers light, dark and system themes. Pointer movement, taps and keyboard arrows select a sample. The process names and loads are simulated locally. The initial spike is fixed, and the other labels are randomized once per page load. The recording links below use data from the report fixtures.
+- The hero uses Canvas 2D to project each plate onto a curved path. The peak travels with the ring. Hover holds a sample until the pointer leaves, and touch holds it for 2.4 seconds. The pause control freezes rotation. Reduced motion keeps the ring still. The header offers light, dark and system themes. The laptop lid follows scroll progress through the capture steps and stays open with reduced motion. The decorative footer panorama loads lazily from a local WebP. Pointer movement, taps and keyboard arrows select a sample. The process names and loads are simulated locally. The initial spike is fixed, and the other labels are randomized once per page load. The recording links below use data from the report fixtures.
 - The GitHub mark comes from [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) under the [MIT license](assets/octicons-LICENSE.txt).
 - The three demo fixtures are synthetic data only. They are validated by importing `parseReport` from `viewer/src/strict.ts` under Bun.
 - Ignored entries: `/site/node_modules/`, `/site/dist/`, `/site/shots/`.
