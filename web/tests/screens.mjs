@@ -84,7 +84,7 @@ try {
     },
   }));
   const session = "0123456789abcdef0123456789abcdef";
-  const watchEvent = (rule) => ({
+  const watchEvent = (rule, overrides = {}) => ({
     ruleId: rule.id, ruleRevision: rule.revision, ruleTitle: rule.title,
     metric: rule.condition, scope: rule.scope, threshold: rule.threshold,
     value: rule.condition === "memory" ? 7100 : 50,
@@ -92,6 +92,7 @@ try {
     shortened: false, coalesced: false, interrupted: false, truncated: false,
     snapshotId: "saved1", ordinal: 0, time: "2026-12-15 10:12:00", title: "Project build",
     jumpFrom: 8, jumpTo: 13, jumpStartMs: 8000, jumpEndMs: 13000,
+    ...overrides,
   });
   function watchPayload() {
     const statuses = {};
@@ -139,7 +140,23 @@ try {
       language = payload.value === "ru" ? "ru" : "en";
       return { status };
     }
-    if (op === "list") return { status, items, used: 2700000, page: 0, count: 2 };
+    if (op === "list") {
+      const rows = items.map((x) =>
+        x.id === "saved1" && watchEvents.length
+          ? {
+              ...x,
+              auto: {
+                reasons: "",
+                gap: false,
+                kept: false,
+                kind: "watch",
+                watch: watchEvents.filter((e) => e.snapshotId === x.id),
+              },
+            }
+          : x,
+      );
+      return { status, items: rows, used: 2700000, page: 0, count: 2 };
+    }
     if (op === "compare") return { status, pair: tracks };
     if (op === "startup") { status.startup = !!payload.enabled; return { status }; }
     if (op === "automatic") { health.automatic.enabled = !!payload.enabled; return { status }; }
@@ -174,7 +191,20 @@ try {
       rule.enabled = !!payload.enabled;
       rule.revision++;
       if (rule.enabled && !watchEvents.some((e) => e.ruleId === rule.id)) {
-        watchEvents.push(watchEvent(rule));
+        watchEvents.push(watchEvent(rule, { ordinal: 0, coalesced: true }));
+        watchEvents.push(
+          watchEvent(rule, {
+            ordinal: 1,
+            ruleTitle: "Second coalesced rule",
+            onsetOffsetMs: 15000,
+            detectionOffsetMs: 17000,
+            coalesced: true,
+            jumpFrom: 14,
+            jumpTo: 17,
+            jumpStartMs: 14000,
+            jumpEndMs: 17000,
+          }),
+        );
       }
       return watchReply();
     }
@@ -192,7 +222,16 @@ try {
       return watchReply();
     }
     if (op === "open") {
-      return { status, view: { ...watchView, revision: "r1" }, watchEvents: watchEvents.length ? watchEvents : [] };
+      const events = watchEvents.filter((e) => e.snapshotId === payload.source);
+      return {
+        status,
+        view: { ...watchView, revision: "r1" },
+        watchEvents: events.map((e) => ({
+          ...e,
+          snapshotId: payload.source,
+          ordinal: e.ordinal ?? 0,
+        })),
+      };
     }
     if (op === "inspect") {
       return {
@@ -281,6 +320,41 @@ try {
   await page.locator("section.whatChanged").getByText(/Choose a range of at least 3 s/).waitFor();
   await page.locator("section.whatChanged").getByRole("button", { name: "Back", exact: true }).click();
   await page.locator("section.whatChanged").waitFor({ state: "detached" });
+  // Coalesced capture: selecting the second event must bind its own banner/time/range.
+  await page.getByRole("button", { name: "Watchlist", exact: true }).click();
+  await wp.locator(".watchRule").first().waitFor();
+  if (!(await wp.locator(".watchEventsForRule li").first().isVisible()))
+    await wp.locator(".watchEventsForRule summary").first().click();
+  const secondEvent = wp.locator(".watchEventsForRule li", {
+    hasText: "Second coalesced rule",
+  });
+  await secondEvent.getByRole("button", { name: "Open snapshot", exact: true }).click();
+  await banner.waitFor();
+  const secondText = await banner.innerText();
+  assert.ok(secondText.includes("Second coalesced rule"), secondText);
+  assert.ok(secondText.includes("17 s"), secondText);
+  assert.ok(!secondText.includes("12 s"), secondText);
+  await banner.getByRole("button", { name: "Jump to watch event", exact: true }).click();
+  const secondRange = banner.getByRole("button", { name: /What changed\?/ });
+  await secondRange.waitFor();
+  const secondRangeText = await secondRange.innerText();
+  assert.ok(
+    secondRangeText.includes("14 s") && secondRangeText.includes("17 s"),
+    secondRangeText,
+  );
+  // Ordinary library opens default to the first event; non-watch snapshots show no banner.
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await page.locator("strong", { hasText: "Project build" }).first().waitFor();
+  await page.locator("button.entry", { hasText: "Project build" }).click();
+  await banner.waitFor();
+  const ordinaryText = await banner.innerText();
+  assert.ok(ordinaryText.includes("Browser group memory"), ordinaryText);
+  assert.ok(ordinaryText.includes("12 s"), ordinaryText);
+  assert.ok(!ordinaryText.includes("17 s"), ordinaryText);
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await page.locator("button.entry", { hasText: "Slow preview" }).waitFor();
+  await page.locator("button.entry", { hasText: "Slow preview" }).click();
+  await page.waitForFunction(() => !document.querySelector(".watchBanner"));
   // Back to Watchlist: edit, duplicate as disabled, delete with confirmation.
   await page.getByRole("button", { name: "Watchlist", exact: true }).click();
   await wp.locator(".watchRule").first().waitFor();

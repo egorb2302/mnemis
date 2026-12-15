@@ -694,6 +694,10 @@ function App() {
   const [watchLoading, setWatchLoading] = useState(false);
   const [watchError, setWatchError] = useState("");
   const [watchEvents, setWatchEvents] = useState<WatchEvent[]>([]);
+  const [watchSelected, setWatchSelected] = useState<{
+    snapshotId: string;
+    ordinal: number;
+  }>();
   const [watchJumpRange, setWatchJumpRange] = useState<string>();
   const [watchPrefill, setWatchPrefill] = useState<{
     id: number;
@@ -894,7 +898,25 @@ function App() {
         setWatchData(r.watch);
         setWatchError("");
       }
-      if (r.watchEvents) setWatchEvents(r.watchEvents);
+      if (r.watchEvents) {
+        setWatchEvents(r.watchEvents);
+        if (op === "open") {
+          const snapshotId =
+            typeof fields.watchSnapshotId === "string"
+              ? fields.watchSnapshotId
+              : undefined;
+          const ordinal =
+            typeof fields.watchOrdinal === "number"
+              ? fields.watchOrdinal
+              : undefined;
+          setWatchSelected(
+            snapshotId != null && ordinal != null
+              ? { snapshotId, ordinal }
+              : undefined,
+          );
+          setWatchJumpRange(undefined);
+        }
+      }
       if (r.status?.openWatch) navigate(2);
       if (r.status?.health?.watch?.statuses) {
         const statuses = r.status.health.watch.statuses;
@@ -1045,6 +1067,7 @@ function App() {
     setFrozen(false);
     pinned.current = false;
     setWatchEvents([]);
+    setWatchSelected(undefined);
     setWatchJumpRange(undefined);
     if (next === 1)
       void request("list", {
@@ -1230,9 +1253,33 @@ function App() {
       enqueue("navigate", () => void open(x));
       return;
     }
-    await request("open", { source: x.id }, x);
+    const firstWatch = x.auto?.watch?.[0];
+    const target =
+      x.auto?.kind === "watch" && firstWatch
+        ? { snapshotId: x.id, ordinal: firstWatch.ordinal ?? 0 }
+        : undefined;
+    await request(
+      "open",
+      {
+        source: x.id,
+        ...(target
+          ? {
+              watchSnapshotId: target.snapshotId,
+              watchOrdinal: target.ordinal,
+            }
+          : {}),
+      },
+      x,
+    );
   }
   const demo = item?.id === "demo";
+  const activeWatch =
+    watchEvents.find(
+      (e) =>
+        watchSelected &&
+        e.snapshotId === watchSelected.snapshotId &&
+        e.ordinal === watchSelected.ordinal,
+    ) ?? watchEvents[0];
   const warning = delayed
     ? t("Recorder is not responding. Data may be stale. Wait for a reply or reopen the window from the tray.") +
       (lastReply.current ? " " + t("Last reply at {time}.", { time: lastReply.current }) : "")
@@ -1717,24 +1764,24 @@ function App() {
                 </button>
               </div>
             )}
-            {!!watchEvents.length && item && !demo && (
+            {activeWatch && item && !demo && (
               <div className="watchBanner">
                 <div>
-                  <strong>{t("Watch")}</strong> · {watchEvents[0].ruleTitle} ·{" "}
+                  <strong>{t("Watch")}</strong> · {activeWatch.ruleTitle} ·{" "}
                   {t("marker at {time}", {
-                    time: formatDuration(watchEvents[0].detectionOffsetMs, lang),
+                    time: formatDuration(activeWatch.detectionOffsetMs, lang),
                   })}
-                  {watchEvents[0].shortened && " · " + t("short context")}
-                  {watchEvents[0].coalesced && " · " + t("coalesced")}
-                  {watchEvents[0].interrupted && " · " + t("interrupted")}
-                  {watchEvents[0].truncated && " · " + t("truncated")}
+                  {activeWatch.shortened && " · " + t("short context")}
+                  {activeWatch.coalesced && " · " + t("coalesced")}
+                  {activeWatch.interrupted && " · " + t("interrupted")}
+                  {activeWatch.truncated && " · " + t("truncated")}
                 </div>
                 <div className="spacer" />
-                {watchEvents[0].jumpFrom != null &&
-                  watchEvents[0].jumpTo != null && (
+                {activeWatch.jumpFrom != null &&
+                  activeWatch.jumpTo != null && (
                     <button
                       disabled={selecting}
-                      onClick={() => jumpWatchEvent(watchEvents[0])}
+                      onClick={() => jumpWatchEvent(activeWatch)}
                     >
                       {t("Jump to watch event")}
                     </button>
