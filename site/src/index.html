@@ -146,9 +146,11 @@
     </section>
     <section id="download" class="block">
       <h2><svg class="icon windows" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/></svg>Build for Windows</h2>
-      <div class="setup"><div><p>Version 0.3.0 runs on Windows x64 with WebView2. No public release yet. Build from a clean checkout with Rust, Windows build tools and Bun</p>
-        <a class="btn" href="https://github.com/egorb2302/mnemis">{{GITHUB}}Get the source</a></div>
-        <div><div class="command"><code>.\installer\pack.ps1</code><button data-copy>Copy command</button></div>
+      <div class="setup"><div><p>Version 0.3.0 alpha runs on Windows x64 with WebView2. The installer is unsigned, so Windows may warn about an unknown publisher: choose More info and Run anyway</p>
+        <a class="btn" href="https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.exe">{{GITHUB}}Download installer</a>
+        <p><a href="https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-4ffab78.zip">Portable ZIP</a> and <a href="https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.sha256">SHA-256 checksum</a></p>
+        <p>Installs for the current user without administrator rights. Recording stays off until you start it, with no account and no telemetry</p></div>
+        <div><p>Or build from source with Rust, Windows build tools and Bun</p><div class="command"><code>.\installer\pack.ps1</code><button data-copy>Copy command</button></div>
         <div class="command"><code>.\portable.ps1</code><button data-copy>Copy command</button></div>
         <p>Outputs <code>target/Mnemis-*-setup.exe</code> and <code>target/Mnemis-*.zip</code></p></div>
       </div>

@@ -45,4 +45,4 @@ Engineering alpha release. Windows 10 x64 is the verified platform; Windows 11 a
 
 - Five personal pilot sessions (0 of 5) and the manual checks in `MVP-ACCEPTANCE.md`.
 - Five-user usability comparison, volunteer pilot, multi-machine runs, and Windows 11 verification.
-- Publishing a public release, purchasing a code signing certificate, and deploying the product website remain separate decisions.
+- Public 1.0 release decisions and purchasing a code signing certificate remain open. The 0.3.0 alpha installer, portable ZIP, and checksum are published as the GitHub pre-release `v0.3.0-alpha` without code signing; the product website is published from `gh-pages`.

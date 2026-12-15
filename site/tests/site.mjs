@@ -159,7 +159,9 @@ try {
       "once per second",
       "short-lived",
       "0.3.0",
-      "No public release",
+      "Download installer",
+      "unsigned",
+      "Portable ZIP",
     ]) {
       assert.ok(text.toLowerCase().includes(phrase.toLowerCase()), `landing copy mentions "${phrase}"`);
     }
@@ -175,6 +177,9 @@ try {
     assert.ok(hasHref("START.md"), "START.md link");
     assert.ok(hasHref("MVP-ACCEPTANCE.md"), "MVP-ACCEPTANCE.md link");
     assert.ok(hasHref("MEASUREMENTS.md"), "MEASUREMENTS.md link");
+    assert.ok(hasHref("releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.exe"), "installer download link");
+    assert.ok(hasHref("releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-4ffab78.zip"), "portable download link");
+    assert.ok(hasHref("releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.sha256"), "checksum download link");
 
     await page.locator("footer").evaluate(el=>el.scrollIntoView({block:"end"}));
     await page.locator(".valley img").evaluate(img=>img.decode());
