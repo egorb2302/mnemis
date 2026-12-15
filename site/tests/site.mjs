@@ -191,6 +191,33 @@ try {
       );
     }
 
+    for (const [width,height] of [[375,812],[1440,900]]) {
+      await page.setViewportSize({width,height});
+      const showStage = async (position, fromEnd = false) => page.evaluate(async ({position, fromEnd}) => {
+        const rect = document.querySelector(".walk").getBoundingClientRect();
+        scrollTo(0,scrollY+(fromEnd ? rect.bottom : rect.top)+position*innerHeight);
+        await new Promise(resolve => requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const machine = document.querySelector(".laptop");
+        return {
+          angle: parseFloat(machine.style.getPropertyValue("--lid")),
+          screen: machine.querySelector(".active img")?.getAttribute("src"),
+          spatial: getComputedStyle(machine).transformStyle
+        };
+      },{position,fromEnd});
+      const entry = await showStage(-.72);
+      assert.equal(entry.spatial,"preserve-3d");
+      if(width===375)assert.equal(await page.locator(".stage").evaluate(el=>getComputedStyle(el).pointerEvents),"auto");
+      assert.ok(entry.angle < -110,"laptop arrives closed");
+      const halfway = await showStage(-.32);
+      assert.ok(halfway.angle > -115 && halfway.angle < -10,"lid follows scroll");
+      for(const [offset,name] of [[-.08,"welcome"],[.38,"960"],[.88,"history"]]){
+        const stage = await showStage(offset);
+        assert.equal(stage.screen, "assets/shots/app-"+name+".png");
+        assert.ok(stage.angle > -8,"screen is open for each step");
+      }
+      assert.ok((await showStage(-.55,true)).angle < -110,"lid closes on exit");
+    }
+
     // Hero fits 100svh at 1440x900 and works.
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(100);
@@ -638,6 +665,8 @@ try {
     await reduced.waitForTimeout(300);
     assert.deepEqual(await reduced.locator(".marker").boundingBox(),resting);
     assert.ok(await reduced.locator("#preloader").isHidden(), "preloader hidden with reduced motion");
+    await reduced.locator(".walk").evaluate(el => scrollTo(0,el.getBoundingClientRect().top + scrollY - innerHeight*.4));
+    await reduced.waitForFunction(()=>document.querySelector(".laptop").style.getPropertyValue("--lid")==="0deg");
     const durations = await reduced.locator(".btn-primary").first().evaluate((el) =>
       getComputedStyle(el).transitionDuration.split(",").map((v) => parseFloat(v)),
     );

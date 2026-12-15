@@ -13,6 +13,43 @@
   const burger = $('#burger')
   const steps = all('.steps article')
   const shots = all('.shots a')
+  const walk = $('.walk')
+  const stage = $('.stage')
+  const laptop = $('.laptop')
+  let previousAngle, previousStep=-1
+  function updateLaptop(){
+    const rect=walk.getBoundingClientRect()
+    const height=innerHeight
+    if(rect.top>height || rect.bottom<0)return
+    const compact=mobile.matches
+    const pinned=stage.offsetHeight+scene.bar
+    const start=compact?.72:.55
+    const arrival=clamp((height*start-rect.top)/(height*(start-.08)),0,1)
+    const exit=clamp((rect.bottom/height-(compact?.57:.70))/.36,0,1)
+    const progress=reduced.matches?1:Math.min(arrival,exit)
+    const open=progress*progress*(3-2*progress)
+    const line=compact?pinned+(height-pinned)*.53:height*.54
+    let current=0
+    steps.forEach((s,i)=>{if(s.getBoundingClientRect().top<line)current=i})
+    if(current!==previousStep){
+      previousStep=current
+      shots.forEach((a,i)=>{
+        const show=i===current
+        a.inert=!show
+        a.classList.toggle('active',show)
+        steps[i].classList.toggle('active',show)
+      })
+    }
+    if(open===previousAngle)return
+    laptop.inert=open<.18
+    previousAngle=open
+    const closed=1-open
+    const style=laptop.style
+    style.setProperty('--shift',(-68*closed)+'%')
+    style.setProperty('--yaw',((exit<arrival?9:-9)*closed)+'deg')
+    style.setProperty('--pitch',(77-22*closed)+'deg')
+    style.setProperty('--lid',(-125*closed)+'deg')
+  }
   const theme = $('select[data-appearance]')
   const modes = all('.themes button')
   function syncTheme() {
@@ -367,6 +404,7 @@
     const dt=clamp((time-previous)/1000,.002,.03)
     previous=time
     settle=true
+    if(scroll>0)updateLaptop()
     drawHero(time,dt)
     if(scroll>0)tracks.forEach(t=>drawTrack(t,dt,time))
     if(!settle)requestDraw()
@@ -376,14 +414,6 @@
     if(!scene)return
     scroll=clamp(scrollY/scene.h,0,1)
     header.classList.toggle('scrolled',scrollY>12)
-    let current=0
-    steps.forEach((s,i)=>{if(s.getBoundingClientRect().top<innerHeight*.46)current=i})
-    shots.forEach((a,i)=>{
-      const show=mobile.matches||i===current
-      a.inert=!show
-      a.classList.toggle('active',show)
-      steps[i].classList.toggle('active',show)
-    })
     requestDraw()
   }
   function resize(){
@@ -427,11 +457,6 @@
       parent.onblur=parent.onpointerleave=()=>{track.hover=false;requestDraw()}
       return track
     })
-    shots.forEach((a,i)=>{
-      const parent=mobile.matches?steps[i]:$('.shots')
-      if(a.parentElement!==parent)parent.append(a)
-      a.classList.toggle('mobile-shot',mobile.matches)
-    })
     updateScroll()
   }
   function pick(e) {
@@ -473,7 +498,7 @@
   addEventListener('resize',resize)
   addEventListener('scroll',updateScroll,{passive:true})
   document.addEventListener('visibilitychange',()=>{lastTick=0;requestDraw()})
-  reduced.addEventListener('change',()=>{rotation=0;release()})
+  reduced.addEventListener('change',()=>{rotation=0;release();updateLaptop()})
   mobile.addEventListener('change',()=>openMenu(false))
   new MutationObserver(requestDraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
   function measureHero(){

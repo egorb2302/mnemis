@@ -134,7 +134,19 @@ const GITHUB = readFileSync(join(assets, "github.svg"), "utf8").trim()
   .replace("<svg ", '<svg aria-hidden="true" class="github" fill="currentColor" ');
 copyFileSync(join(assets, "octicons-LICENSE.txt"), join(dist, "assets", "octicons-LICENSE.txt"));
 
-const landing = render(readFileSync(join(here, "src", "index.html"), "utf8"), { DEMO_ROWS: demoRows, GITHUB });
+const keyboard = [
+  "esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 •",
+  "~ 1 2 3 4 5 6 7 8 9 0 - = back",
+  "tab Q W E R T Y U I O P [ ] |",
+  "caps A S D F G H J K L : ' enter",
+  "shift Z X C V B N M , . / shift",
+  "fn ctrl ⊞ alt space alt ctrl ← ↑ ↓ →",
+];
+const keys = keyboard.map(row => "<div>" + row.split(" ").map(key =>
+  '<i class="' + (key === "space" ? "space" : key.length > 2 ? "wide" : "") + '">' +
+  (key === "space" ? "" : esc(key)) + "</i>").join("") + "</div>").join("");
+
+const landing = render(readFileSync(join(here, "src", "index.html"), "utf8"), { DEMO_ROWS: demoRows, GITHUB, KEYS: keys });
 writeFileSync(join(dist, "index.html"), landing);
 
 /* Demo pages, their shared assets, and downloadable fixtures. */
