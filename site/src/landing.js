@@ -94,7 +94,7 @@
 
   function fit(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight
-    const d = Math.min(2,devicePixelRatio)
+    const d = Math.min(2,devicePixelRatio,Math.sqrt(2950000/Math.max(1,w*h)))
     canvas.width = Math.round(w*d)
     canvas.height = Math.round(h*d)
     const ctx = canvas.getContext('2d')
@@ -218,7 +218,12 @@
     return [x*w/1536,y*h/1024]
   }
   function shadows() {
-    shadow=document.createElement('canvas')
+    if(!shadow){
+      shadow=document.createElement('canvas')
+      shadow.className='ring-shadow'
+      shadow.setAttribute('aria-hidden','true')
+      plot.before(shadow)
+    }
     const {w,h,d}=scene
     shadow.width=plot.width
     shadow.height=plot.height
@@ -244,7 +249,7 @@
     output.drawImage(mask,0,0,shadow.width,shadow.height)
   }
   function placeMarker(p) {
-    const {w,h}=scene
+    const {w,h,bar,titleEnd,edge,introY,floor}=scene
     const [x,y]=p
     const crowd=active || y>h*.6 || y<h*.4
     marker.classList.toggle('solid',crowd)
@@ -252,15 +257,10 @@
     const arm=Math.min(w*.05,80)
     const flip=x+arm+width+22>w && x>width+22
     const left=clamp(x+(flip?-width-arm-10:arm+10),8,w-width-8)
-    let top=clamp(y,Math.max(header.offsetHeight+18,$("h1").offsetTop+$("h1").offsetHeight+18),h-24)
-    const intro=$('.intro')
-    const bottom=intro.offsetTop+intro.offsetHeight
-    const blocked=left+width>intro.offsetLeft-8 && top>intro.offsetTop-20 && top<bottom+20
-    if(blocked)top=top<intro.offsetTop+intro.offsetHeight*.45?intro.offsetTop-22:Math.min(bottom+22,h-20)
-    marker.classList.toggle('flip',flip)
-    marker.style.left=left+'px'
-    marker.style.top=top+'px'
-    marker.style.setProperty('--arm','0px')
+    let top=clamp(y,Math.max(bar,titleEnd)+18,h-24)
+    const blocked=left+width>edge-8 && top>introY-20 && top<floor+20
+    if(blocked)top=top<lerp(introY,floor,.45)?introY-22:Math.min(floor+22,h-20)
+    marker.style.transform='translate3d('+left+'px,calc('+top+'px - 50%),0)'
     const ctx=scene.ctx
     ctx.strokeStyle=dark()?'#c3b4ff':'#5731fb'
     ctx.lineWidth=1.5
@@ -287,11 +287,8 @@
       selected=clamp(focus,first,last)
       plot.setAttribute("aria-valuenow",selected)
     }
-    const intro=$('.intro')
-    const edge=intro.offsetLeft
-    const floor=intro.offsetTop+intro.offsetHeight
+    const {edge,floor,bar}=scene
     ctx.clearRect(0,0,w,h)
-    ctx.drawImage(shadow,0,0,w,h)
     for (let i=0;i<count;i++) {
       const p=panes[i]
       const position=i+offset
@@ -320,14 +317,18 @@
       const height=(baseline+(sample.base-baseline)*scale)*growth*(still?1:1-.52*scroll)+p.lift*rise*h*scale
       const tilt=(Math.sin((position-60)*.036)*.006+p.lift*clamp(i-focus,-5,5)*.004+(still?0:scroll*.045))*w
       p.top=[p.b[0]+tilt,p.b[1]-height]
+      if(Math.min(p.a[0],p.b[0])+Math.min(0,tilt)>w || Math.max(p.a[1],p.b[1])<0){
+        p.face=null
+        continue
+      }
       p.face=plate(ctx,p.a,p.b,height,Math.max(1.35,w/385),i===focus,night,tilt)
     }
     const p=panes[focus]
-    const fade=active?1:clamp(Math.min((w-p.b[0])/(w*.07),(p.b[1]-header.offsetHeight)/(h*.09)),0,1)
+    const fade=active?1:clamp(Math.min((w-p.b[0])/(w*.07),(p.b[1]-bar)/(h*.09)),0,1)
     marker.style.opacity=fade
     if(!fade)return
     ctx.globalAlpha=fade
-    const fraction=clamp(Math.min((p.b[1]-header.offsetHeight-9)/Math.max(1,p.b[1]-p.top[1]),(w-p.b[0]-8)/Math.max(1,p.top[0]-p.b[0])),0,1)
+    const fraction=clamp(Math.min((p.b[1]-bar-9)/Math.max(1,p.b[1]-p.top[1]),(w-p.b[0]-8)/Math.max(1,p.top[0]-p.b[0])),0,1)
     placeMarker([lerp(p.b[0],p.top[0],fraction),lerp(p.b[1],p.top[1],fraction)+5])
     ctx.globalAlpha=1
   }
@@ -341,6 +342,9 @@
     const delta=goal-track.position
     track.position+=delta*(reduced.matches?1:Math.min(1,dt*14))
     if(Math.abs(delta)>.0005)settle=false
+    const chosen=track.hover?Math.round(track.position*(values.length-1)):track.feature
+    if(track.last===chosen && track.progress===f && track.night===night && track.hovered===track.hover && !track.hover)return
+    Object.assign(track,{last:chosen,progress:f,night,hovered:track.hover})
     const n=values.length
     ctx.clearRect(0,0,w,h)
     const step=w/(n+3)
@@ -360,15 +364,11 @@
   }
   function draw(time){
     frame=0
-    if(!active && !paused && !reduced.matches && scroll===0 && time-previous<30){
-      requestDraw()
-      return
-    }
     const dt=clamp((time-previous)/1000,.002,.03)
     previous=time
     settle=true
     drawHero(time,dt)
-    tracks.forEach(t=>drawTrack(t,dt,time))
+    if(scroll>0)tracks.forEach(t=>drawTrack(t,dt,time))
     if(!settle)requestDraw()
   }
   function requestDraw(){if(!frame)frame=requestAnimationFrame(draw)}
@@ -389,6 +389,7 @@
   function resize(){
     if(!plot.clientWidth || !plot.clientHeight)return
     scene=fit(plot)
+    measureHero()
     panes.forEach((p,i)=>{
       p.a=point(i+rotation%1,false)
       p.b=point(i+rotation%1,true)
@@ -475,7 +476,16 @@
   reduced.addEventListener('change',()=>{rotation=0;release()})
   mobile.addEventListener('change',()=>openMenu(false))
   new MutationObserver(requestDraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
-  document.fonts.ready.then(requestDraw)
+  function measureHero(){
+    if(!scene)return
+    const intro=$('.intro'),title=$('h1')
+    scene.bar=header.offsetHeight
+    scene.titleEnd=title.offsetTop+title.offsetHeight
+    scene.edge=intro.offsetLeft
+    scene.introY=intro.offsetTop
+    scene.floor=scene.introY+intro.offsetHeight
+  }
+  document.fonts.ready.then(()=>{measureHero();requestDraw()})
   resize()
   select(peak)
 })()

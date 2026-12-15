@@ -50,9 +50,8 @@ h1 span:last-child{margin-left:27vw}
 .btn:is(:hover,:focus-visible)::before{transform:scaleX(1)}
 .btn:hover{color:white}
 .intro .btn{margin-top:1em}
-.marker{position:absolute;display:flex;gap:.88em;align-items:center;font-size:clamp(13px,1.34vw,26px);font-weight:900;letter-spacing:-.04em;color:var(--iris);pointer-events:none;white-space:nowrap;transform:translateY(-50%)}
-.marker::before{content:"";position:absolute;right:calc(100% + 10px);width:var(--arm,5vw);height:1.5px;background:currentColor}
-.marker.flip::before{right:auto;left:calc(100% + 10px)}
+.hero .ring-shadow{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.marker{position:absolute;top:0;left:0;display:flex;gap:.88em;align-items:center;font-size:clamp(13px,1.34vw,26px);font-weight:900;letter-spacing:-.04em;color:var(--iris);pointer-events:none;white-space:nowrap;transform:translateY(-50%)}
 .marker.solid{background:var(--paper);padding:4px 8px;border-radius:4px}
 .block,footer{padding:clamp(70px,9vw,180px) var(--pad)}
 h2{font-size:clamp(50px,8.8vw,176px)}
