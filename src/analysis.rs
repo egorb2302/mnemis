@@ -369,13 +369,11 @@ fn process_pair(
     let mut pair_bytes = [0.0f64; 2];
     let mut contributors = [0usize; 2];
     let mut all_io = [true; 2];
-    let mut all_delta = true;
     let mut all_pairs_present = p.rows.len() == cur.rows.len();
     for (k, b) in &cur.rows {
         let Some(a) = prev_map.get(k) else {
             all_pairs_present = false;
             all_io = [false, false];
-            all_delta = false;
             continue;
         };
         if same_cpu && let Some(v) = cpu(**a, *b, cur.frame.cores) {
@@ -396,12 +394,10 @@ fn process_pair(
                     acc.io_us[i] += dt;
                 } else {
                     all_io[i] = false;
-                    all_delta = false;
                 }
             }
         } else {
             all_io = [false, false];
-            all_delta = false;
         }
         if pt && cover_dt > 0 && b.mem.is_some() && a.mem.is_some() {
             let acc = out.procs.entry(*k).or_default();
@@ -412,15 +408,15 @@ fn process_pair(
         if !cur_map.contains_key(k) {
             all_pairs_present = false;
             all_io = [false, false];
-            all_delta = false;
         }
     }
+    // Structural completeness is shared, while counter-delta validity stays per
+    // direction: a read reset must not hide a valid write pair (or vice versa).
     let base_complete = !p.frame.incomplete
         && !cur.frame.incomplete
         && p.unknown.is_empty()
         && cur.unknown.is_empty()
-        && all_pairs_present
-        && all_delta;
+        && all_pairs_present;
     let empty_complete = base_complete && cur.rows.is_empty() && p.rows.is_empty();
     for i in 0..2 {
         let complete = base_complete && all_io[i];
@@ -856,7 +852,7 @@ fn metric_row(
 
 fn presence_transitions(
     h: &crate::history::History,
-    s: Window,
+    _s: Window,
     e: Window,
 ) -> (BTreeSet<Key>, BTreeSet<Key>) {
     let mut appeared = BTreeSet::new();
@@ -868,10 +864,13 @@ fn presence_transitions(
     for idx in 1..ticks.len() {
         let cur = &ticks[idx];
         let prev = &ticks[idx - 1];
-        if cur.frame.start <= s.start || cur.frame.start > s.end {
-            continue;
-        }
-        if prev.frame.start > cur.frame.start {
+        // Right-endpoint readings belong to B: (B.start, B.end]. The previous tick
+        // may sit exactly on B.start, but a pair straddling the boundary from A does not.
+        if cur.frame.start <= e.start
+            || cur.frame.start > e.end
+            || prev.frame.start < e.start
+            || prev.frame.start > cur.frame.start
+        {
             continue;
         }
         let complete = !prev.frame.incomplete
@@ -893,7 +892,6 @@ fn presence_transitions(
             disappeared.insert(*k);
         }
     }
-    let _ = e;
     (appeared, disappeared)
 }
 
@@ -2303,6 +2301,35 @@ mod tests {
         let only_a = out1["onlyInA"].as_array().unwrap();
         assert!(only_a.iter().any(|o| o["key"] == "100-1"));
         assert!(only_a.iter().any(|o| o["key"] == "200-10"));
+        // The transition at the first pair of B (10 s -> 11 s) is positive evidence.
+        let appeared = obs
+            .iter()
+            .find(|o| o["kind"] == "appeared")
+            .expect("first B pair appearance must be reported");
+        assert_eq!(appeared["evidence"], "transition");
+        assert_eq!(appeared["count"], 2);
+        let appeared_keys: Vec<&str> = appeared["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["key"].as_str().unwrap())
+            .collect();
+        assert!(appeared_keys.contains(&"101-2"));
+        assert!(appeared_keys.contains(&"200-99"));
+        let disappeared = obs
+            .iter()
+            .find(|o| o["kind"] == "disappeared")
+            .expect("first B pair disappearance must be reported");
+        assert_eq!(disappeared["evidence"], "transition");
+        assert_eq!(disappeared["count"], 2);
+        let disappeared_keys: Vec<&str> = disappeared["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["key"].as_str().unwrap())
+            .collect();
+        assert!(disappeared_keys.contains(&"100-1"));
+        assert!(disappeared_keys.contains(&"200-10"));
         // Missing scans suppress transition claims.
         let mut unknown = History::new().unwrap();
         for i in 0..=20u64 {
@@ -2380,5 +2407,256 @@ mod tests {
         assert_eq!(retry["ok"], true, "{}", retry);
         assert_eq!(retry["windows"]["b"]["durationMs"], 7000);
         assert_eq!(retry["windows"]["a"]["durationMs"], 7000);
+    }
+
+    fn transition_frame(seq: u64, rows: Vec<Raw>) -> Frame {
+        let t = seq * S;
+        Frame {
+            seq,
+            start: t,
+            end: t + 100,
+            utc: 10 + seq * 10,
+            cores: 4,
+            system: Some([seq * 1000, 0, seq * 800]),
+            ram: Some([4096 << 20, 8 << 30, 50, 100]),
+            rows,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn wc03_transitions_use_incident_window_only() {
+        let mut h = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            let mut rows = vec![raw(1, 1, "base.exe", t, i * 400_000, 10, Some([0, 0]))];
+            if i >= 3 {
+                rows.push(raw(2, 2, "early.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            if i >= 13 {
+                rows.push(raw(3, 3, "late.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            if i <= 7 {
+                rows.push(raw(4, 4, "gone-a.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            if i <= 17 {
+                rows.push(raw(5, 5, "gone-b.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            h.push(transition_frame(i, rows), false);
+        }
+        let out = what_changed(&h.overview().unwrap(), 10, 20).unwrap();
+        assert_eq!(out["ok"], true, "{out}");
+        let obs = out["observations"].as_array().unwrap();
+        // A process that appeared at 3 s (A only) is not an incident transition.
+        let appeared: Vec<_> = obs.iter().filter(|o| o["kind"] == "appeared").collect();
+        assert_eq!(appeared.len(), 1, "{out}");
+        assert_eq!(appeared[0]["count"], 1, "{out}");
+        let keys: Vec<&str> = appeared[0]["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, vec!["3-3"], "only the 13 s appearance is in B");
+        // A process that disappeared at 8 s (A only) is not an incident transition.
+        let disappeared: Vec<_> = obs.iter().filter(|o| o["kind"] == "disappeared").collect();
+        assert_eq!(disappeared.len(), 1, "{out}");
+        assert_eq!(disappeared[0]["count"], 1, "{out}");
+        let keys: Vec<&str> = disappeared[0]["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, vec!["5-5"], "only the 18 s disappearance is in B");
+    }
+
+    #[test]
+    fn wc03_transitions_handle_boundary_and_pid_reuse() {
+        let mut h = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            let mut rows = vec![raw(1, 1, "base.exe", t, i * 400_000, 10, Some([0, 0]))];
+            if i <= 10 {
+                rows.push(raw(10, 10, "old.exe", t, i * 400_000, 10, Some([0, 0])));
+            } else {
+                rows.push(raw(11, 11, "new.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            if i <= 10 {
+                rows.push(raw(200, 10, "turn.exe", t, i * 400_000, 10, Some([0, 0])));
+            } else {
+                rows.push(raw(200, 99, "turn.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            // Right endpoint at B.start (tick 10) belongs to A, so the tick 9 -> 10
+            // transitions are not incident-window transitions.
+            if i < 10 {
+                rows.push(raw(
+                    12,
+                    12,
+                    "at-boundary.exe",
+                    t,
+                    i * 400_000,
+                    10,
+                    Some([0, 0]),
+                ));
+            }
+            if i >= 10 {
+                rows.push(raw(
+                    13,
+                    13,
+                    "from-boundary.exe",
+                    t,
+                    i * 400_000,
+                    10,
+                    Some([0, 0]),
+                ));
+            }
+            h.push(transition_frame(i, rows), false);
+        }
+        let out = what_changed(&h.overview().unwrap(), 10, 20).unwrap();
+        let obs = out["observations"].as_array().unwrap();
+        let keys_for = |kind: &str| -> Vec<String> {
+            obs.iter()
+                .find(|o| o["kind"] == kind)
+                .and_then(|o| o["instances"].as_array())
+                .map(|list| {
+                    list.iter()
+                        .map(|o| o["key"].as_str().unwrap().to_string())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let appeared = keys_for("appeared");
+        assert!(appeared.contains(&"11-11".into()), "{out}");
+        assert!(appeared.contains(&"200-99".into()), "{out}");
+        assert!(!appeared.contains(&"12-12".into()), "{out}");
+        assert!(!appeared.contains(&"13-13".into()), "{out}");
+        let disappeared = keys_for("disappeared");
+        assert!(disappeared.contains(&"10-10".into()), "{out}");
+        assert!(disappeared.contains(&"200-10".into()), "{out}");
+        assert!(!disappeared.contains(&"12-12".into()), "{out}");
+        assert!(!disappeared.contains(&"13-13".into()), "{out}");
+    }
+
+    #[test]
+    fn wc03_incomplete_scan_does_not_establish_transition() {
+        let mut h = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            let mut rows = vec![raw(1, 1, "base.exe", t, i * 400_000, 10, Some([0, 0]))];
+            // Appears on an incomplete scan and stays: no transition evidence.
+            if i >= 13 {
+                rows.push(raw(3, 3, "late.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            // Positive control: a clean appearance at 15 s must still be reported.
+            if i >= 15 {
+                rows.push(raw(6, 6, "clean.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            // Disappears across incomplete scans around the transition.
+            if i <= 16 {
+                rows.push(raw(4, 4, "gone.exe", t, i * 400_000, 10, Some([0, 0])));
+            }
+            // Positive control: a clean disappearance at 15 s.
+            if i <= 14 {
+                rows.push(raw(
+                    7,
+                    7,
+                    "clean-gone.exe",
+                    t,
+                    i * 400_000,
+                    10,
+                    Some([0, 0]),
+                ));
+            }
+            let mut f = transition_frame(i, rows);
+            if i == 13 || i == 17 || i == 18 {
+                f.incomplete = true;
+            }
+            h.push(f, false);
+        }
+        let out = what_changed(&h.overview().unwrap(), 10, 20).unwrap();
+        let obs = out["observations"].as_array().unwrap();
+        let keys = |kind: &str| -> Vec<String> {
+            obs.iter()
+                .find(|o| o["kind"] == kind)
+                .and_then(|o| o["instances"].as_array())
+                .map(|list| {
+                    list.iter()
+                        .map(|o| o["key"].as_str().unwrap().to_string())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        assert_eq!(keys("appeared"), vec!["6-6"], "{out}");
+        assert_eq!(keys("disappeared"), vec!["7-7"], "{out}");
+    }
+
+    #[test]
+    fn wc02_io_direction_coverage_and_delta_validity_are_independent() {
+        // Ten 1 s intervals: read counter decreases (invalid), write increases by 1 MiB/s.
+        let mut h = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            let read = (20 - i) << 20;
+            let write = i << 20;
+            h.push(
+                transition_frame(
+                    i,
+                    vec![raw(1, 1, "io.exe", t, i * 400_000, 10, Some([read, write]))],
+                ),
+                false,
+            );
+        }
+        let snap = h.overview().unwrap();
+        let window = |a: u64, b: u64| Window {
+            start: a * S,
+            end: b * S,
+        };
+        let whole = analyze_window(snap.view(), window(0, 10));
+        assert_eq!(whole.io_coverage(0, 10 * S), 0.0);
+        assert!((whole.io_coverage(1, 10 * S) - 100.0).abs() < 1e-9);
+        assert_eq!(whole.io_rate(0), None);
+        assert!((whole.io_rate(1).unwrap() - 1.0).abs() < 1e-9);
+        assert!((whole.procs[&(1, 1)].io_rate(1).unwrap() - 1.0).abs() < 1e-9);
+        assert_eq!(whole.procs[&(1, 1)].io_coverage(1, 10 * S), 100.0);
+
+        let out = compare_windows(&h, window(0, 10), window(10, 20));
+        let read = metric(&out, "read");
+        let write = metric(&out, "write");
+        assert_eq!(read["delta"], Value::Null);
+        assert_eq!(read["reason"], "coverage");
+        assert_eq!(read["coverageA"], 0.0);
+        assert_eq!(read["coverageB"], 0.0);
+        assert_eq!(write["coverageA"], 100.0);
+        assert_eq!(write["coverageB"], 100.0);
+        assert_eq!(write["delta"], json!(0.0));
+        assert_eq!(write["suppressed"], false);
+        assert_eq!(write["reason"], Value::Null);
+
+        // Reverse the directions: reads are valid 1 MiB/s, writes reset and are suppressed.
+        let mut reverse = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            let read = i << 20;
+            let write = (20 - i) << 20;
+            reverse.push(
+                transition_frame(
+                    i,
+                    vec![raw(1, 1, "io.exe", t, i * 400_000, 10, Some([read, write]))],
+                ),
+                false,
+            );
+        }
+        let out = compare_windows(&reverse, window(0, 10), window(10, 20));
+        let read = metric(&out, "read");
+        let write = metric(&out, "write");
+        assert_eq!(read["coverageA"], 100.0);
+        assert_eq!(read["coverageB"], 100.0);
+        assert_eq!(read["delta"], json!(0.0));
+        assert_eq!(read["suppressed"], false);
+        assert_eq!(write["delta"], Value::Null);
+        assert_eq!(write["reason"], "coverage");
+        assert_eq!(write["coverageA"], 0.0);
+        assert_eq!(write["coverageB"], 0.0);
     }
 }
