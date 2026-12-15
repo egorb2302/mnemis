@@ -13,6 +13,7 @@ What Changed? Local release candidate; not yet published.
 - Optional recovery C = `[E, E + D)` appears only when fully recorded in the frozen source with enough coverage and no intervening gap; “returned within 5 percentage points of baseline” appears only when CPU rose at least 10 points in B and `|C − A| ≤ 5`.
 - Selecting an observation jumps to its process row with a temporary filter override, opening historical range for disappeared processes. **Back** or Escape restores the original selection, zoom, filters, page and scroll. Opening analysis freezes the displayed live source while recorder sampling continues and never writes to the snapshot. Stale replies and range changes cancel/ignore older results; RU/EN, keyboard, reduced motion and disconnected states are covered by tests.
 - No storage, snapshot codec, settings, report v1 or legacy two-snapshot Compare contract changes.
+- Review fixes: appeared/disappeared transition evidence is limited to the During window B (right-endpoint enumeration in `(B.start, B.end]`, previous tick allowed exactly at the boundary) so baseline-only changes are not reported; read and write counter-delta validity is tracked per direction while structural completeness remains shared, so a read reset does not suppress a valid write comparison and vice versa. Cards still require a common valid I/O interval.
 
 ### Still open
 
