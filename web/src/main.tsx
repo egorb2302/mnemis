@@ -27,6 +27,7 @@ import {
   ChartNoAxesCombined,
   RefreshCcw,
   Image as ImageIcon,
+  Eye,
 } from "lucide-react";
 import "./main.css";
 import { fit, zoom, type Bounds } from "./window";
@@ -147,9 +148,21 @@ type Status = {
     missingRam: boolean;
     missingCpu: boolean;
     shortened: boolean;
+    watch?: {
+      enabled: boolean;
+      degraded: boolean;
+      saved: number;
+      suppressed: number;
+      pending: boolean;
+      last: string;
+      lastCode: string;
+      statuses?: Record<string, WatchRuleStatus>;
+    };
   };
   startup?: boolean | null;
   welcome?: boolean;
+  openWatch?: boolean;
+  session?: string;
   paused: boolean;
   frames: number;
   duration: number;
@@ -162,7 +175,13 @@ type Status = {
 };
 import { Editor } from "./Editor";
 type Item = {
-  auto?: { reasons: string; gap: boolean; kept: boolean };
+  auto?: {
+    reasons: string;
+    gap: boolean;
+    kept: boolean;
+    kind?: string;
+    watch?: WatchEvent[];
+  };
   note: string;
   id: string;
   title: string;
@@ -189,6 +208,14 @@ import { IncidentCard, type CardOptions } from "./IncidentCard";
 import { formatDuration, type CardProjection } from "./incidentCardLayout";
 import { WhatChangedPanel } from "./WhatChangedPanel";
 import type { WhatChangedObservation, WhatChangedResult } from "./whatChanged";
+import { WatchPanel } from "./WatchPanel";
+import {
+  emptyDraft,
+  type RuleDraft,
+  type WatchData,
+  type WatchEvent,
+  type WatchRuleStatus,
+} from "./watchUi";
 type Reply = {
   report?: Report;
   cancelled?: boolean;
@@ -196,6 +223,8 @@ type Reply = {
   pair?: Track[];
   card?: CardProjection;
   whatChanged?: WhatChangedResult;
+  watch?: WatchData;
+  watchEvents?: WatchEvent[];
   series?: Series;
   used?: number;
   page?: number;
@@ -386,12 +415,14 @@ function Timeline({
   hold,
   scale,
   lang = "en",
+  markers,
 }: {
   view: View;
   choose: (a: number, b: number) => void;
   hold: () => void;
   scale: (factor: number, pivot: number) => void;
   lang?: Lang;
+  markers?: WatchEvent[];
 }) {
   const t = (text: string, vars?: Record<string, string | number>) =>
     translate(lang, text, vars);
@@ -613,6 +644,29 @@ function Timeline({
             <em>{clock(sample, lang)}</em>
           </div>
         )}
+        {(markers ?? []).map((marker, i) => {
+          if (!p.length) return null;
+          const first = p[0].elapsed;
+          const last = p[n].elapsed;
+          const sec = marker.detectionOffsetMs / 1000;
+          if (last <= first || sec < first - 0.001 || sec > last + 0.001)
+            return null;
+          const left = Math.min(100, Math.max(0, (100 * (sec - first)) / (last - first)));
+          return (
+            <div
+              key={"watch-" + i}
+              className="watchMarker"
+              style={{ left: left + "%" }}
+              title={t("Watch · {time}", {
+                time: formatDuration(marker.detectionOffsetMs, lang),
+              })}
+            >
+              <span>
+                {t("Watch")} · {formatDuration(marker.detectionOffsetMs, lang)}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -636,6 +690,18 @@ function App() {
   const [whatChangedLoading, setWhatChangedLoading] = useState(false);
   const [whatChangedError, setWhatChangedError] = useState("");
   const [evidenceKey, setEvidenceKey] = useState<string>();
+  const [watchData, setWatchData] = useState<WatchData>();
+  const [watchLoading, setWatchLoading] = useState(false);
+  const [watchError, setWatchError] = useState("");
+  const [watchEvents, setWatchEvents] = useState<WatchEvent[]>([]);
+  const [watchJumpRange, setWatchJumpRange] = useState<string>();
+  const [watchPrefill, setWatchPrefill] = useState<{
+    id: number;
+    draft: RuleDraft;
+  }>();
+  const [watchObserved, setWatchObserved] = useState<
+    { key: string; label: string }[]
+  >([]);
   const whatChangedId = useRef(0);
   const whatChangedOpenRef = useRef(false);
   const whatSaved = useRef<
@@ -824,6 +890,28 @@ function App() {
         setWhatChangedResult(r.whatChanged);
         setWhatChangedLoading(false);
       }
+      if (r.watch) {
+        setWatchData(r.watch);
+        setWatchError("");
+      }
+      if (r.watchEvents) setWatchEvents(r.watchEvents);
+      if (r.status?.openWatch) navigate(2);
+      if (r.status?.health?.watch?.statuses) {
+        const statuses = r.status.health.watch.statuses;
+        const liveEnabled = r.status.health.watch.enabled;
+        setWatchData((previous) =>
+          previous
+            ? {
+                ...previous,
+                config: { ...previous.config, enabled: liveEnabled },
+                rules: previous.rules.map((rule) => ({
+                  ...rule,
+                  status: statuses[rule.id] ?? rule.status,
+                })),
+              }
+            : previous,
+        );
+      }
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
       if (
@@ -905,8 +993,12 @@ function App() {
         setWhatChangedError(text);
         setWhatChangedLoading(false);
       }
+      if (op.startsWith("watch")) {
+        setWatchError(text);
+      }
       return false;
     } finally {
+      if (op.startsWith("watch")) setWatchLoading(false);
       if (op === "inspect" && fields.selection === selection.current)
         setSelecting(false);
       if (op === "label") setSavingLabel(false);
@@ -952,13 +1044,32 @@ function App() {
     setPage(0);
     setFrozen(false);
     pinned.current = false;
+    setWatchEvents([]);
+    setWatchJumpRange(undefined);
     if (next === 1)
       void request("list", {
         search: libraryQuery.current,
         page: libraryPage.current,
       });
-    else void request(next === 0 ? "live" : "status");
+    else if (next === 2) {
+      setWatchLoading(true);
+      setWatchError("");
+      void request("watchList", {});
+    } else void request(next === 0 ? "live" : "status");
   }
+  useEffect(() => {
+    if (v && !item) {
+      setWatchObserved(
+        v.rows
+          .filter((r) => r.state === "visible")
+          .slice(0, 200)
+          .map((r) => ({
+            key: r.key,
+            label: r.name + " · PID " + r.pid,
+          })),
+      );
+    }
+  }, [v, item]);
   useEffect(() => {
     navigate(0);
     const timer = setInterval(() => {
@@ -1038,6 +1149,81 @@ function App() {
       hold();
       fetchRows(text);
     }
+  }
+  async function watchOperation(op: string, fields: Op = {}) {
+    while (busy.current) await new Promise((resolve) => setTimeout(resolve, 50));
+    setWatchLoading(true);
+    setWatchError("");
+    return await request(op, fields);
+  }
+  function jumpWatchEvent(ev: WatchEvent) {
+    if (!v || ev.jumpFrom == null || ev.jumpTo == null) return;
+    hold();
+    setSelecting(true);
+    setWatchJumpRange(
+      formatDuration(ev.jumpStartMs ?? 0, lang) +
+        "–" +
+        formatDuration(ev.jumpEndMs ?? 0, lang),
+    );
+    void request("inspect", {
+      ...fixed,
+      window: [v.timeline[0], v.timeline.at(-1)!],
+      from: ev.jumpFrom,
+      to: ev.jumpTo,
+      page: 0,
+      search: filter,
+      selection: ++selection.current,
+    });
+  }
+  function openWatchSnapshot(ev: WatchEvent) {
+    if (!ev.snapshotId) return;
+    const stub: Item = {
+      id: ev.snapshotId,
+      title: ev.title || ev.ruleTitle || "Watch",
+      time: ev.time || "",
+      from: 0,
+      to: 0,
+      bytes: 0,
+      gaps: 0,
+      note: "",
+      auto: {
+        reasons: "",
+        gap: false,
+        kept: false,
+        kind: "watch",
+        watch: [ev],
+      },
+    };
+    void open(stub);
+  }
+  function watchFromRow(row: Row) {
+    const base = emptyDraft(s?.session || "");
+    const titleChar = [...row.name].slice(0, 64).join("").trim() || "Watch rule";
+    const draft: RuleDraft = !item
+      ? {
+          ...base,
+          title: titleChar,
+          targetKind: "instance",
+          targetName: row.key,
+          targetSession: s?.session || "",
+          scope: "instance",
+          condition: "cpu",
+          threshold: 85,
+          durationS: 10,
+        }
+      : {
+          ...base,
+          title: titleChar,
+          targetKind: "basename",
+          targetName: row.name,
+          scope: "instance",
+          condition: "cpu",
+          threshold: 85,
+          durationS: 10,
+        };
+    setWatchPrefill({ id: Date.now(), draft });
+    setDetail(undefined);
+    navigate(2);
   }
   async function open(x: Item) {
     if (busy.current) {
@@ -1327,6 +1513,7 @@ function App() {
             {[
               ["History", Activity],
               ["Saved", Archive],
+              ["Watchlist", Eye],
               ["Settings", Settings2],
             ].map(([label, Icon], i) => (
               <button
@@ -1367,7 +1554,7 @@ function App() {
         )}
         {s?.health && s.configuredKey !== s.key && (
           <div className="error">
-            {t("The shortcut is unavailable. Save from the tray or choose another combination.")}<button onClick={() => navigate(2)}>{t("Settings")}</button>
+            {t("The shortcut is unavailable. Save from the tray or choose another combination.")}<button onClick={() => navigate(3)}>{t("Settings")}</button>
           </div>
         )}
         {!item &&
@@ -1530,6 +1717,35 @@ function App() {
                 </button>
               </div>
             )}
+            {!!watchEvents.length && item && !demo && (
+              <div className="watchBanner">
+                <div>
+                  <strong>{t("Watch")}</strong> · {watchEvents[0].ruleTitle} ·{" "}
+                  {t("marker at {time}", {
+                    time: formatDuration(watchEvents[0].detectionOffsetMs, lang),
+                  })}
+                  {watchEvents[0].shortened && " · " + t("short context")}
+                  {watchEvents[0].coalesced && " · " + t("coalesced")}
+                  {watchEvents[0].interrupted && " · " + t("interrupted")}
+                  {watchEvents[0].truncated && " · " + t("truncated")}
+                </div>
+                <div className="spacer" />
+                {watchEvents[0].jumpFrom != null &&
+                  watchEvents[0].jumpTo != null && (
+                    <button
+                      disabled={selecting}
+                      onClick={() => jumpWatchEvent(watchEvents[0])}
+                    >
+                      {t("Jump to watch event")}
+                    </button>
+                  )}
+                {watchJumpRange && (
+                  <button disabled={selecting} onClick={openWhatChanged}>
+                    {t("What changed? · {range}", { range: watchJumpRange })}
+                  </button>
+                )}
+              </div>
+            )}
             {whatChangedOpen && (
               <WhatChangedPanel
                 result={whatChanged}
@@ -1658,6 +1874,7 @@ function App() {
                     hold={hold}
                     scale={scale}
                     lang={lang}
+                    markers={watchEvents}
                     choose={(a, b) => fetchRows(filter, 0, a, b)}
                   />
                   <div className="tools">
@@ -2057,7 +2274,17 @@ function App() {
                       <strong title={x.title}>{x.title}</strong>
                       {x.auto && (
                         <small>
-                          {x.auto.reasons}
+                          {x.auto.kind === "watch"
+                            ? t("Watch · {time}", {
+                                time: formatDuration(
+                                  x.auto.watch?.[0]?.detectionOffsetMs ?? 0,
+                                  lang,
+                                ),
+                              }) +
+                              (x.auto.watch?.[0]?.ruleTitle
+                                ? " · " + x.auto.watch[0].ruleTitle
+                                : "")
+                            : x.auto.reasons}
                           {x.auto.gap ? " · " + t("interrupted") : ""}
                           {x.auto.kept ? " · " + t("kept") : ""}
                         </small>
@@ -2098,7 +2325,22 @@ function App() {
             </section>
           </>
         )}
-        {tab === 2 && s && (
+        {tab === 2 && (
+          <WatchPanel
+            data={watchData}
+            loading={watchLoading}
+            error={watchError}
+            session={s?.session || ""}
+            paused={!!s?.paused}
+            lang={lang}
+            observed={watchObserved}
+            prefill={watchPrefill}
+            onPrefillConsumed={() => setWatchPrefill(undefined)}
+            onOp={watchOperation}
+            onOpenSnapshot={openWatchSnapshot}
+          />
+        )}
+        {tab === 3 && s && (
           <>
             <div className="bar">
               <h1>{t("Settings")}</h1>
@@ -2449,6 +2691,14 @@ function App() {
                   >
                     {detail.manual ? t("Change label") : t("Label run")}
                   </button>
+                  {!demo && (
+                    <button
+                      disabled={savingLabel || selecting}
+                      onClick={() => watchFromRow(detail)}
+                    >
+                      {item ? t("Watch executable…") : t("Watch instance…")}
+                    </button>
+                  )}
                   {detail.manual && (
                     <button
                       disabled={savingLabel || selecting}

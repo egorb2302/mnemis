@@ -104,3 +104,18 @@ Remove-Item Env:MNEMIS_PROFILE_SECONDS
 ## Что ещё проверить
 
 Реальная длительная запись после заполнения кольца, внешние замеры трея и открытого окна, фактическое замедление сборок, сон и возобновление. Отдельно нужны сравнения с WinMon, OpenEnd и Process Explorer, труд на разметку и время ответа человека через 15–60 с после события. Windows 11 исключена из этого прогона.
+
+## Process Watch synthetic engine overhead (0.5.0)
+
+Measured on 15 December 2026 on the same Windows 10 Pro x64 machine with a release build (`cargo test --release --test profile profile_watch_overhead -- --ignored --nocapture`). This is a **simulated** deterministic comparison of the per-tick detector only: synthetic 1 Hz ticks, 150 or 500 processes, memory rules with thresholds never reached so no capture is triggered; it excludes Windows sampling, SQLite workers and UI. State limit per rule is 256 instances; zero captures and no polling/gaps in the engine.
+
+| Processes | Rules (Watch on) | Engine step median / p95 / max |
+| --- | --- | --- |
+| 150 | 0 (off) | 0 ns / 100 ns / 6.9 µs |
+| 150 | 5 | 164.7 µs / 217.8 µs / 268.1 µs |
+| 150 | 20 | 212.8 µs / 278.6 µs / 297.2 µs |
+| 500 | 0 (off) | 0 ns / 100 ns / 0.3 µs |
+| 500 | 5 | 515.3 µs / 714.6 µs / 1.11 ms |
+| 500 | 20 | 564.4 µs / 770.7 µs / 0.83 ms |
+
+The earlier unindexed run showed up to 1.37 ms p95 at 20 rules/500 processes; after indexing matching names and parent edges once per tick it dropped to 0.77 ms p95. The real-time controlled-load overhead comparison on 150/500 processes with 0/5/20 rules (sampling latency, gaps, CPU, private memory, handles, queue depth) against the 0.3.0 release baseline remains an open human/load-harness check and is not claimed here.

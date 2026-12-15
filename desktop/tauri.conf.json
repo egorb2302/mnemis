@@ -1,6 +1,6 @@
 {
   "productName": "Mnemis",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "identifier": "app.mnemis.desktop",
   "build": { "frontendDist": "../web/dist" },
   "app": {

@@ -1,5 +1,24 @@
 # Mnemis release notes
 
+## 0.5.0
+
+Process Watch. Local release candidate; not yet published.
+
+### Process Watch
+
+- New **Watchlist** tab in the desktop window and tray shortcut **Watchlist…**. Global Process Watch opt-in is separate from machine-level Automatic captures, default off on fresh install and upgrade, requires recording consent, and continues in the tray with the window closed. Creating or enabling a rule never starts recording.
+- Rules are validated in Rust on read and write (max 20 including disabled, title 1–64 trimmed chars, exact executable basename or current-session instance key, scope instance/aggregate/tree, condition CPU % of whole machine / private memory MiB / observed write MiB/s / observed disappearance, strict thresholds, duration 1–60 s, before 0–60 s default 30, after 0–30 s default 10, cooldown 5–1440 min default 5, explicit notification preference). Presets for browser group memory 6144 MiB/15 s, game instance CPU 85%/10 s, build root+descendants 4096 MiB/10 s, sustained writes 50 MiB/s/10 s, and observed disappearance are editable and disabled until explicitly enabled; thresholds are examples.
+- Rule lifecycle supports create, edit with optimistic revision, enable/disable, duplicate as disabled, delete with confirmation, event history, and link to surviving snapshots. Session-bound instance rules become inactive after recorder restart and require explicit rebinding.
+- Pure per-tick detector: activation fence from consent/resume/global enable/rule enable or edit/current uninterrupted segment; strict `>` thresholds with real monotonic duration (CPU/write require valid adjacent pairs, memory point starts timer at first qualifying observation); group memory sums at the same tick, nested tree matches counted once, complete contributor coverage required; disappearance requires a prior verified observation and two adjacent complete scans without the original key (unknown/incomplete/pause/sleep/gap reset evidence), last seen/first missing/detection recorded, reused PID is a separate instance, never observed never triggers.
+- At threshold duration emit once per episode; re-arm only after five uninterrupted seconds at or below threshold; per-rule cooldown and shared automatic quotas (6/hour with 5-minute pause, 20 unkept, 128 MiB, 7 days) apply; machine automatic capture has priority on a same-tick conflict; codes LIMIT/QUEUE_FULL/STORE_FULL/WRITE_ERROR plus CANCELLED/CONFIG_CHANGED/MACHINE_PRIORITY/INCOMPATIBLE_WINDOW/HISTORY_EVICTED/STATE_LIMIT. One bounded pending capture coalesces rules at the same sample or open tail without extending the first deadline or gaining earlier context than a newer fence; shortened/coalesced/interrupted/truncated contexts are marked.
+- Watch captures freeze with no legacy marker and a separate local event offset from the first visible frame; guard/out-of-window ticks and unreferenced cards are stripped. New additive SQLite tables `watch_config`, `watch_rule`, `watch_event` with cascade on incident deletion and additive `automatic.kind` column keep `user_version=1`; watch snapshot, automatic record and event rows commit in one transaction. `clear_snapshots`/reset clears rules, event rows and disables global watch; uninstall with data removal deletes the same database. Older readers ignore the additive tables/column and show a generic automatic snapshot.
+- Watchlist shows state (paused, disabled, waiting for target, collecting, triggered, saving, saved, cooling down, insufficient data, suppressed, inactive), reason, last evaluation/next eligible/onset, and event history with flags. Process Watch tray/status is generic; optional local Windows notification is off by default, sent only after durable commit and never contains process or rule names.
+- History and Saved show a distinct **Watch** marker with actual relative detection time; Jump to watch event selects a bounded region around detection with an explicit range for What Changed?. The first watch marker is used as the local comparison anchor for the existing two-snapshot Compare “From marker” option when available. Anonymous report v1 omits watch marks/rule details/names; Incident Cards remain anonymous by default. All three features from 0.3.1, 0.4.0 and 0.5.0 work in this tip.
+
+### Still open
+
+- Real controlled-load watch overhead run and human UI/installer checks on Windows 11/second PC remain open. Signing certificate not purchased. Human pilot remains 0 of 5.
+
 ## 0.4.0
 
 What Changed? Local release candidate; not yet published.

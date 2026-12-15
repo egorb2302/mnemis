@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -30,9 +30,10 @@ try {
   let language = "en";
   const health = {
     automatic: { enabled: false, saved: 0, pending: 0, suppressed: 0, last: "", lastCode: "" },
-    version: "0.3.0", seconds: 120, buffer: 1048576, queueBytes: 0, private: 2500000,
+    version: "0.5.0", seconds: 120, buffer: 1048576, queueBytes: 0, private: 2500000,
     evicted: 0, gaps: 0, jumps: 0, unidentified: 0, incomplete: 0,
     stale: false, missingRam: false, missingCpu: false, shortened: false,
+    watch: { enabled: false, degraded: false, saved: 0, suppressed: 0, pending: false, last: "", lastCode: "", statuses: {} },
   };
   const items = [
     {
@@ -61,12 +62,77 @@ try {
       })),
     },
   ];
+  let watchEnabled = false;
+  let watchRevision = 0;
+  let watchRules = [];
+  let watchEvents = [];
+  let watchId = 1;
+  const presets = [
+    ["browser-memory", "Browser group memory", "basename", "msedge.exe", "tree", "memory", 6144, 15],
+    ["game-cpu", "Chosen game instance CPU", "instance", "", "instance", "cpu", 85, 10],
+    ["build-tree-memory", "Build root and descendants memory", "basename", "msbuild.exe", "tree", "memory", 4096, 10],
+    ["sustained-writes", "Sustained writes", "basename", "msedge.exe", "instance", "write", 50, 10],
+    ["disappearance", "Observed disappearance", "instance", "", "instance", "disappear", null, 1],
+  ].map(([key, title, targetKind, targetName, scope, condition, threshold, durationS]) => ({
+    key,
+    title,
+    requiresTarget: targetKind === "instance",
+    draft: {
+      title, enabled: false, targetKind, targetName, targetSession: "",
+      scope, condition, threshold, durationS, beforeS: 30, afterS: 10,
+      cooldownMin: 5, notify: false,
+    },
+  }));
+  const session = "0123456789abcdef0123456789abcdef";
+  const watchEvent = (rule) => ({
+    ruleId: rule.id, ruleRevision: rule.revision, ruleTitle: rule.title,
+    metric: rule.condition, scope: rule.scope, threshold: rule.threshold,
+    value: rule.condition === "memory" ? 7100 : 50,
+    onsetOffsetMs: 1000, detectionOffsetMs: 12000,
+    shortened: false, coalesced: false, interrupted: false, truncated: false,
+    snapshotId: "saved1", ordinal: 0, time: "2026-12-15 10:12:00", title: "Project build",
+    jumpFrom: 8, jumpTo: 13, jumpStartMs: 8000, jumpEndMs: 13000,
+  });
+  function watchPayload() {
+    const statuses = {};
+    const rules = watchRules.map((rule) => {
+      const status = !watchEnabled
+        ? { state: "paused", reason: "GLOBAL_OFF", lastEvaluationAgoMs: 1000 }
+        : !rule.enabled
+          ? { state: "disabled", reason: "DISABLED" }
+          : { state: "waiting", reason: "WAIT_TARGET", lastEvaluationAgoMs: 1000 };
+      statuses[rule.id] = status;
+      return { ...rule, status };
+    });
+    health.watch = {
+      enabled: watchEnabled, degraded: false, saved: watchEvents.length ? 1 : 0,
+      suppressed: 0, pending: false, last: "", lastCode: "", statuses,
+    };
+    return {
+      degraded: false,
+      config: { enabled: watchEnabled, revision: watchRevision },
+      rules, presets, events: watchEvents, session,
+    };
+  }
+  const watchView = {
+    instant: false, sort: "contribution", tree: false, hits: 0,
+    diagnostics: { frames: 21, ram: 21, commit: 21, io: 20, partialIo: 0, incomplete: 0, unidentified: 0, sessionErrors: 0, cpuSeconds: 20 },
+    groups: [], timeline: Array.from({ length: 21 }, (_, i) => i),
+    points: Array.from({ length: 21 }, (_, i) => ({
+      elapsed: i, seq: i, time: 1797310000 + i, offset: 0,
+      cpu: i >= 8 && i < 13 ? 90 : 20, free: 6 * 2 ** 30, total: 16 * 2 ** 30,
+      io: 1, commit: 50, partial: false, gap: false,
+    })),
+    rows: [], count: 0, from: 0, to: 20, duration: 20, average: 35, coverage: 100,
+    gaps: 0, revision: "r1",
+  };
   await page.exposeFunction("bridge", async (_op, { payload }) => {
     const op = payload.op;
+    watchPayload();
     const status = {
       welcome: false, paused: false, frames: 120, duration: 120, key: 8,
       configuredKey: 8, failed: false, queued: 0, completed: 2, startup: false,
-      language, health,
+      language, health, openWatch: false, session: "0123456789abcdef0123456789abcdef",
     };
     if (op === "status") return { status };
     if (op === "language") {
@@ -77,6 +143,79 @@ try {
     if (op === "compare") return { status, pair: tracks };
     if (op === "startup") { status.startup = !!payload.enabled; return { status }; }
     if (op === "automatic") { health.automatic.enabled = !!payload.enabled; return { status }; }
+    const watchReply = () => ({ status, watch: watchPayload() });
+    if (op === "watchList") return watchReply();
+    if (op === "watchConfig") {
+      if (payload.expectedRevision !== watchRevision)
+        return { status, code: "STALE_VIEW", error: "Watch configuration changed. Refresh the list" };
+      watchEnabled = !!payload.enabled;
+      watchRevision++;
+      return watchReply();
+    }
+    if (op === "watchCreate") {
+      const rule = {
+        id: String(watchId++).padStart(32, "0"), revision: 1, version: 1,
+        ...payload.draft,
+      };
+      watchRules.push(rule);
+      return watchReply();
+    }
+    if (op === "watchUpdate") {
+      const rule = watchRules.find((r) => r.id === payload.id);
+      if (!rule || rule.revision !== payload.revision)
+        return { status, code: "STALE_VIEW", error: "Watch rule changed or deleted. Refresh the list" };
+      Object.assign(rule, payload.draft, { revision: rule.revision + 1 });
+      return watchReply();
+    }
+    if (op === "watchEnable") {
+      const rule = watchRules.find((r) => r.id === payload.id);
+      if (!rule || rule.revision !== payload.revision)
+        return { status, code: "STALE_VIEW", error: "Watch rule changed or deleted. Refresh the list" };
+      rule.enabled = !!payload.enabled;
+      rule.revision++;
+      if (rule.enabled && !watchEvents.some((e) => e.ruleId === rule.id)) {
+        watchEvents.push(watchEvent(rule));
+      }
+      return watchReply();
+    }
+    if (op === "watchDuplicate") {
+      const source = watchRules.find((r) => r.id === payload.id);
+      if (!source) return { status, code: "STALE_VIEW", error: "Watch rule changed or deleted. Refresh the list" };
+      watchRules.push({
+        ...source, id: String(watchId++).padStart(32, "0"), revision: 1,
+        enabled: false, title: ("Copy of " + source.title).slice(0, 64),
+      });
+      return watchReply();
+    }
+    if (op === "watchDelete") {
+      watchRules = watchRules.filter((r) => !(r.id === payload.id && r.revision === payload.revision));
+      return watchReply();
+    }
+    if (op === "open") {
+      return { status, view: { ...watchView, revision: "r1" }, watchEvents: watchEvents.length ? watchEvents : [] };
+    }
+    if (op === "inspect") {
+      return {
+        status,
+        view: {
+          ...watchView,
+          from: payload.from ?? 0,
+          to: payload.to ?? 20,
+          duration: Math.max(0, (payload.to ?? 20) - (payload.from ?? 0)),
+        },
+      };
+    }
+    if (op === "whatChanged") {
+      return {
+        status,
+        whatChanged: {
+          ok: false, reason: "too_short", minimumMs: 3000,
+          selection: { from: payload.from ?? 0, to: payload.to ?? 0, startMs: 0, endMs: 5000, durationMs: 5000, singlePoint: false },
+          baseline: { status: "ok", availableMs: 8000, requiredMs: 5000 },
+          metrics: [], observations: [],
+        },
+      };
+    }
     if (op === "live") {
       return {
         status,
@@ -110,6 +249,60 @@ try {
   await page.getByRole("button", { name: "Compare · 2/2" }).click();
   await page.getByText("Comparison A and B").waitFor();
   await page.screenshot({ path: join(out, "audit-compare.png") });
+  // Watchlist: presets disabled, explicit enables, rule lifecycle, event jump.
+  await page.getByRole("button", { name: "Watchlist", exact: true }).click();
+  const wp = page.locator("section.watchPanel");
+  await wp.getByText("Presets · editable and disabled until enabled").waitFor();
+  assert.equal(await wp.locator(".watchPreset").count(), 5);
+  await wp.locator(".watchPreset").first().click();
+  await wp.getByText("Review preset").waitFor();
+  assert.equal(await wp.getByLabel("Enable this rule (explicit activation)").isChecked(), false);
+  assert.ok((await wp.locator(".watchPreview p").innerText()).includes("6,144 MiB"));
+  await wp.getByRole("button", { name: "Save rule", exact: true }).click();
+  await wp.locator(".watchRule").first().waitFor();
+  assert.equal(await wp.locator(".watchRule").count(), 1);
+  assert.ok((await wp.locator(".watchRule .watchState").first().innerText()).match(/Paused/i));
+  await wp.getByLabel("Enable Process Watch").check();
+  await page.waitForFunction(() => document.querySelector(".watchPanel .watchRule .watchState")?.textContent?.match(/Disabled/i));
+  await wp.locator(".watchRule").first().getByRole("button", { name: "Enable", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".watchPanel .watchRule .watchState")?.textContent?.match(/Paused|Disabled/i));
+  await page.screenshot({ path: join(out, "audit-watchlist.png") });
+  await wp.locator(".watchEventsForRule summary").first().click();
+  await wp.getByRole("button", { name: "Open snapshot", exact: true }).first().click();
+  const banner = page.locator(".watchBanner");
+  await banner.waitFor();
+  assert.ok((await banner.innerText()).includes("Watch"));
+  assert.ok((await banner.innerText()).includes("12 s"));
+  assert.ok(await page.locator(".watchMarker").first().isVisible());
+  await banner.getByRole("button", { name: "Jump to watch event", exact: true }).click();
+  const wcButton = banner.getByRole("button", { name: /What changed\? ·/ });
+  await wcButton.waitFor();
+  await wcButton.click();
+  await page.locator("section.whatChanged").getByText(/Choose a range of at least 3 s/).waitFor();
+  await page.locator("section.whatChanged").getByRole("button", { name: "Back", exact: true }).click();
+  await page.locator("section.whatChanged").waitFor({ state: "detached" });
+  // Back to Watchlist: edit, duplicate as disabled, delete with confirmation.
+  await page.getByRole("button", { name: "Watchlist", exact: true }).click();
+  await wp.locator(".watchRule").first().waitFor();
+  await wp.locator(".watchRule").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await wp.getByText(/Edit rule ·/).waitFor();
+  await wp.getByLabel("Title").fill("Edited browser watch");
+  await wp.getByRole("button", { name: "Save changes", exact: true }).click();
+  await wp.locator(".watchRule strong", { hasText: "Edited browser watch" }).waitFor();
+  await wp.locator(".watchRule").first().getByRole("button", { name: "Duplicate as disabled", exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".watchPanel .watchRule").length === 2);
+  await wp.locator(".watchRule").last().getByRole("button", { name: "Delete", exact: true }).click();
+  await wp.getByRole("alertdialog").waitFor();
+  await wp.getByRole("button", { name: "Delete rule", exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".watchPanel .watchRule").length === 1);
+  for (const width of [1180, 960, 850, 640, 480]) {
+    await page.setViewportSize({ width, height: 760 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert.ok(overflow <= 2, `watchlist overflow ${overflow} at ${width}`);
+  }
+  await page.setViewportSize({ width: 1180, height: 780 });
   // Settings screen
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByText("Mnemis diagnostics").waitFor();
@@ -151,3 +344,4 @@ try {
 } finally {
   await browser.close();
 }
+
