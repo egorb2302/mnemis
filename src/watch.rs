@@ -1929,14 +1929,15 @@ impl Runner {
                     }
                 }
             })?;
-        let initial_cooldowns = if cfg.degraded {
-            Vec::new()
-        } else {
-            Library::open(&dir)
-                .and_then(|db| db.watch_state_with_cooldowns(crate::win::utc()))
-                .map(|(_, _, _, cooldowns)| cooldowns)
-                .unwrap_or_default()
-        };
+        let initial_cooldowns =
+            if cfg.degraded || !dir.join("history.sqlite3").try_exists().unwrap_or(false) {
+                Vec::new()
+            } else {
+                Library::open(&dir)
+                    .and_then(|db| db.watch_state_with_cooldowns(crate::win::utc()))
+                    .map(|(_, _, _, cooldowns)| cooldowns)
+                    .unwrap_or_default()
+            };
         let mut engine = Engine::new(session);
         if cfg.degraded {
             engine.degraded = true;
