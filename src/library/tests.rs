@@ -434,6 +434,302 @@ fn watch_config_rules_validation_limits_and_version_defaults_off() -> Result<()>
     Ok(())
 }
 
+fn watch_event_for(rule: &Rule) -> EventRow {
+    EventRow {
+        rule_id: rule.id.clone(),
+        rule_revision: rule.revision,
+        rule_title: rule.title.clone(),
+        metric: rule.condition.clone(),
+        scope: rule.scope.clone(),
+        threshold: rule.threshold,
+        value: Some(70.0),
+        onset_offset_us: Some(3_000_000),
+        detection_offset_us: 5_000_000,
+        last_seen_offset_us: None,
+        first_missing_offset_us: None,
+        shortened: false,
+        coalesced: false,
+        interrupted: false,
+        truncated: false,
+        target_name: Some(rule.target_name.clone()),
+        target_key: None,
+        notify: rule.notify,
+    }
+}
+
+#[test]
+fn watch_save_validates_state_inside_transaction_before_quota_and_insert() -> Result<()> {
+    let t = Temp::new();
+    let mut db = Library::open(&t.0)?;
+    let draft = RuleDraft {
+        title: "Guarded".into(),
+        enabled: true,
+        target_kind: "basename".into(),
+        target_name: "task.exe".into(),
+        target_session: String::new(),
+        scope: "instance".into(),
+        condition: "cpu".into(),
+        threshold: Some(50),
+        duration_s: 5,
+        before_s: 30,
+        after_s: 10,
+        cooldown_min: 5,
+        notify: false,
+    };
+    let rule = db.create_watch_rule(&draft)?;
+    let snap = fixture().view().overview()?;
+    let mut event = watch_event_for(&rule);
+    // Global opt-in off: rejected before any quota or snapshot write.
+    let err = db
+        .save_watch(
+            &snap,
+            "Watch · Guarded",
+            std::slice::from_ref(&event),
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    assert!(db.list()?.is_empty());
+    let stamps: u64 = db
+        .db
+        .query_row("SELECT count(*) FROM auto_rate", [], |r| natural(r, 0))?;
+    assert_eq!(stamps, 0);
+    // Global enabled, rule disabled: rejected, still no quota consumption.
+    let rev = db.set_watch_config(true, 0)?;
+    let disabled = db.set_watch_rule_enabled(&rule.id, rule.revision, false)?;
+    let err = db
+        .save_watch(
+            &snap,
+            "Watch · Guarded",
+            std::slice::from_ref(&event),
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    assert!(db.list()?.is_empty());
+    let stamps: u64 = db
+        .db
+        .query_row("SELECT count(*) FROM auto_rate", [], |r| natural(r, 0))?;
+    assert_eq!(stamps, 0);
+    // Enabled again with a newer revision makes the old revision stale.
+    let enabled = db.set_watch_rule_enabled(&rule.id, disabled.revision, true)?;
+    let err = db
+        .save_watch(
+            &snap,
+            "Watch · Guarded",
+            std::slice::from_ref(&event),
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    event.rule_revision = enabled.revision;
+    // An edited rule must not accept the old revision either.
+    let edited = db.update_watch_rule(
+        &rule.id,
+        enabled.revision,
+        &RuleDraft {
+            title: "Guarded edit".into(),
+            ..draft.clone()
+        },
+    )?;
+    let err = db
+        .save_watch(
+            &snap,
+            "Watch · Guarded",
+            std::slice::from_ref(&event),
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    event.rule_revision = edited.revision;
+    // Full shared automatic quota does not turn a stale/cancelled job into LIMIT.
+    db.db.execute(
+        "INSERT INTO auto_rate VALUES (?1)",
+        [i64::try_from(crate::win::utc())?],
+    )?;
+    let err = db
+        .save_watch_checked(
+            &snap,
+            "Watch · Guarded",
+            std::slice::from_ref(&event),
+            false,
+            Some((7, &std::sync::atomic::AtomicU64::new(8))),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    assert!(db.list()?.is_empty());
+    let stamps: u64 = db
+        .db
+        .query_row("SELECT count(*) FROM auto_rate", [], |r| natural(r, 0))?;
+    assert_eq!(stamps, 1, "quota row must be untouched by a cancelled job");
+    // Matching generation/state succeeds after clearing the simulated rate limit.
+    db.db.execute("DELETE FROM auto_rate", [])?;
+    let current = std::sync::atomic::AtomicU64::new(7);
+    let saved = db.save_watch_checked(
+        &snap,
+        "Watch · Guarded",
+        std::slice::from_ref(&event),
+        false,
+        Some((7, &current)),
+    )?;
+    assert_eq!(db.auto_kind(&saved.id)?, Some("watch".into()));
+    // A deleted rule rejects even with a matching generation token.
+    let mut snap2 = fixture().view().overview()?;
+    snap2.id = 4242;
+    db.delete_watch_rule(&edited.id, edited.revision)?;
+    let current = std::sync::atomic::AtomicU64::new(7);
+    let err = db
+        .save_watch_checked(
+            &snap2,
+            "Watch · Deleted rule",
+            std::slice::from_ref(&event),
+            false,
+            Some((7, &current)),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    // Global opt-out rejects even when a rule row exists and is unchanged.
+    let rule2 = db.create_watch_rule(&RuleDraft {
+        title: "Second".into(),
+        ..draft.clone()
+    })?;
+    let event2 = watch_event_for(&rule2);
+    db.set_watch_config(false, rev)?;
+    let mut snap3 = fixture().view().overview()?;
+    snap3.id = 4243;
+    let err = db
+        .save_watch(&snap3, "Watch · Off", std::slice::from_ref(&event2), false)
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("WATCH_CANCELLED"), "{err}");
+    let db_after = Library::open(&t.0)?;
+    assert_eq!(db_after.list()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn watch_cooldown_persists_remaining_and_loads_after_restart() -> Result<()> {
+    const S: u64 = 1_000_000;
+    let t = Temp::new();
+    let mut db = Library::open(&t.0)?;
+    let draft = RuleDraft {
+        title: "Long cooldown".into(),
+        enabled: true,
+        target_kind: "basename".into(),
+        target_name: "task.exe".into(),
+        target_session: String::new(),
+        scope: "instance".into(),
+        condition: "cpu".into(),
+        threshold: Some(50),
+        duration_s: 5,
+        before_s: 30,
+        after_s: 10,
+        cooldown_min: 60,
+        notify: false,
+    };
+    let rule = db.create_watch_rule(&draft)?;
+    db.set_watch_config(true, 0)?;
+    let snap = fixture().view().overview()?;
+    let event = watch_event_for(&rule);
+    db.save_watch(
+        &snap,
+        "Watch · Long cooldown",
+        std::slice::from_ref(&event),
+        false,
+    )?;
+    let stored: (u64, u64) = db.db.query_row(
+        "SELECT cooldown_until,last_detection FROM watch_rule WHERE id=?1",
+        [&rule.id],
+        |r| Ok((natural(r, 0)?, natural(r, 1)?)),
+    )?;
+    let now = crate::win::utc();
+    assert!(stored.0 >= now + 59 * 60 * 10_000_000, "deadline persisted");
+    let (_, _, rules, cooldowns) = db.watch_state_with_cooldowns(now)?;
+    assert_eq!(rules.len(), 1);
+    let remaining = cooldowns
+        .iter()
+        .find(|(id, _)| id == &rule.id)
+        .map(|(_, v)| *v)
+        .expect("persisted cooldown is loaded");
+    assert!(
+        remaining > 59 * 60 * S,
+        "about 60 minutes remain: {remaining}"
+    );
+    assert!(
+        remaining <= 60 * 60 * S,
+        "not longer than configured: {remaining}"
+    );
+    // Simulate a recorder restart six minutes later: the shared five-minute
+    // automatic limit has expired, while the 60-minute rule cooldown still has 54 min.
+    let six_minutes = 6 * 60 * 10_000_000u64;
+    db.db.execute(
+        "UPDATE watch_rule SET cooldown_until=cooldown_until-?1 WHERE id=?2",
+        params![i64::try_from(six_minutes)?, &rule.id],
+    )?;
+    db.db.execute(
+        "INSERT INTO auto_rate VALUES (?1)",
+        [i64::try_from(now.saturating_sub(six_minutes))?],
+    )?;
+    let (_, _, _, cooldowns) = db.watch_state_with_cooldowns(now)?;
+    let remaining = cooldowns
+        .iter()
+        .find(|(id, _)| id == &rule.id)
+        .map(|(_, v)| *v)
+        .expect("cooldown still active at minute 6");
+    let fifty_four = 54 * 60 * S;
+    assert!(
+        remaining <= fifty_four && remaining > fifty_four - 5 * S,
+        "about 54 minutes remain at minute 6: {remaining}"
+    );
+    // Expired persisted deadlines are not loaded.
+    db.db.execute(
+        "UPDATE watch_rule SET cooldown_until=?1 WHERE id=?2",
+        params![i64::try_from(now.saturating_sub(1))?, &rule.id],
+    )?;
+    let (_, _, _, expired) = db.watch_state_with_cooldowns(now)?;
+    assert!(expired.iter().all(|(id, _)| id != &rule.id));
+    // Edits and enable toggles clear the persisted deadline consistently.
+    db.db.execute(
+        "UPDATE watch_rule SET cooldown_until=?1 WHERE id=?2",
+        params![i64::try_from(now + 10 * 60 * 10_000_000)?, &rule.id],
+    )?;
+    let edited = db.update_watch_rule(
+        &rule.id,
+        rule.revision,
+        &RuleDraft {
+            title: "Edited cooldown".into(),
+            ..draft.clone()
+        },
+    )?;
+    let until: u64 = db.db.query_row(
+        "SELECT cooldown_until FROM watch_rule WHERE id=?1",
+        [&rule.id],
+        |r| natural(r, 0),
+    )?;
+    assert_eq!(until, 0);
+    let (_, _, _, after_edit) = db.watch_state_with_cooldowns(now)?;
+    assert!(after_edit.iter().all(|(id, _)| id != &rule.id));
+    db.db.execute(
+        "UPDATE watch_rule SET cooldown_until=?1 WHERE id=?2",
+        params![i64::try_from(now + 10 * 60 * 10_000_000)?, &rule.id],
+    )?;
+    let toggled = db.set_watch_rule_enabled(&rule.id, edited.revision, false)?;
+    let until: u64 = db.db.query_row(
+        "SELECT cooldown_until FROM watch_rule WHERE id=?1",
+        [&rule.id],
+        |r| natural(r, 0),
+    )?;
+    assert_eq!(until, 0);
+    db.set_watch_rule_enabled(&rule.id, toggled.revision, true)?;
+    Ok(())
+}
+
 #[test]
 fn watch_save_events_share_quota_cascade_and_reset() -> Result<()> {
     let t = Temp::new();
@@ -454,6 +750,7 @@ fn watch_save_events_share_quota_cascade_and_reset() -> Result<()> {
         notify: true,
     };
     let rule = db.create_watch_rule(&draft)?;
+    db.set_watch_config(true, 0)?;
     let snap = fixture().view().overview()?;
     assert!(snap.marker().is_none());
     let events = vec![EventRow {

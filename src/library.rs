@@ -8,13 +8,16 @@ use crate::{
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashSet,
     io,
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
 };
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub type LoadedWatchState = (bool, u64, Vec<Rule>, Vec<(String, u64)>);
 const QUOTA: u64 = 512 << 20;
 const CHUNK: usize = 64 << 10;
 const CORRUPT: &str = "Snapshot integrity check failed";
@@ -103,6 +106,43 @@ fn reserve_auto(db: &Connection, now: u64, bytes: u64, quota: u64) -> Result<()>
         expired |= i >= 19 || size > quota || now.saturating_sub(at) >= 7 * 86400 * sec;
         if expired {
             db.execute("DELETE FROM incident WHERE id=?1", [id])?;
+        }
+    }
+    Ok(())
+}
+fn validate_watch_transaction(
+    tx: &Connection,
+    events: &[EventRow],
+    generation: Option<(u64, &AtomicU64)>,
+) -> Result<()> {
+    let enabled: i64 = tx.query_row("SELECT enabled FROM watch_config WHERE id=1", [], |r| {
+        r.get(0)
+    })?;
+    if enabled == 0 {
+        return Err("WATCH_CANCELLED · Process Watch is off".into());
+    }
+    if let Some((expected, current)) = generation
+        && current.load(Ordering::SeqCst) != expected
+    {
+        return Err("WATCH_CANCELLED · Watch configuration changed".into());
+    }
+    let mut checked = HashSet::new();
+    for e in events {
+        if !checked.insert(e.rule_id.as_str()) {
+            continue;
+        }
+        let rule: Option<(i64, u64)> = tx
+            .query_row(
+                "SELECT enabled,revision FROM watch_rule WHERE id=?1",
+                [&e.rule_id],
+                |r| Ok((r.get(0)?, natural(r, 1)?)),
+            )
+            .optional()?;
+        match rule {
+            Some((enabled, revision)) if enabled != 0 && revision == e.rule_revision => {}
+            _ => {
+                return Err("WATCH_CANCELLED · Watch rule is no longer active".into());
+            }
         }
     }
     Ok(())
@@ -297,7 +337,7 @@ _=>return Err(VERSION.into())}
         Ok(())
     }
     pub fn save(&mut self, s: &Snapshot, title: &str) -> Result<Receipt> {
-        self.store_with(s, title, available, QUOTA, None, &[], false)
+        self.store_with(s, title, available, QUOTA, None, &[], false, None)
     }
     pub fn save_auto(&mut self, s: &Snapshot, reasons: u8) -> Result<Receipt> {
         self.store_with(
@@ -308,6 +348,7 @@ _=>return Err(VERSION.into())}
             Some((reasons, "machine")),
             &[],
             false,
+            None,
         )
     }
     pub fn save_watch(
@@ -316,6 +357,18 @@ _=>return Err(VERSION.into())}
         title: &str,
         events: &[EventRow],
         interrupted: bool,
+    ) -> Result<Receipt> {
+        self.save_watch_checked(s, title, events, interrupted, None)
+    }
+    /// Worker-entry variant: validates the persisted watch state and the in-memory
+    /// configuration generation inside the write transaction, before quota or inserts.
+    pub fn save_watch_checked(
+        &mut self,
+        s: &Snapshot,
+        title: &str,
+        events: &[EventRow],
+        interrupted: bool,
+        generation: Option<(u64, &AtomicU64)>,
     ) -> Result<Receipt> {
         if events.is_empty() || events.len() > 128 {
             return Err("Watch event list is empty or too large".into());
@@ -343,6 +396,7 @@ _=>return Err(VERSION.into())}
             Some((0, "watch")),
             events,
             interrupted,
+            generation,
         )
     }
     pub fn auto_kind(&self, id: &str) -> Result<Option<String>> {
@@ -420,6 +474,28 @@ _=>return Err(VERSION.into())}
     pub fn watch_state(&self) -> Result<(bool, u64, Vec<Rule>)> {
         let (enabled, revision) = self.watch_config()?;
         Ok((enabled, revision, self.watch_rules()?))
+    }
+    /// Persisted watch state plus remaining per-rule cooldowns converted from the
+    /// stored UTC deadline onto the caller's process clock (microseconds).
+    pub fn watch_state_with_cooldowns(&self, now_utc: u64) -> Result<LoadedWatchState> {
+        let (enabled, revision) = self.watch_config()?;
+        let rules = self.watch_rules()?;
+        let mut stmt = self.db.prepare(
+            "SELECT id,cooldown_until FROM watch_rule WHERE cooldown_until>?1 ORDER BY id",
+        )?;
+        let rows = stmt
+            .query_map([i64::try_from(now_utc)?], |r| {
+                Ok((r.get::<_, String>(0)?, natural(r, 1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let cooldowns = rows
+            .into_iter()
+            .filter_map(|(id, until)| {
+                let remaining_ticks = until.saturating_sub(now_utc);
+                (remaining_ticks > 0).then(|| (id, remaining_ticks.saturating_add(9) / 10))
+            })
+            .collect();
+        Ok((enabled, revision, rules, cooldowns))
     }
     fn insert_rule(&mut self, draft: &RuleDraft) -> Result<Rule> {
         validate_rule_fields(draft).map_err(|e| e.to_string())?;
@@ -596,30 +672,38 @@ _=>return Err(VERSION.into())}
         self.insert_rule(&draft)
     }
     pub fn watch_events(&self, id: &str) -> Result<Vec<EventRow>> {
+        Ok(self
+            .watch_events_with_ordinal(id)?
+            .into_iter()
+            .map(|(_, event)| event)
+            .collect())
+    }
+    pub fn watch_events_with_ordinal(&self, id: &str) -> Result<Vec<(u64, EventRow)>> {
         let mut stmt = self.db.prepare(
-            "SELECT rule_id,rule_revision,rule_title,metric,scope,threshold,value,onset_offset_us,detection_offset_us,last_seen_offset_us,first_missing_offset_us,shortened,coalesced,interrupted,truncated,target_name,target_key,notify FROM watch_event WHERE snapshot_id=?1 ORDER BY ordinal",
+            "SELECT ordinal,rule_id,rule_revision,rule_title,metric,scope,threshold,value,onset_offset_us,detection_offset_us,last_seen_offset_us,first_missing_offset_us,shortened,coalesced,interrupted,truncated,target_name,target_key,notify FROM watch_event WHERE snapshot_id=?1 ORDER BY ordinal",
         )?;
         let rows = stmt
             .query_map([id], |r| {
                 Ok((
-                    r.get::<_, String>(0)?,
-                    natural(r, 1)?,
-                    r.get::<_, String>(2)?,
+                    natural(r, 0)?,
+                    r.get::<_, String>(1)?,
+                    natural(r, 2)?,
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
-                    r.get::<_, Option<i64>>(5)?,
-                    r.get::<_, Option<f64>>(6)?,
-                    optional_natural(r, 7)?,
-                    natural(r, 8)?,
-                    optional_natural(r, 9)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, Option<i64>>(6)?,
+                    r.get::<_, Option<f64>>(7)?,
+                    optional_natural(r, 8)?,
+                    natural(r, 9)?,
                     optional_natural(r, 10)?,
-                    r.get::<_, i64>(11)? != 0,
+                    optional_natural(r, 11)?,
                     r.get::<_, i64>(12)? != 0,
                     r.get::<_, i64>(13)? != 0,
                     r.get::<_, i64>(14)? != 0,
-                    r.get::<_, Option<String>>(15)?,
+                    r.get::<_, i64>(15)? != 0,
                     r.get::<_, Option<String>>(16)?,
-                    r.get::<_, i64>(17)? != 0,
+                    r.get::<_, Option<String>>(17)?,
+                    r.get::<_, i64>(18)? != 0,
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -627,6 +711,7 @@ _=>return Err(VERSION.into())}
             .into_iter()
             .map(
                 |(
+                    ordinal,
                     rule_id,
                     rule_revision,
                     rule_title,
@@ -645,25 +730,30 @@ _=>return Err(VERSION.into())}
                     target_name,
                     target_key,
                     notify,
-                )| EventRow {
-                    rule_id,
-                    rule_revision,
-                    rule_title,
-                    metric,
-                    scope,
-                    threshold: threshold.and_then(|v| u64::try_from(v).ok()),
-                    value,
-                    onset_offset_us: onset,
-                    detection_offset_us: detection,
-                    last_seen_offset_us: last_seen,
-                    first_missing_offset_us: first_missing,
-                    shortened,
-                    coalesced,
-                    interrupted,
-                    truncated,
-                    target_name,
-                    target_key,
-                    notify,
+                )| {
+                    (
+                        ordinal,
+                        EventRow {
+                            rule_id,
+                            rule_revision,
+                            rule_title,
+                            metric,
+                            scope,
+                            threshold: threshold.and_then(|v| u64::try_from(v).ok()),
+                            value,
+                            onset_offset_us: onset,
+                            detection_offset_us: detection,
+                            last_seen_offset_us: last_seen,
+                            first_missing_offset_us: first_missing,
+                            shortened,
+                            coalesced,
+                            interrupted,
+                            truncated,
+                            target_name,
+                            target_key,
+                            notify,
+                        },
+                    )
                 },
             )
             .collect())
@@ -749,6 +839,7 @@ _=>return Err(VERSION.into())}
             auto.map(|reasons| (reasons, "machine")),
             &[],
             false,
+            None,
         )
     }
     #[allow(clippy::too_many_arguments)]
@@ -761,6 +852,7 @@ _=>return Err(VERSION.into())}
         auto: Option<(u8, &str)>,
         watch_events: &[EventRow],
         interrupted: bool,
+        watch_generation: Option<(u64, &AtomicU64)>,
     ) -> Result<Receipt> {
         let title = title.trim();
         if title.is_empty() || title.chars().count() > 120 || title.chars().any(char::is_control) {
@@ -777,6 +869,9 @@ _=>return Err(VERSION.into())}
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if auto.is_some_and(|(_, kind)| kind == "watch") {
+            validate_watch_transaction(&tx, watch_events, watch_generation)?;
+        }
         let used = if auto.is_some() { 0 } else { manual_size(&tx)? };
         let prior: Option<Vec<u8>> = tx
             .query_row("SELECT digest FROM incident WHERE id=?1", [&id], |r| {

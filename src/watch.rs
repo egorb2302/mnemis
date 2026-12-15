@@ -508,8 +508,18 @@ impl Engine {
         }
     }
     pub fn configure(&mut self, cfg: Config, now_us: u64) {
+        self.configure_loaded(cfg, now_us, &[]);
+    }
+    /// Applies a configuration snapshot. `cooldowns` carries remaining persisted
+    /// cooldowns (rule id -> microseconds) so restarts convert the UTC deadline onto
+    /// this process's monotonic clock; edits/new revisions use only that persisted state.
+    pub fn configure_loaded(&mut self, cfg: Config, now_us: u64, cooldowns: &[(String, u64)]) {
         self.degraded = cfg.degraded;
         self.config_generation = self.config_generation.wrapping_add(1);
+        let loaded: HashMap<&str, u64> = cooldowns
+            .iter()
+            .map(|(id, remaining)| (id.as_str(), *remaining))
+            .collect();
         let was_enabled = self.global_enabled;
         if self.pending.is_some() {
             self.suppress_pending(if !cfg.enabled && was_enabled {
@@ -535,16 +545,26 @@ impl Engine {
         let mut rules: Vec<Rule> = cfg.rules;
         rules.sort_by(|a, b| a.id.cmp(&b.id));
         for rule in rules {
+            let loaded_deadline = loaded
+                .get(rule.id.as_str())
+                .map(|remaining| now_us.saturating_add(*remaining))
+                .unwrap_or(0);
             let mut state = if let Some(previous) = old.remove(&rule.id) {
-                if previous.rule == rule
-                    && rule.enabled == previous.rule.enabled
-                    && was_enabled == cfg.enabled
-                {
+                let same_rule = previous.rule == rule && previous.rule.enabled == rule.enabled;
+                if same_rule && was_enabled == cfg.enabled {
                     previous
                 } else {
+                    let cooldown_until_us = if same_rule {
+                        // Global enable toggling preserves the active in-memory deadline.
+                        previous.cooldown_until_us
+                    } else {
+                        // Rule edits/enables reset the persisted cooldown; a new revision
+                        // uses only what the database still reports as remaining.
+                        loaded_deadline
+                    };
                     let mut fresh = RuleState {
                         fence_us: now_us,
-                        cooldown_until_us: previous.cooldown_until_us,
+                        cooldown_until_us,
                         units: HashMap::new(),
                         status: RuleStatus {
                             state: "disabled".into(),
@@ -564,7 +584,7 @@ impl Engine {
             } else {
                 RuleState {
                     fence_us: now_us,
-                    cooldown_until_us: 0,
+                    cooldown_until_us: loaded_deadline,
                     units: HashMap::new(),
                     status: RuleStatus {
                         state: "disabled".into(),
@@ -770,8 +790,8 @@ impl Engine {
                 .fence_us
                 .max(self.global_fence_us)
                 .max(self.segment_start_us);
-            if rule.condition == "disappear" {
-                self.eval_disappear(h, cur_tick, &cur_index, ri, fence, &mut candidates);
+            let retired = if rule.condition == "disappear" {
+                self.eval_disappear(h, cur_tick, &cur_index, ri, fence, &mut candidates)
             } else {
                 self.eval_numeric(
                     h,
@@ -783,8 +803,12 @@ impl Engine {
                     fence,
                     &mut candidates,
                 );
-            }
+                Vec::new()
+            };
             self.update_rule_status(ri, cur.frame.start);
+            for key in retired {
+                self.rules[ri].units.remove(&Some(key));
+            }
         }
         // Process deterministic triggers in rule id order (rules are sorted by id).
         candidates.sort_by(|a, b| {
@@ -1236,7 +1260,7 @@ impl Engine {
         ri: usize,
         fence: u64,
         candidates: &mut Vec<PendingEvent>,
-    ) {
+    ) -> Vec<Key> {
         let rule = self.rules[ri].rule.clone();
         let now = cur.frame.start;
         let complete = !cur.frame.incomplete && cur.unknown.is_empty();
@@ -1277,6 +1301,7 @@ impl Engine {
         let keys: Vec<Key> = self.rules[ri].units.keys().filter_map(|k| *k).collect();
         let target_key = parse_key(&rule.target_name).ok();
         let mut cooldown_until = self.rules[ri].cooldown_until_us;
+        let mut retired = Vec::new();
         for k in keys {
             if rule.target_kind == "instance" && Some(k) != target_key {
                 continue;
@@ -1322,6 +1347,7 @@ impl Engine {
                 if unit.missing_count >= 2 && !unit.emitted && !unit.suppressed_episode {
                     let detection = now;
                     let last_seen = unit.last_seen_us.unwrap_or(now);
+                    retired.push(k);
                     if cooldown_until > detection {
                         unit.emitted = true;
                         unit.suppressed_episode = true;
@@ -1377,6 +1403,7 @@ impl Engine {
             }
         }
         self.rules[ri].cooldown_until_us = cooldown_until;
+        retired
     }
 
     fn queue_event(&mut self, cur: &crate::history::Tick, mut event: PendingEvent) {
@@ -1778,6 +1805,11 @@ struct WorkerStatus {
     last_code: String,
 }
 
+#[cfg(test)]
+type BeforeDbHook = dyn Fn() + Send + Sync;
+#[cfg(test)]
+type BeforeDbSlot = Arc<Mutex<Option<Arc<BeforeDbHook>>>>;
+
 pub struct Runner {
     pub engine: Engine,
     tx: Option<mpsc::SyncSender<Job>>,
@@ -1786,6 +1818,8 @@ pub struct Runner {
     outcomes: Arc<Mutex<VecDeque<Outcome>>>,
     generation: Arc<AtomicU64>,
     dir: PathBuf,
+    #[cfg(test)]
+    before_db: BeforeDbSlot,
 }
 impl Runner {
     pub fn new(dir: PathBuf, session: String, cfg: Config, now_us: u64) -> io::Result<Self> {
@@ -1793,6 +1827,10 @@ impl Runner {
         let status = Arc::new(Mutex::new(WorkerStatus::default()));
         let outcomes = Arc::new(Mutex::new(VecDeque::new()));
         let generation = Arc::new(AtomicU64::new(0));
+        #[cfg(test)]
+        let before_db: BeforeDbSlot = Arc::new(Mutex::new(None));
+        #[cfg(test)]
+        let worker_before_db = before_db.clone();
         let worker_status = status.clone();
         let worker_outcomes = outcomes.clone();
         let worker_generation = generation.clone();
@@ -1829,8 +1867,21 @@ impl Runner {
                                 });
                                 continue;
                             }
+                            #[cfg(test)]
+                            {
+                                let hook = worker_before_db.lock().unwrap().clone();
+                                if let Some(hook) = hook {
+                                    hook();
+                                }
+                            }
                             let result = Library::open(&worker_dir).and_then(|mut db| {
-                                db.save_watch(&snapshot, &title, &events, interrupted)
+                                db.save_watch_checked(
+                                    &snapshot,
+                                    &title,
+                                    &events,
+                                    interrupted,
+                                    Some((job_generation, worker_generation.as_ref())),
+                                )
                             });
                             let mut st = worker_status.lock().unwrap();
                             st.pending = st.pending.saturating_sub(1);
@@ -1849,7 +1900,10 @@ impl Runner {
                                 }
                                 Err(e) => {
                                     let message = e.to_string();
-                                    let code = if message.contains("Automatic snapshot limit") {
+                                    let cancelled = message.starts_with("WATCH_CANCELLED");
+                                    let code = if cancelled {
+                                        "CANCELLED"
+                                    } else if message.contains("Automatic snapshot limit") {
                                         "LIMIT"
                                     } else if message.contains("Library limit")
                                         || message.contains("Queue is full")
@@ -1875,11 +1929,19 @@ impl Runner {
                     }
                 }
             })?;
+        let initial_cooldowns = if cfg.degraded {
+            Vec::new()
+        } else {
+            Library::open(&dir)
+                .and_then(|db| db.watch_state_with_cooldowns(crate::win::utc()))
+                .map(|(_, _, _, cooldowns)| cooldowns)
+                .unwrap_or_default()
+        };
         let mut engine = Engine::new(session);
         if cfg.degraded {
             engine.degraded = true;
         } else {
-            engine.configure(cfg, now_us);
+            engine.configure_loaded(cfg, now_us, &initial_cooldowns);
         }
         generation.store(engine.config_generation, Ordering::SeqCst);
         Ok(Self {
@@ -1890,9 +1952,18 @@ impl Runner {
             outcomes,
             generation,
             dir,
+            #[cfg(test)]
+            before_db,
         })
     }
+    #[cfg(test)]
+    pub(crate) fn set_before_db_hook(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self.before_db.lock().unwrap() = Some(Arc::new(hook));
+    }
     pub fn configure(&mut self, cfg: Config, now_us: u64) {
+        self.configure_loaded(cfg, now_us, &[]);
+    }
+    pub fn configure_loaded(&mut self, cfg: Config, now_us: u64, cooldowns: &[(String, u64)]) {
         if cfg.degraded {
             self.engine.degraded = true;
             self.generation.fetch_add(1, Ordering::SeqCst);
@@ -1907,7 +1978,7 @@ impl Runner {
                 );
             }
         } else {
-            self.engine.configure(cfg, now_us);
+            self.engine.configure_loaded(cfg, now_us, cooldowns);
             self.generation
                 .store(self.engine.config_generation, Ordering::SeqCst);
         }
@@ -2129,6 +2200,7 @@ pub fn freeze_watch_snapshot(h: &History, capture: &Capture) -> io::Result<Snaps
 mod tests {
     use super::*;
     use crate::win::{Counters, Frame, Raw};
+    use rusqlite::params;
 
     fn rid(n: u32) -> String {
         format!("{:032x}", n)
@@ -2213,15 +2285,26 @@ mod tests {
     }
 
     fn tick(h: &mut History, seq: u64, rows: Vec<Raw>, incomplete: bool, boundary: bool) {
-        let t = seq * S;
+        tick_at(h, seq, seq, rows, incomplete, boundary);
+    }
+
+    fn tick_at(
+        h: &mut History,
+        seq: u64,
+        at_s: u64,
+        rows: Vec<Raw>,
+        incomplete: bool,
+        boundary: bool,
+    ) {
+        let t = at_s * S;
         h.push(
             Frame {
                 seq,
                 start: t,
                 end: t + 100,
-                utc: 10_000_000 + seq * 10_000_000,
+                utc: 10_000_000 + at_s * 10_000_000,
                 cores: 4,
-                system: Some([seq * 1_000_000, 0, seq * 800_000]),
+                system: Some([at_s * 1_000_000, 0, at_s * 800_000]),
                 ram: Some([4 << 30, 8 << 30, 50, 100]),
                 rows,
                 incomplete,
@@ -2665,6 +2748,563 @@ mod tests {
     }
 
     #[test]
+    fn pw04_disappearance_retires_completed_keys_and_churns_beyond_limit() {
+        let r = rule(
+            1,
+            "basename",
+            "churn.exe",
+            "",
+            "instance",
+            "disappear",
+            None,
+            1,
+            30,
+            10,
+            5,
+        );
+        let mut h = History::new().unwrap();
+        let mut engine = engine_with(vec![r.clone()], 0);
+        let mut captures = vec![];
+        let rows: Vec<Raw> = (1..=256u32)
+            .map(|pid| {
+                proc_row(
+                    pid,
+                    pid as u64,
+                    0,
+                    "churn.exe",
+                    0,
+                    0,
+                    Some(10),
+                    Some([0, 0]),
+                )
+            })
+            .collect();
+        tick(&mut h, 0, rows, false, false);
+        captures.extend(engine.step(&h));
+        for i in 1..=12u64 {
+            tick(&mut h, i, vec![], false, false);
+            captures.extend(engine.step(&h));
+            if i == 2 {
+                assert!(
+                    engine.rules[0].units.is_empty(),
+                    "confirmed exits retire all completed keys including cooldown-suppressed ones"
+                );
+            }
+        }
+        assert_eq!(captures.len(), 1);
+        assert_eq!(captures[0].events[0].trigger_us, 2 * S);
+        assert_eq!(captures[0].events[0].metric, "disappear");
+        // The cooldown expires at 302 s. A new key present at 310 s and missing at
+        // 311 and 312 must be captured at 312, not hidden behind a full state map.
+        for i in 13..=309u64 {
+            tick(&mut h, i, vec![], false, false);
+            captures.extend(engine.step(&h));
+        }
+        tick(
+            &mut h,
+            310,
+            vec![proc_row(
+                999,
+                999,
+                0,
+                "churn.exe",
+                310 * S,
+                0,
+                Some(10),
+                Some([0, 0]),
+            )],
+            false,
+            false,
+        );
+        captures.extend(engine.step(&h));
+        for i in 311..=322u64 {
+            tick(&mut h, i, vec![], false, false);
+            captures.extend(engine.step(&h));
+        }
+        assert_eq!(
+            captures.len(),
+            2,
+            "new episode after cooldown must be captured"
+        );
+        assert_eq!(captures[1].events[0].trigger_us, 312 * S);
+        assert_eq!(captures[1].events[0].target_key.as_deref(), Some("999-999"));
+        assert!(engine.rules[0].units.is_empty());
+
+        // Sequential churn through 300 distinct keys never exhausts the 256-slot map.
+        let mut churn = History::new().unwrap();
+        let mut engine = engine_with(vec![r], 0);
+        let mut seq = 0u64;
+        let mut total_captures = 0usize;
+        for round in 0..300u32 {
+            let pid = 10_000 + round;
+            let at = seq;
+            tick(
+                &mut churn,
+                seq,
+                vec![proc_row(
+                    pid,
+                    pid as u64,
+                    0,
+                    "churn.exe",
+                    at * S,
+                    0,
+                    Some(10),
+                    Some([0, 0]),
+                )],
+                false,
+                false,
+            );
+            total_captures += engine.step(&churn).len();
+            seq += 1;
+            for _ in 0..2 {
+                tick(&mut churn, seq, vec![], false, false);
+                total_captures += engine.step(&churn).len();
+                seq += 1;
+            }
+            assert!(
+                engine.rules[0].units.is_empty(),
+                "round {round} key must be retired after confirmed absence"
+            );
+        }
+        assert!(total_captures >= 1);
+    }
+
+    #[test]
+    fn pw02_restart_restores_cooldown_expires_and_edit_clears() {
+        let dir = std::env::temp_dir().join(format!(
+            "mnemis-watch-cooldown-{:032x}",
+            crate::win::uuid().unwrap()
+        ));
+        let draft = RuleDraft {
+            title: "Long memory".into(),
+            enabled: true,
+            target_kind: "basename".into(),
+            target_name: "game.exe".into(),
+            target_session: String::new(),
+            scope: "instance".into(),
+            condition: "memory".into(),
+            threshold: Some(50),
+            duration_s: 5,
+            before_s: 0,
+            after_s: 0,
+            cooldown_min: 60,
+            notify: false,
+        };
+        let mut db = Library::open(&dir).unwrap();
+        db.set_watch_config(true, 0).unwrap();
+        let stored = db.create_watch_rule(&draft).unwrap();
+        // Persist a real cooldown through the normal save path.
+        let mut sh = History::new().unwrap();
+        tick(
+            &mut sh,
+            0,
+            vec![proc_row(
+                10,
+                5,
+                0,
+                "game.exe",
+                0,
+                0,
+                Some(200),
+                Some([0, 0]),
+            )],
+            false,
+            false,
+        );
+        let snap = sh.overview().unwrap();
+        let event = EventRow {
+            rule_id: stored.id.clone(),
+            rule_revision: stored.revision,
+            rule_title: stored.title.clone(),
+            metric: "memory".into(),
+            scope: "instance".into(),
+            threshold: Some(50),
+            value: Some(70.0),
+            onset_offset_us: Some(0),
+            detection_offset_us: 1_000_000,
+            last_seen_offset_us: None,
+            first_missing_offset_us: None,
+            shortened: false,
+            coalesced: false,
+            interrupted: false,
+            truncated: false,
+            target_name: Some("game.exe".into()),
+            target_key: None,
+            notify: false,
+        };
+        db.save_watch(&snap, "Watch · Long memory", &[event], false)
+            .unwrap();
+        // Simulate restart at minute 6: move the persisted deadline and shared
+        // five-minute auto-rate stamp six minutes into the past.
+        let six_minutes = 6 * 60 * 10_000_000u64;
+        {
+            let conn = rusqlite::Connection::open(dir.join("history.sqlite3")).unwrap();
+            conn.execute(
+                "UPDATE watch_rule SET cooldown_until=cooldown_until-?1 WHERE id=?2",
+                params![i64::try_from(six_minutes).unwrap(), &stored.id],
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE auto_rate SET stamp=stamp-?1",
+                [i64::try_from(six_minutes).unwrap()],
+            )
+            .unwrap();
+        }
+        let (enabled, _, rules, cooldowns) =
+            db.watch_state_with_cooldowns(crate::win::utc()).unwrap();
+        assert!(enabled);
+        assert!(!cooldowns.is_empty());
+        let mut runner = Runner::new(dir.clone(), session(), Config::default(), 0).unwrap();
+        runner.configure_loaded(
+            Config {
+                enabled,
+                rules: rules.clone(),
+                degraded: false,
+            },
+            0,
+            &cooldowns,
+        );
+        let mut h = History::new().unwrap();
+        for i in 0..=5u64 {
+            tick(
+                &mut h,
+                i,
+                vec![proc_row(
+                    10,
+                    5,
+                    0,
+                    "game.exe",
+                    i * S,
+                    0,
+                    Some(200),
+                    Some([0, 0]),
+                )],
+                false,
+                false,
+            );
+            runner.observe(&h, false);
+        }
+        // Rule cooldown suppresses the episode even though the shared five-minute
+        // limit has expired; no pending job/outcome and no new snapshot.
+        assert!(runner.engine.pending.is_none());
+        assert!(
+            runner
+                .engine
+                .statuses(5 * S)
+                .to_string()
+                .contains("COOLDOWN"),
+            "{}",
+            runner.engine.statuses(5 * S)
+        );
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        assert!(runner.poll_outcomes(5 * S).is_empty());
+        assert_eq!(db.list().unwrap().len(), 1);
+        // After the persisted deadline expires (and low rearm), a fresh episode saves.
+        for i in 6..=11u64 {
+            tick(
+                &mut h,
+                i,
+                vec![proc_row(
+                    10,
+                    5,
+                    0,
+                    "game.exe",
+                    i * S,
+                    0,
+                    Some(10),
+                    Some([0, 0]),
+                )],
+                false,
+                false,
+            );
+            runner.observe(&h, false);
+        }
+        for (seq, at) in (12u64..).zip(3300..=3305u64) {
+            tick_at(
+                &mut h,
+                seq,
+                at,
+                vec![proc_row(
+                    10,
+                    5,
+                    0,
+                    "game.exe",
+                    at * S,
+                    0,
+                    Some(200),
+                    Some([0, 0]),
+                )],
+                false,
+                false,
+            );
+            runner.observe(&h, false);
+        }
+        let start = std::time::Instant::now();
+        let mut outcomes = vec![];
+        while outcomes.is_empty() && start.elapsed() < std::time::Duration::from_secs(3) {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            outcomes.extend(runner.poll_outcomes(3305 * S));
+        }
+        assert_eq!(outcomes.len(), 1, "expired cooldown allows a new save");
+        assert_eq!(outcomes[0].code, "SAVED");
+        assert!(!outcomes[0].notify);
+        assert_eq!(db.list().unwrap().len(), 2);
+        drop(runner);
+        // Editing the rule clears the persisted cooldown and the in-memory deadline
+        // on the next configure, so a new revision can trigger immediately.
+        let edited = db
+            .update_watch_rule(
+                &stored.id,
+                stored.revision,
+                &RuleDraft {
+                    title: "Edited long memory".into(),
+                    ..draft.clone()
+                },
+            )
+            .unwrap();
+        assert!(edited.revision > stored.revision);
+        let (enabled, _, rules, cooldowns) =
+            db.watch_state_with_cooldowns(crate::win::utc()).unwrap();
+        assert!(cooldowns.is_empty());
+        let mut engine = Engine::new(session());
+        let now = 4000 * S;
+        engine.configure_loaded(
+            Config {
+                enabled,
+                rules,
+                degraded: false,
+            },
+            now,
+            &cooldowns,
+        );
+        let mut edit_history = History::new().unwrap();
+        let mut caps = vec![];
+        for (index, at) in (4000..=4005u64).enumerate() {
+            tick_at(
+                &mut edit_history,
+                index as u64,
+                at,
+                vec![proc_row(
+                    10,
+                    5,
+                    0,
+                    "game.exe",
+                    at * S,
+                    0,
+                    Some(200),
+                    Some([0, 0]),
+                )],
+                false,
+                false,
+            );
+            caps.extend(engine.step(&edit_history));
+        }
+        assert_eq!(caps.len(), 1, "edit must clear persisted cooldown");
+        assert_eq!(caps[0].events[0].trigger_us, 4005 * S);
+        assert_eq!(caps[0].events[0].rule_revision, edited.revision);
+        drop(db);
+        let _ = std::fs::remove_file(dir.join("history.sqlite3"));
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn pw06_runner_race_cancels_stale_jobs_without_save_or_notification() {
+        use std::sync::Barrier;
+        fn setup(label: &str) -> (PathBuf, Library, Rule, Runner, Arc<Barrier>, Arc<Barrier>) {
+            let dir = std::env::temp_dir().join(format!(
+                "mnemis-watch-race-{label}-{:032x}",
+                crate::win::uuid().unwrap()
+            ));
+            let mut db = Library::open(&dir).unwrap();
+            db.set_watch_config(true, 0).unwrap();
+            let draft = RuleDraft {
+                title: "Guarded".into(),
+                enabled: true,
+                target_kind: "basename".into(),
+                target_name: "game.exe".into(),
+                target_session: String::new(),
+                scope: "instance".into(),
+                condition: "memory".into(),
+                threshold: Some(50),
+                duration_s: 1,
+                before_s: 0,
+                after_s: 0,
+                cooldown_min: 5,
+                notify: true,
+            };
+            let stored = db.create_watch_rule(&draft).unwrap();
+            let mut runner = Runner::new(
+                dir.clone(),
+                session(),
+                Config {
+                    enabled: true,
+                    rules: vec![stored.clone()],
+                    degraded: false,
+                },
+                0,
+            )
+            .unwrap();
+            let entered = Arc::new(Barrier::new(2));
+            let release = Arc::new(Barrier::new(2));
+            let entered_hook = entered.clone();
+            let release_hook = release.clone();
+            runner.set_before_db_hook(move || {
+                entered_hook.wait();
+                release_hook.wait();
+            });
+            let mut h = History::new().unwrap();
+            for i in 0..=1u64 {
+                tick(
+                    &mut h,
+                    i,
+                    vec![proc_row(
+                        10,
+                        5,
+                        0,
+                        "game.exe",
+                        i * S,
+                        0,
+                        Some(200),
+                        Some([0, 0]),
+                    )],
+                    false,
+                    false,
+                );
+                runner.observe(&h, false);
+            }
+            entered.wait();
+            (dir, db, stored, runner, entered, release)
+        }
+        fn cleanup(dir: &PathBuf) {
+            let _ = std::fs::remove_file(dir.join("history.sqlite3"));
+            let _ = std::fs::remove_dir(dir);
+        }
+        fn outcome(runner: &mut Runner, now: u64) -> Outcome {
+            let start = std::time::Instant::now();
+            while start.elapsed() < std::time::Duration::from_secs(3) {
+                let out = runner.poll_outcomes(now);
+                if let Some(first) = out.into_iter().next() {
+                    return first;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("no worker outcome");
+        }
+
+        // Rapid global off/on: DB opt-in is true again and the rule is unchanged, so
+        // only the in-transaction generation check can reject the stale job.
+        let (dir, mut db, stored, mut runner, _entered, release) = setup("offon");
+        let rev = db.watch_config().unwrap().1;
+        let rev = db.set_watch_config(false, rev).unwrap();
+        db.set_watch_config(true, rev).unwrap();
+        assert_eq!(db.list().unwrap().len(), 0);
+        let generation = runner.generation.clone();
+        let before = generation.load(Ordering::SeqCst);
+        let cfg = Config {
+            enabled: true,
+            rules: vec![stored.clone()],
+            degraded: false,
+        };
+        std::thread::scope(|scope| {
+            let configure = scope.spawn(|| runner.configure(cfg, S));
+            let start = std::time::Instant::now();
+            while generation.load(Ordering::SeqCst) == before
+                && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::yield_now();
+            }
+            assert_ne!(
+                generation.load(Ordering::SeqCst),
+                before,
+                "configure updated the generation before the fence"
+            );
+            release.wait();
+            configure.join().unwrap();
+        });
+        let result = outcome(&mut runner, 2 * S);
+        assert_eq!(result.code, "CANCELLED");
+        assert!(!result.notify);
+        assert_eq!(db.list().unwrap().len(), 0);
+        let rate: i64 = rusqlite::Connection::open(dir.join("history.sqlite3"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM auto_rate", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rate, 0, "cancelled job did not reserve quota");
+        drop(runner);
+        drop(db);
+        cleanup(&dir);
+
+        // Rule deletion while the job is between validation and SQLite access.
+        let (dir, mut db, stored, mut runner, _entered, release) = setup("delete");
+        db.delete_watch_rule(&stored.id, stored.revision).unwrap();
+        let generation = runner.generation.clone();
+        let before = generation.load(Ordering::SeqCst);
+        let cfg = Config {
+            enabled: true,
+            rules: vec![],
+            degraded: false,
+        };
+        std::thread::scope(|scope| {
+            let configure = scope.spawn(|| runner.configure(cfg, S));
+            let start = std::time::Instant::now();
+            while generation.load(Ordering::SeqCst) == before
+                && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::yield_now();
+            }
+            assert_ne!(generation.load(Ordering::SeqCst), before);
+            release.wait();
+            configure.join().unwrap();
+        });
+        let result = outcome(&mut runner, 2 * S);
+        assert_eq!(result.code, "CANCELLED");
+        assert!(!result.notify);
+        assert_eq!(db.list().unwrap().len(), 0);
+        let rate: i64 = rusqlite::Connection::open(dir.join("history.sqlite3"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM auto_rate", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rate, 0);
+        drop(runner);
+        drop(db);
+        cleanup(&dir);
+
+        // Full worker queue: the fence barrier cannot be enqueued, but the active job
+        // still validates opt-in and generation inside its write transaction.
+        let (dir, mut db, stored, mut runner, _entered, release) = setup("full");
+        for _ in 0..4 {
+            let (tx, _rx) = mpsc::sync_channel(1);
+            runner
+                .tx
+                .as_ref()
+                .unwrap()
+                .try_send(Job::Barrier(tx))
+                .unwrap();
+        }
+        let rev = db.watch_config().unwrap().1;
+        db.set_watch_config(false, rev).unwrap();
+        let cfg = Config {
+            enabled: false,
+            rules: vec![stored.clone()],
+            degraded: false,
+        };
+        runner.configure(cfg, S);
+        release.wait();
+        let result = outcome(&mut runner, 2 * S);
+        assert_eq!(result.code, "CANCELLED");
+        assert!(!result.notify);
+        assert_eq!(db.list().unwrap().len(), 0);
+        let rate: i64 = rusqlite::Connection::open(dir.join("history.sqlite3"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM auto_rate", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rate, 0);
+        drop(runner);
+        drop(db);
+        cleanup(&dir);
+    }
+
+    #[test]
     fn pw05_fence_context_window_and_final_frame_offsets() {
         // Grid 0..130 s; high CPU starts at tick 90..100, detector fires at T=100 s.
         let mut h = History::new().unwrap();
@@ -2955,25 +3595,32 @@ mod tests {
             "mnemis-watch-runner-{:032x}",
             crate::win::uuid().unwrap()
         ));
-        let r = rule(
-            1,
-            "basename",
-            "game.exe",
-            "",
-            "instance",
-            "cpu",
-            Some(85),
-            10,
-            30,
-            10,
-            5,
-        );
+        let draft = RuleDraft {
+            title: "Rule 1".into(),
+            enabled: true,
+            target_kind: "basename".into(),
+            target_name: "game.exe".into(),
+            target_session: String::new(),
+            scope: "instance".into(),
+            condition: "cpu".into(),
+            threshold: Some(85),
+            duration_s: 10,
+            before_s: 30,
+            after_s: 10,
+            cooldown_min: 5,
+            notify: false,
+        };
+        let db = Library::open(&dir).unwrap();
+        let mut db = db;
+        db.set_watch_config(true, 0).unwrap();
+        let stored = db.create_watch_rule(&draft).unwrap();
+        drop(db);
         let mut runner = Runner::new(
             dir.clone(),
             session(),
             Config {
                 enabled: true,
-                rules: vec![r],
+                rules: vec![stored],
                 degraded: false,
             },
             82 * S,

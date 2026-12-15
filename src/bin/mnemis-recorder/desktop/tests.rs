@@ -439,6 +439,84 @@ fn watch_bridge_validates_requests_and_lists_presets() -> mnemis::library::Resul
 }
 
 #[test]
+fn watch_open_includes_ordinal_and_snapshot_id_for_coalesced_events() -> mnemis::library::Result<()>
+{
+    let dir = std::env::temp_dir().join(format!("mnemis-watch-open-{:032x}", uuid()?));
+    let mut db = Library::open(&dir)?;
+    db.set_watch_config(true, 0)?;
+    let rule = db.create_watch_rule(&mnemis::watch::RuleDraft {
+        title: "Coalesced".into(),
+        enabled: true,
+        target_kind: "basename".into(),
+        target_name: "task".into(),
+        target_session: String::new(),
+        scope: "instance".into(),
+        condition: "memory".into(),
+        threshold: Some(50),
+        duration_s: 5,
+        before_s: 30,
+        after_s: 10,
+        cooldown_min: 5,
+        notify: false,
+    })?;
+    let event = mnemis::watch::EventRow {
+        rule_id: rule.id.clone(),
+        rule_revision: rule.revision,
+        rule_title: rule.title.clone(),
+        metric: rule.condition.clone(),
+        scope: rule.scope.clone(),
+        threshold: rule.threshold,
+        value: Some(70.0),
+        onset_offset_us: Some(0),
+        detection_offset_us: 1_000_000,
+        last_seen_offset_us: None,
+        first_missing_offset_us: None,
+        shortened: false,
+        coalesced: false,
+        interrupted: false,
+        truncated: false,
+        target_name: Some(rule.target_name.clone()),
+        target_key: None,
+        notify: false,
+    };
+    let mut second = event.clone();
+    second.rule_title = "Second coalesced rule".into();
+    second.detection_offset_us = 3_000_000;
+    second.coalesced = true;
+    let saved = db.save_watch(&sample(), "Watch · Coalesced", &[event, second], false)?;
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let mut c = Channel {
+        report: None,
+        tx,
+        session: "test".into(),
+        hwnd: 0,
+        dir: dir.clone(),
+        cache: None,
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: String::new(),
+    };
+    let opened = c.respond(&json!({}), blank(), "open", &saved.id, "", None)?;
+    let events = opened["watchEvents"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["ordinal"], 0);
+    assert_eq!(events[1]["ordinal"], 1);
+    assert_eq!(events[0]["snapshotId"], saved.id.as_str());
+    assert_eq!(events[1]["snapshotId"], saved.id.as_str());
+    assert_eq!(events[0]["detectionOffsetMs"], 1_000);
+    assert_eq!(events[1]["detectionOffsetMs"], 3_000);
+    assert_eq!(events[1]["ruleTitle"], "Second coalesced rule");
+    assert_eq!(events[1]["coalesced"], true);
+    assert!(events[1]["jumpFrom"].is_number() && events[1]["jumpTo"].is_number());
+    drop(c);
+    drop(db);
+    fs::remove_file(dir.join("history.sqlite3"))?;
+    fs::remove_dir(&dir)?;
+    Ok(())
+}
+
+#[test]
 fn reset_removes_only_app_records_and_settings() -> mnemis::library::Result<()> {
     let dir = std::env::temp_dir().join(format!("mnemis-reset-{:032x}", uuid()?));
     Settings::default().save(&dir)?;

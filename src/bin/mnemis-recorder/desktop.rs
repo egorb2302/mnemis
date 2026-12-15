@@ -272,7 +272,7 @@ fn classify(message: &str) -> &'static str {
     }
 }
 enum Operation {
-    WatchConfig(mnemis::watch::Config),
+    WatchConfig(mnemis::watch::Config, Vec<(String, u64)>),
     ResetPrompt,
     Automatic(bool),
     Startup(bool),
@@ -432,7 +432,9 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
-            Operation::WatchConfig(config) => self.recorder.watch_configure(config),
+            Operation::WatchConfig(config, cooldowns) => {
+                self.recorder.watch_configure_loaded(config, &cooldowns)
+            }
             Operation::Startup(on) => startup::set(&self.dir, on)?,
             Operation::Automatic(automatic) => self.change(Settings {
                 automatic,
@@ -701,12 +703,15 @@ impl Channel {
     }
     fn apply_watch_from_db(&self) -> std::result::Result<Value, Failure> {
         let db = Library::open(&self.dir)?;
-        let (enabled, _, rules) = db.watch_state()?;
-        let applied = self.control(Operation::WatchConfig(mnemis::watch::Config {
-            enabled,
-            rules,
-            degraded: false,
-        }))?;
+        let (enabled, _, rules, cooldowns) = db.watch_state_with_cooldowns(mnemis::win::utc())?;
+        let applied = self.control(Operation::WatchConfig(
+            mnemis::watch::Config {
+                enabled,
+                rules,
+                degraded: false,
+            },
+            cooldowns,
+        ))?;
         Ok(applied.state)
     }
     fn floor_to_u64(value: Option<&Value>, label: &str) -> std::result::Result<u64, Failure> {
@@ -1094,10 +1099,15 @@ impl Channel {
             } else {
                 let db = Library::open(&self.dir)?;
                 let events: Vec<Value> = if let Some(s) = self.cache.as_ref() {
-                    db.watch_events(source)
+                    db.watch_events_with_ordinal(source)
                         .unwrap_or_default()
                         .iter()
-                        .map(|e| watch_event_with_jump(e, s))
+                        .map(|(ordinal, e)| {
+                            let mut value = watch_event_with_jump(e, s);
+                            value["snapshotId"] = json!(source);
+                            value["ordinal"] = json!(ordinal);
+                            value
+                        })
                         .collect()
                 } else {
                     vec![]

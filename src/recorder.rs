@@ -212,9 +212,16 @@ impl Recorder {
         Ok(())
     }
     pub fn watch_configure(&self, config: crate::watch::Config) {
+        self.watch_configure_loaded(config, &[]);
+    }
+    pub fn watch_configure_loaded(
+        &self,
+        config: crate::watch::Config,
+        cooldowns: &[(String, u64)],
+    ) {
         let mut s = self.shared.0.lock().unwrap();
         let now = self.clock.elapsed().as_micros() as u64;
-        s.watch.configure(config, now);
+        s.watch.configure_loaded(config, now, cooldowns);
     }
     pub fn watch_poll(&self) -> Vec<crate::watch::Outcome> {
         let mut s = self.shared.0.lock().unwrap();

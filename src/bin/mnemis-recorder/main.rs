@@ -574,22 +574,28 @@ fn run() -> mnemis::library::Result<()> {
     settings.clean = false;
     settings.save(&dir)?;
     let recorder = Recorder::start(dir.clone(), settings.paused)?;
-    let watch_config = match Library::open(&dir).and_then(|db| {
-        let (enabled, _, rules) = db.watch_state()?;
-        Ok(mnemis::watch::Config {
-            enabled,
-            rules,
-            degraded: false,
-        })
+    let (watch_config, watch_cooldowns) = match Library::open(&dir).and_then(|db| {
+        let (enabled, _, rules, cooldowns) = db.watch_state_with_cooldowns(mnemis::win::utc())?;
+        Ok((
+            mnemis::watch::Config {
+                enabled,
+                rules,
+                degraded: false,
+            },
+            cooldowns,
+        ))
     }) {
         Ok(config) => config,
-        Err(_) => mnemis::watch::Config {
-            enabled: false,
-            rules: vec![],
-            degraded: true,
-        },
+        Err(_) => (
+            mnemis::watch::Config {
+                enabled: false,
+                rules: vec![],
+                degraded: true,
+            },
+            vec![],
+        ),
     };
-    recorder.watch_configure(watch_config);
+    recorder.watch_configure_loaded(watch_config, &watch_cooldowns);
     recorder.automatic(settings.automatic);
     let lang = lang_of(settings);
     if hotkey.is_err() {
