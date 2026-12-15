@@ -112,7 +112,15 @@ impl From<Box<dyn std::error::Error>> for Failure {
     }
 }
 fn classify(message: &str) -> &'static str {
-    if message.contains("Unknown command")
+    if message.starts_with("CARD_STALE") {
+        "STALE_VIEW"
+    } else if message.starts_with("CARD_EMPTY") {
+        "CARD_EMPTY"
+    } else if message.starts_with("CARD_UNSUPPORTED") {
+        "CARD_UNSUPPORTED"
+    } else if message.contains("Save the selection first") {
+        "CARD_SAVE_FIRST"
+    } else if message.contains("Unknown command")
         || message.contains("No operation")
         || message.contains("Invalid interval")
         || message.contains("Invalid language")
@@ -494,7 +502,8 @@ impl Channel {
             if !(matches!(
                 op,
                 "live" | "status" | "reportOpen" | "reportPage" | "reportClose"
-            ) || (matches!(op, "open" | "inspect" | "series") && source == "demo"))
+            ) || (matches!(op, "open" | "inspect" | "series" | "cardProject")
+                && source == "demo"))
             {
                 return Err("Start recording first for this operation".into());
             }
@@ -514,7 +523,7 @@ impl Channel {
             "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("No mode")?),
             "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("No mode")?),
             "keep" | "compare" | "reportExport" | "reportOpen" | "reportPage" | "reportClose"
-            | "reportSave" => Operation::Status,
+            | "reportSave" | "cardProject" => Operation::Status,
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
             "resetPrompt" => Operation::ResetPrompt,
@@ -608,6 +617,31 @@ impl Channel {
                 let page = q["page"].as_u64().unwrap_or(0) as usize;
                 out["report"] = report.preview(index, page);
                 out["report"]["own"] = json!(own);
+                return Ok(out);
+            }
+            "cardProject" => {
+                let s = self.cache.as_ref().ok_or("Open a saved snapshot")?;
+                if source.is_empty() {
+                    return Err(Failure::from_message(
+                        "Save the selection first to export an image card",
+                    ));
+                }
+                if source != self.source
+                    || (source != "demo" && format!("{:032x}", s.id()) != revision)
+                {
+                    return Err(Failure::from_message("CARD_STALE · Refresh the snapshot"));
+                }
+                let range = bounds;
+                let selection = match (q["selection"][0].as_u64(), q["selection"][1].as_u64()) {
+                    (Some(a), Some(b)) => Some((a, b)),
+                    _ => None,
+                };
+                let visible = q["names"].as_bool().unwrap_or(false);
+                let mut card =
+                    mnemis::analysis::card_projection(s.view(), range, selection, visible)
+                        .map_err(|e| Failure::from_message(e.to_string()))?;
+                card["synthetic"] = json!(source == "demo");
+                out["card"] = card;
                 return Ok(out);
             }
             "compare" => {

@@ -200,6 +200,121 @@ fn pin_during_refresh_and_repeat_save() -> mnemis::library::Result<()> {
     Ok(())
 }
 #[test]
+fn card_projection_is_bounded_stale_checked_and_redacted() -> mnemis::library::Result<()> {
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let snap = sample();
+    let rev = format!("{:032x}", snap.id());
+    let mut c = Channel {
+        report: None,
+        tx,
+        session: "test".into(),
+        hwnd: 0,
+        dir: PathBuf::new(),
+        cache: Some(snap),
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: "saved".into(),
+    };
+    let hidden = c.respond(
+        &json!({"names": false}),
+        blank(),
+        "cardProject",
+        "saved",
+        &rev,
+        Some((0, 4)),
+    )?;
+    let text = hidden["card"].to_string();
+    assert!(!text.contains("task"), "{text}");
+    assert_eq!(hidden["card"]["namesHidden"], true);
+    assert_eq!(hidden["card"]["processes"][0]["alias"], "Process 1");
+    let visible = c.respond(
+        &json!({"names": true}),
+        blank(),
+        "cardProject",
+        "saved",
+        &rev,
+        None,
+    )?;
+    assert!(visible["card"].to_string().contains("task"));
+    let stale = c
+        .respond(
+            &json!({"names": false}),
+            blank(),
+            "cardProject",
+            "saved",
+            "old",
+            None,
+        )
+        .err()
+        .unwrap();
+    assert_eq!(stale.code, "STALE_VIEW");
+    let wrong_source = c
+        .respond(
+            &json!({"names": false}),
+            blank(),
+            "cardProject",
+            "other",
+            &rev,
+            None,
+        )
+        .err()
+        .unwrap();
+    assert_eq!(wrong_source.code, "STALE_VIEW");
+    let bad_range = c
+        .respond(
+            &json!({"names": false}),
+            blank(),
+            "cardProject",
+            "saved",
+            &rev,
+            Some((1, 1)),
+        )
+        .err()
+        .unwrap();
+    assert_eq!(bad_range.code, "CARD_UNSUPPORTED");
+    let empty_range = c
+        .respond(
+            &json!({"names": false}),
+            blank(),
+            "cardProject",
+            "saved",
+            &rev,
+            Some((0, 99)),
+        )
+        .err()
+        .unwrap();
+    assert_eq!(empty_range.code, "CARD_UNSUPPORTED");
+    c.source.clear();
+    let live = c
+        .respond(
+            &json!({"names": false}),
+            blank(),
+            "cardProject",
+            "",
+            &rev,
+            None,
+        )
+        .err()
+        .unwrap();
+    assert_eq!(live.code, "CARD_SAVE_FIRST");
+    // Welcome mode allows only the clearly synthetic read-only demo card.
+    let mut guest = Channel::welcome()?;
+    guest.query(&json!({"op":"open","source":"demo"}), true)?;
+    let card = guest.query(
+        &json!({"op":"cardProject","source":"demo","names":false}),
+        true,
+    )?;
+    assert_eq!(card["card"]["scope"], "snapshot");
+    assert!(
+        guest
+            .query(&json!({"op":"cardProject","source":"saved"}), true)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn reset_removes_only_app_records_and_settings() -> mnemis::library::Result<()> {
     let dir = std::env::temp_dir().join(format!("mnemis-reset-{:032x}", uuid()?));
     Settings::default().save(&dir)?;
