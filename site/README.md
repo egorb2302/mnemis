@@ -91,6 +91,7 @@ Screenshots are written to `site/shots/`: `landing-1440.png`, `landing-full.png`
 
 - The site is offline by construction. External anchors (GitHub, repository docs) are plain links and are not requested by any page.
 - The download section does not link to a hosted binary. It describes the local portable archive pattern `target/Mnemis-*.zip`, the `.\portable.ps1` command, and links to the GitHub repository and releases page.
-- The hero uses Canvas 2D to project each plate onto a curved path. Pointer movement, taps and keyboard arrows select a sample. The process names and loads are simulated locally. The initial spike is fixed, and the other labels are randomized once per page load. The recording links below use data from the report fixtures.
+- The hero uses Canvas 2D to project each plate onto a curved path. The peak travels with the ring. Hover holds a sample until the pointer leaves, and touch holds it for 2.4 seconds. The pause control freezes rotation. Reduced motion keeps the ring still. The header offers light, dark and system themes. Pointer movement, taps and keyboard arrows select a sample. The process names and loads are simulated locally. The initial spike is fixed, and the other labels are randomized once per page load. The recording links below use data from the report fixtures.
+- The GitHub mark comes from [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) under the [MIT license](assets/octicons-LICENSE.txt).
 - The three demo fixtures are synthetic data only. They are validated by importing `parseReport` from `viewer/src/strict.ts` under Bun.
 - Ignored entries: `/site/node_modules/`, `/site/dist/`, `/site/shots/`.

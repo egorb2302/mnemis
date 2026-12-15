@@ -130,7 +130,11 @@ const demoRows = demos.map(demo => {
   </a>`;
 }).join("\n");
 
-const landing = render(readFileSync(join(here, "src", "index.html"), "utf8"), { DEMO_ROWS: demoRows });
+const GITHUB = readFileSync(join(assets, "github.svg"), "utf8").trim()
+  .replace("<svg ", '<svg aria-hidden="true" class="github" fill="currentColor" ');
+copyFileSync(join(assets, "octicons-LICENSE.txt"), join(dist, "assets", "octicons-LICENSE.txt"));
+
+const landing = render(readFileSync(join(here, "src", "index.html"), "utf8"), { DEMO_ROWS: demoRows, GITHUB });
 writeFileSync(join(dist, "index.html"), landing);
 
 /* Demo pages, their shared assets, and downloadable fixtures. */
@@ -155,6 +159,7 @@ for (const slug of DEMO_SLUGS) {
     .join("\n");
   const limits = demo.limitations.map((item) => `<li>${esc(item)}</li>`).join("\n");
   const page = render(demoTemplate, {
+    GITHUB,
     SLUG: slug,
     TITLE: esc(demo.title),
     TAGLINE: esc(demo.tagline),

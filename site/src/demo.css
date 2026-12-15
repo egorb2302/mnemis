@@ -280,6 +280,13 @@ code {
   transition: color var(--dur-micro) var(--ease-out);
 }
 
+.demoNav .github {
+  vertical-align: -.2em;
+  margin-right: .42em;
+  transition: transform 200ms;
+}
+.demoNav a:hover .github { transform: rotate(-12deg); }
+
 .demoNav a:hover {
   color: var(--text);
 }

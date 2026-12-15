@@ -13,6 +13,19 @@
   const burger = $('#burger')
   const steps = all('.steps article')
   const shots = all('.shots a')
+  const theme = $('select[data-appearance]')
+  const modes = all('.themes button')
+  function syncTheme() {
+    for (const button of modes) {
+      button.setAttribute('aria-pressed',String(button.dataset.mode === document.documentElement.dataset.appearance))
+    }
+  }
+  for(const button of modes) button.onclick=()=>{
+    theme.value=button.dataset.mode
+    theme.dispatchEvent(new Event('change',{bubbles:true}))
+  }
+  document.addEventListener('appearancechange',syncTheme)
+  syncTheme()
   function openMenu(open) {
     menu.inert = !open
     menu.classList.toggle('open', open)
@@ -147,10 +160,28 @@
   const crest=[1,.85,.77,.71,.64,.59,.53,.45,.4,.34,.29,.26,.23,.17,.15,.13,.1,.08,.07,.05,.04,.03,.02,.01]
   let first=0, last=count-1, selected=peak, scene, shadow, tracks=[], previous=0, frame=0, settle=true
   let scroll=0, active=false, entry=performance.now()
+  const motion=$('.motion')
+  let paused=false, rotation=0, lastTick=0, holdTimer
+  const wrap=i=>(i+count)%count
+  const sourceAt=i=>wrap(i-Math.floor(rotation))
+  const peakSlot=()=>wrap(peak+Math.floor(rotation))
+  function release(){
+    clearTimeout(holdTimer)
+    active=false
+    select(peakSlot())
+  }
+  motion.onclick=()=>{
+    paused=!paused
+    motion.classList.toggle('paused',paused)
+    motion.title=paused?'Resume ring':'Pause ring'
+    motion.setAttribute('aria-label',motion.title)
+    requestDraw()
+  }
   function select(index) {
     selected=clamp(index,first,last)
-    const pane=panes[selected]
-    const second=selected-64
+    const source=active?sourceAt(selected):peak
+    const pane=panes[source]
+    const second=source-64
     const time=(second<0?'−':'')+String(Math.floor(Math.abs(second)/60)).padStart(2,'0')+':'+String(Math.abs(second)%60).padStart(2,'0')
     $('[data-hero-time]').textContent=time
     $('[data-hero-running]').textContent=pane.name
@@ -197,7 +228,8 @@
     const ctx=mask.getContext('2d')
     ctx.scale(.65,.65)
     for (const pane of panes) {
-      const {a,b,base}=pane
+      const {a,b}=pane
+      const base=h*.078
       const cast = p => [p[0]-Math.min(base*.87,w*.084),p[1]+base*.22]
       ctx.fillStyle=gradient(ctx,a,cast(a),[[0,'#3a197625'],[1,'#53268800']])
       ctx.fill(polygon([a,b,cast(b),cast(a)]))
@@ -214,7 +246,7 @@
   function placeMarker(p) {
     const {w,h}=scene
     const [x,y]=p
-    const crowd=selected!==peak || active
+    const crowd=active || y>h*.6 || y<h*.4
     marker.classList.toggle('solid',crowd)
     const width=marker.offsetWidth
     const arm=Math.min(w*.05,80)
@@ -222,7 +254,9 @@
     const left=clamp(x+(flip?-width-arm-10:arm+10),8,w-width-8)
     let top=clamp(y,Math.max(header.offsetHeight+18,$("h1").offsetTop+$("h1").offsetHeight+18),h-24)
     const intro=$('.intro')
-    if(left+width>intro.offsetLeft-6 && top>intro.offsetTop-18 && top<intro.offsetTop+intro.offsetHeight+18) top=intro.offsetTop-20
+    const bottom=intro.offsetTop+intro.offsetHeight
+    const blocked=left+width>intro.offsetLeft-8 && top>intro.offsetTop-20 && top<bottom+20
+    if(blocked)top=top<intro.offsetTop+intro.offsetHeight*.45?intro.offsetTop-22:Math.min(bottom+22,h-20)
     marker.classList.toggle('flip',flip)
     marker.style.left=left+'px'
     marker.style.top=top+'px'
@@ -230,20 +264,41 @@
     const ctx=scene.ctx
     ctx.strokeStyle=dark()?'#c3b4ff':'#5731fb'
     ctx.lineWidth=1.5
-    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(flip?left+width+5:left-5,top);ctx.stroke()
+    ctx.beginPath();ctx.moveTo(x,y);if(blocked)ctx.lineTo(x,top);ctx.lineTo(flip?left+width+5:left-5,top);ctx.stroke()
     ctx.fillStyle='#fff'
     ctx.beginPath();ctx.arc(x,y,Math.max(3,w/300),0,Math.PI*2);ctx.fill();ctx.stroke()
   }
   function drawHero(time,dt) {
+    if(!scene || scroll>=1 || document.hidden) return
     const {ctx,w,h}=scene
-    if(scroll>=1) return
     const night=dark()
     const still=reduced.matches
+    const elapsed=lastTick?Math.min(time-lastTick,75):0
+    lastTick=time
+    if(!still && !paused && !active){
+      const slot=peakSlot()
+      const speed=6+6*clamp(Math.max(38-slot,slot-143)/18,0,1)
+      rotation=wrap(rotation+elapsed*speed/1000)
+      settle=false
+    }
+    const offset=rotation%1
+    const focus=active?selected:peakSlot()
+    if(!active && selected!==clamp(focus,first,last)){
+      selected=clamp(focus,first,last)
+      plot.setAttribute("aria-valuenow",selected)
+    }
+    const intro=$('.intro')
+    const edge=intro.offsetLeft
+    const floor=intro.offsetTop+intro.offsetHeight
     ctx.clearRect(0,0,w,h)
     ctx.drawImage(shadow,0,0,w,h)
     for (let i=0;i<count;i++) {
       const p=panes[i]
-      const distance=Math.abs(i-selected)
+      const position=i+offset
+      p.a=point(position,false)
+      p.b=point(position,true)
+      const sample=panes[sourceAt(i)]
+      const distance=Math.abs(i-focus)
       const target=active?Math.exp(-distance*.29):0
       const speed=24-Math.min(distance,12)
       if(still){p.lift=0;p.velocity=0}
@@ -257,14 +312,24 @@
       if(phase<1)settle=false
       const growth=1-(1-phase)**3
       const rise=mobile.matches?.06:.084
-      const height=p.base*growth*(still?1:1-.52*scroll)+p.lift*rise*h
-      const tilt=(Math.sin((i-60)*.036)*.006+p.lift*clamp(i-selected,-5,5)*.004+(still?0:scroll*.045))*w
+      const clearance=clamp((edge-Math.max(p.a[0],p.b[0]))/(w*.12),0,1)
+      const limit=Math.max(h*.064,Math.min(p.a[1],p.b[1])-floor-h*.045)
+      const baseline=h*.064
+      const available=clamp((limit-baseline)/(h*.28),0,1)
+      const scale=position<64?1:lerp(available,1,clearance)
+      const height=(baseline+(sample.base-baseline)*scale)*growth*(still?1:1-.52*scroll)+p.lift*rise*h*scale
+      const tilt=(Math.sin((position-60)*.036)*.006+p.lift*clamp(i-focus,-5,5)*.004+(still?0:scroll*.045))*w
       p.top=[p.b[0]+tilt,p.b[1]-height]
-      p.face=plate(ctx,p.a,p.b,height,Math.max(1.35,w/385),i===selected,night,tilt)
+      p.face=plate(ctx,p.a,p.b,height,Math.max(1.35,w/385),i===focus,night,tilt)
     }
-    const p=panes[selected]
+    const p=panes[focus]
+    const fade=active?1:clamp(Math.min((w-p.b[0])/(w*.07),(p.b[1]-header.offsetHeight)/(h*.09)),0,1)
+    marker.style.opacity=fade
+    if(!fade)return
+    ctx.globalAlpha=fade
     const fraction=clamp(Math.min((p.b[1]-header.offsetHeight-9)/Math.max(1,p.b[1]-p.top[1]),(w-p.b[0]-8)/Math.max(1,p.top[0]-p.b[0])),0,1)
     placeMarker([lerp(p.b[0],p.top[0],fraction),lerp(p.b[1],p.top[1],fraction)+5])
+    ctx.globalAlpha=1
   }
   function drawTrack(track,dt,time) {
     const {canvas,ctx,w,h,values}=track
@@ -295,6 +360,10 @@
   }
   function draw(time){
     frame=0
+    if(!active && !paused && !reduced.matches && scroll===0 && time-previous<30){
+      requestDraw()
+      return
+    }
     const dt=clamp((time-previous)/1000,.002,.03)
     previous=time
     settle=true
@@ -321,8 +390,8 @@
     if(!plot.clientWidth || !plot.clientHeight)return
     scene=fit(plot)
     panes.forEach((p,i)=>{
-      p.a=point(i,false)
-      p.b=point(i,true)
+      p.a=point(i+rotation%1,false)
+      p.b=point(i+rotation%1,true)
       const distance=Math.abs(i-peak)
       const amount=(crest[distance]||0)*(i<peak?Math.max(0,1-distance*.058):1)
       p.base=scene.h*(.064+amount*(mobile.matches?.265:.25)+.009*Math.sin(i*.65)**2)
@@ -375,29 +444,35 @@
     if(next<0){
       let best=mobile.matches?42:25
       panes.forEach((p,i)=>{
-        const dist=Math.hypot((p.a[0]+p.b[0])/2-x,(p.a[1]+p.b[1]-p.base)/2-y)
+        const dist=Math.hypot((p.a[0]+p.b[0])/2-x,(p.a[1]+p.b[1]-panes[sourceAt(i)].base)/2-y)
         if(dist<best){best=dist;next=i}
       })
     }
-    if(next<0){if(active){active=false;select(peak)}return}
+    if(next<0){if(active)release();return}
+    clearTimeout(holdTimer)
+    if(e.pointerType==='touch')holdTimer=setTimeout(release,2400)
     active=true
     select(next)
   }
   plot.onpointermove=pick
   plot.onpointerdown=e=>{plot.setPointerCapture(e.pointerId);pick(e)}
-  plot.onpointerleave=plot.onpointercancel=e=>{active=false;if(e.pointerType==="mouse")select(peak);else requestDraw()}
+  plot.onpointerleave=e=>{if(e.pointerType!=='touch')release()}
+  plot.onpointercancel=release
   plot.onkeydown=e=>{
-    const commands={ArrowRight:selected+1,ArrowUp:selected+1,ArrowLeft:selected-1,ArrowDown:selected-1,Home:first,End:last,Escape:peak}
+    const current=active?selected:clamp(peakSlot(),first,last)
+    const commands={ArrowRight:current+1,ArrowUp:current+1,ArrowLeft:current-1,ArrowDown:current-1,Home:first,End:last,Escape:peakSlot()}
     if(Object.hasOwn(commands,e.key)){
       e.preventDefault()
+      clearTimeout(holdTimer)
       active=e.key!=='Escape'
       select(commands[e.key])
     }
   }
-  plot.onblur=()=>{active=false;requestDraw()}
+  plot.onblur=release
   addEventListener('resize',resize)
   addEventListener('scroll',updateScroll,{passive:true})
-  reduced.addEventListener('change',requestDraw)
+  document.addEventListener('visibilitychange',()=>{lastTick=0;requestDraw()})
+  reduced.addEventListener('change',()=>{rotation=0;release()})
   mobile.addEventListener('change',()=>openMenu(false))
   new MutationObserver(requestDraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
   document.fonts.ready.then(requestDraw)

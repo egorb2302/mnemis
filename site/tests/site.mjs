@@ -210,6 +210,23 @@ try {
     assert.ok(heroMetrics.ctaBottom <= heroMetrics.viewport + 2, "hero CTA above fold");
 
     const plot = page.locator("[data-hero-plot]");
+    const marker = page.locator(".marker");
+    const startX = (await marker.boundingBox()).x;
+    await page.waitForFunction(x => Math.abs(document.querySelector(".marker").getBoundingClientRect().x-x) > 5,startX);
+    const motion = page.locator(".motion");
+    await motion.click();
+    await page.waitForTimeout(300);
+    const pausedAt = await marker.boundingBox();
+    await page.waitForTimeout(250);
+    assert.deepEqual(await marker.boundingBox(), pausedAt);
+    await motion.click();
+    await page.waitForFunction(x => Math.abs(document.querySelector(".marker").getBoundingClientRect().x-x) > 5,pausedAt.x);
+    for(const mode of ["dark","system","light"]) {
+      const button = page.locator(`header [data-mode="${mode}"]`);
+      await button.click();
+      assert.equal(await button.getAttribute("aria-pressed"),"true");
+      assert.equal(await page.locator("html").getAttribute("data-appearance"),mode);
+    }
     const initialTime = await page.locator("[data-hero-time]").innerText();
     const plotBox = await plot.boundingBox();
     assert.ok(plotBox && plotBox.width > 200, "hero plot has width");
@@ -219,6 +236,8 @@ try {
       initialTime,
     );
     const laterTime = await page.locator("[data-hero-time]").innerText();
+    await page.waitForTimeout(1700);
+    assert.equal(await page.locator("[data-hero-time]").innerText(), laterTime, "hover keeps the selected sample");
     assert.ok(/^−?\d\d:\d\d$/.test(laterTime), `hero time format ${laterTime}`);
     assert.match(await page.locator("[data-hero-running]").innerText(), /^[a-z]+\.exe$/, "synthetic process label");
     await plot.focus();
@@ -612,6 +631,12 @@ try {
       }
     });
     await reduced.goto(fileUrl("index.html"), { waitUntil: "load" });
+    assert.ok(await reduced.locator(".motion").isHidden());
+    await reduced.evaluate(()=>document.fonts.ready);
+    await reduced.waitForTimeout(200);
+    const resting = await reduced.locator(".marker").boundingBox();
+    await reduced.waitForTimeout(300);
+    assert.deepEqual(await reduced.locator(".marker").boundingBox(),resting);
     assert.ok(await reduced.locator("#preloader").isHidden(), "preloader hidden with reduced motion");
     const durations = await reduced.locator(".btn-primary").first().evaluate((el) =>
       getComputedStyle(el).transitionDuration.split(",").map((v) => parseFloat(v)),

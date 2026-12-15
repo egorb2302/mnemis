@@ -30,22 +30,29 @@
   <a class="skip" href="#main">Skip to content</a>
   <header id="site-header">
     <a class="brand" href="#top"><img class="logo" width="32" height="32" src="assets/favicon.svg" alt="">Mnemis</a>
-    <nav aria-label="Primary"><a href="#demos">Demos</a><a href="#privacy">Privacy</a><a href="https://github.com/egorb2302/mnemis">GitHub</a></nav>
-    <a class="report" href="viewer.html">Open a report</a>
+    <nav aria-label="Primary"><a href="#demos">Demos</a><a href="#privacy">Privacy</a><a href="https://github.com/egorb2302/mnemis">{{GITHUB}}GitHub</a></nav>
+    <a class="report" href="viewer.html" aria-label="Open a report" title="Open a report"><svg class="icon folder" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17V5h7l2 3h8v3M2 19l3-8h17l-3 8z"/></svg><span>Open a report</span></a>
+    <div class="themes" role="group" aria-label="Theme">
+      <select hidden data-appearance aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
+      <button data-mode="light" aria-label="Light theme" title="Light"><svg class="icon Light" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button>
+      <button data-mode="dark" aria-label="Dark theme" title="Dark"><svg class="icon Dark" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.7 14a9 9 0 0 1-10.8-11 9.2 9.2 0 1 0 10.8 11Z"/></svg></button>
+      <button data-mode="system" aria-label="System theme" title="System"><svg class="icon System" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8"/></svg></button>
+    </div>
     <button id="burger" aria-controls="mobile-menu" aria-expanded="false" aria-label="Menu"><i></i><i></i></button>
   </header>
   <nav id="mobile-menu" aria-label="Mobile" inert>
     <a href="#demos">Demos</a><a href="#screens">How it works</a><a href="#privacy">Privacy</a>
-    <a href="#download">Get Mnemis</a><a href="https://github.com/egorb2302/mnemis">GitHub</a>
+    <a href="#download">Get Mnemis</a><a href="https://github.com/egorb2302/mnemis">{{GITHUB}}GitHub</a>
   </nav>
   <main id="main">
     <section class="hero">
       <canvas data-hero-plot tabindex="0" role="slider" aria-label="Simulated process history relative to the sample start" aria-valuemin="6" aria-valuemax="151" aria-valuenow="90"></canvas>
+      <button class="motion" aria-label="Pause ring" title="Pause ring"><svg class="icon pause" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg><svg class="icon resume" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
       <h1><span>Rewind</span> <span>the last</span> <span>20 minutes</span></h1>
       <div class="marker" aria-hidden="true"><span data-hero-time>00:26</span><span data-hero-running>worker.exe</span><span id="load">81%</span></div>
       <div class="intro">
         <p id="hero-note">Find what slowed down your PC, <br>even after the process has closed</p>
-        <a class="btn btn-primary" href="demos/build-spike.html">Try the demo</a>
+        <a class="btn btn-primary" href="demos/build-spike.html"><svg class="icon play" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.8v16.4L20 12z"/></svg>Try the demo</a>
       </div>
     </section>
     <section id="demos" class="block">
@@ -58,12 +65,12 @@
         <h2>Catch it next time</h2>
         <div class="walk">
           <div class="steps">
-            <article><h3>Start in the tray</h3><p>Mnemis is a local performance recorder for Windows. Start recording to keep up to 20 minutes of CPU, memory and I/O activity in memory</p></article>
-            <article><h3>Save the last two minutes</h3><p>When your PC slows down, press the shortcut to keep a snapshot. Try the shortcut below to simulate a capture</p>
+            <article><h3><svg class="icon windows" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/></svg>Start in the tray</h3><p>Mnemis is a local performance recorder for Windows. Start recording to keep up to 20 minutes of CPU, memory and I/O activity in memory</p></article>
+            <article><h3><svg class="icon snapshot" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="15" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m7 6 2-3h6l2 3"/></svg>Save the last two minutes</h3><p>When your PC slows down, press the shortcut to keep a snapshot. Try the shortcut below to simulate a capture</p>
               <button id="snap-key" aria-label="Try the snapshot shortcut"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F8</kbd></button>
               <div role="status" data-hero-note></div>
             </article>
-            <article><h3>Find the process</h3><p>Drag across the spike in History to see which processes were running then, even if they have since closed</p><a href="viewer.html">Open a saved report</a></article>
+            <article><h3><svg class="icon search" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Find the process</h3><p>Drag across the spike in History to see which processes were running then, even if they have since closed</p><a href="viewer.html"><svg class="icon folder" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17V5h7l2 3h8v3M2 19l3-8h17l-3 8z"/></svg>Open a saved report</a></article>
           </div>
           <div class="shots">
             <a href="assets/shots/app-welcome.png"><img width="2880" height="1760" src="assets/shots/app-welcome.png" alt="Mnemis recording consent and demo options"></a>
@@ -79,7 +86,7 @@
         <div><strong>0.168%</strong><p>Average CPU use by the recorder test process</p></div>
         <div><p>Measured over 30 minutes on one Windows 10 PC, without the tray or open window. Your results may vary</p>
         <p>In an earlier 151 s run, CPU use averaged 0.138%, reached 0.195% at the 95th percentile and peaked at 0.391%</p>
-        <a href="https://github.com/egorb2302/mnemis/blob/master/MEASUREMENTS.md">Read the measurements</a></div>
+        <a href="https://github.com/egorb2302/mnemis/blob/master/MEASUREMENTS.md"><svg class="icon chart" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5m5 5V6m5 10V9"/></svg>Read the measurements</a></div>
       </div>
       <canvas class="ribs" aria-hidden="true"></canvas>
     </section>
@@ -121,9 +128,9 @@
       </div>
     </section>
     <section id="download" class="block">
-      <h2>Build for Windows</h2>
+      <h2><svg class="icon windows" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/></svg>Build for Windows</h2>
       <div class="setup"><div><p>Version 0.3.0 runs on Windows x64 with WebView2. No public release yet. Build from a clean checkout with Rust, Windows build tools and Bun</p>
-        <a class="btn" href="https://github.com/egorb2302/mnemis">Get the source</a></div>
+        <a class="btn" href="https://github.com/egorb2302/mnemis">{{GITHUB}}Get the source</a></div>
         <div><div class="command"><code>.\installer\pack.ps1</code><button data-copy>Copy command</button></div>
         <div class="command"><code>.\portable.ps1</code><button data-copy>Copy command</button></div>
         <p>Outputs <code>target/Mnemis-*-setup.exe</code> and <code>target/Mnemis-*.zip</code></p></div>
@@ -136,7 +143,7 @@
     <a class="brand" href="#top"><img class="logo" width="32" height="32" src="assets/favicon.svg" alt="">Mnemis</a>
     <div><a href="#demos">Demos</a><a href="viewer.html">Report viewer</a><a href="#privacy">Privacy</a></div>
     <div><a href="docs/README.md">README</a><a href="https://github.com/egorb2302/mnemis/blob/master/START.md">Quick start</a><a href="https://github.com/egorb2302/mnemis/blob/master/MVP-ACCEPTANCE.md">Pilot checklist</a></div>
-    <div><label>Theme <select data-appearance aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label><a href="#top">Back to top</a></div>
+    <div><a href="#top"><svg class="icon up" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></svg>Back to top</a></div>
   </footer>
   <script src="assets/landing.js"></script>
 </body>

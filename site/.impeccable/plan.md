@@ -68,3 +68,7 @@ Status: done in site/src/index.html, site/src/landing.css and site/src/landing.j
 Ref: foot-zerion-io.jpg
 Take: Setup guide and requirements resolve into compact link groups.
 World: A final quiet sample line separates alpha information from documents.
+
+## Motion and appearance revision
+Status: done in site/src/landing.js, site/src/landing.css and site/src/index.html
+The samples travel counterclockwise through the visible arc. Hold the selected sample on hover and keyboard navigation. Restore motion on exit, after a short touch inspection or on explicit resume. Respect the reduced motion setting. The header offers light, dark and system modes. Use the GitHub mark on repository links and the Windows symbol for installation. Section headings and icons enter and exit on the native scroll timeline.
