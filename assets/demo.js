@@ -549,7 +549,7 @@
   var tableBody = document.querySelector("[data-process-body]");
   var processNote = document.querySelector("[data-process-note]");
   var sortSelect = document.querySelector("[data-sort]");
-  var modeButtons = Array.prototype.slice.call(document.querySelectorAll("[data-mode]"));
+  var modeButtons = Array.prototype.slice.call(document.querySelectorAll(".segmented [data-mode]"));
   var inspector = document.querySelector("[data-inspector]");
   var mode = "sample";
   var sortKey = "cpu";
