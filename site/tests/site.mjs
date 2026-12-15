@@ -373,6 +373,24 @@ try {
     assert.equal(report.format, "mnemis-report", `${slug} report format`);
     assert.equal(report.version, 1, `${slug} report version`);
 
+    // Header stays on one line, theme controls live in the header, not the footer.
+    assert.equal(await page.locator(".demoFooter select").count(), 0, `${slug} footer has no theme select`);
+    const githubLink = page.locator('.demoNav a[href*="github.com"]');
+    const githubBox = await githubLink.boundingBox();
+    assert.ok(githubBox && githubBox.height <= 24, `${slug} GitHub link stays on one line: ${githubBox?.height}`);
+    const demoTheme = page.locator(".demoHeader .themes");
+    assert.ok(await demoTheme.isVisible(), `${slug} header theme switch visible`);
+    await page.locator('.demoHeader [data-mode="dark"]').click();
+    assert.equal(await page.locator("html").getAttribute("data-appearance"), "dark", `${slug} dark theme`);
+    assert.equal(await page.locator('.demoHeader [data-mode="dark"]').getAttribute("aria-pressed"), "true", `${slug} dark pressed`);
+    await page.locator('.demoHeader [data-mode="light"]').click();
+    assert.equal(await page.locator("html").getAttribute("data-appearance"), "light", `${slug} light theme`);
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.body).fontVariantNumeric),
+      "normal",
+      `${slug} body keeps proportional punctuation`,
+    );
+
     // Synthetic label, question, options.
     const synthetic = await page.locator("[data-synthetic]").textContent();
     assert.ok(synthetic.toLowerCase().includes("synthetic data"), `${slug} synthetic label`);
@@ -596,6 +614,9 @@ try {
       assert.ok(await page.locator(".presenceRow").evaluateAll(rows => rows.every(row =>
         row.querySelector(".presenceName").getBoundingClientRect().height <= row.getBoundingClientRect().height
       )), "process labels fit their tracks");
+      const themeBox = await page.locator(".demoHeader .themes").boundingBox();
+      const menuBox = await page.locator(".demoMenu").boundingBox();
+      assert.ok(themeBox && menuBox && themeBox.x < menuBox.x, `theme switch sits before menu at ${width}`);
       assert.ok(!(await nav.isVisible()));
       await menuButton.click();
       assert.equal(await nav.locator("a:visible").count(), 3);

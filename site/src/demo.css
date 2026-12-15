@@ -44,7 +44,6 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 400 14px/1.5 var(--ui);
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
@@ -272,6 +271,10 @@ code {
 }
 
 .demoNav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1;
   color: var(--mid);
   font-size: 13px;
   font-weight: 500;
@@ -281,8 +284,10 @@ code {
 }
 
 .demoNav .github {
-  vertical-align: -.2em;
-  margin-right: .42em;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 0;
   transition: transform 200ms;
 }
 .demoNav a:hover .github { transform: rotate(-12deg); }
@@ -290,6 +295,59 @@ code {
 .demoNav a:hover {
   color: var(--text);
 }
+
+.demoHeader .themes {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--bg) 89%, var(--text));
+  --size: 32px;
+}
+
+.demoHeader .themes::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--text);
+  z-index: -1;
+  transition: transform .32s cubic-bezier(.2,.8,.25,1.15);
+}
+[data-appearance=dark] .demoHeader .themes::before { transform: translateX(100%); }
+[data-appearance=system] .demoHeader .themes::before { transform: translateX(200%); }
+
+.demoHeader .themes button {
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--mid);
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-out);
+}
+.demoHeader .themes button:hover { background: none; color: var(--text); }
+.demoHeader .themes button[aria-pressed=true] { color: var(--bg); }
+.demoHeader .themes .icon {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .28s cubic-bezier(.2,.8,.2,1);
+}
+.demoHeader .themes button:hover .icon { transform: rotate(-12deg) scale(1.1); }
 
 /* Buttons */
 
@@ -1432,10 +1490,21 @@ code {
   .demoHeaderTag {
     display: none;
   }
+  .demoHeaderInner {
+    gap: 10px;
+  }
+  .demoHeader .themes {
+    margin-left: auto;
+    order: 1;
+    --size: 30px;
+  }
   .demoMenu {
     display: grid;
     place-content: center;
     gap: 6px;
+    order: 2;
+    margin-left: 0;
+    width: 38px;
   }
   .demoHeader {
     background: var(--bg);

@@ -55,19 +55,6 @@
     style.setProperty('--pitch',(77-22*closed)+'deg')
     style.setProperty('--lid',(-125*closed)+'deg')
   }
-  const theme = $('select[data-appearance]')
-  const modes = all('.themes button')
-  function syncTheme() {
-    for (const button of modes) {
-      button.setAttribute('aria-pressed',String(button.dataset.mode === document.documentElement.dataset.appearance))
-    }
-  }
-  for(const button of modes) button.onclick=()=>{
-    theme.value=button.dataset.mode
-    theme.dispatchEvent(new Event('change',{bubbles:true}))
-  }
-  document.addEventListener('appearancechange',syncTheme)
-  syncTheme()
   function openMenu(open) {
     menu.inert = !open
     menu.classList.toggle('open', open)
