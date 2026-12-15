@@ -187,12 +187,15 @@ import { Track } from "./compare";
 import { ReportPanel, Report } from "./ReportPanel";
 import { IncidentCard, type CardOptions } from "./IncidentCard";
 import { formatDuration, type CardProjection } from "./incidentCardLayout";
+import { WhatChangedPanel } from "./WhatChangedPanel";
+import type { WhatChangedObservation, WhatChangedResult } from "./whatChanged";
 type Reply = {
   report?: Report;
   cancelled?: boolean;
   written?: boolean;
   pair?: Track[];
   card?: CardProjection;
+  whatChanged?: WhatChangedResult;
   series?: Series;
   used?: number;
   page?: number;
@@ -628,6 +631,24 @@ function App() {
   const [cardError, setCardError] = useState("");
   const cardId = useRef(0);
   const showingCard = useRef(false);
+  const [whatChangedOpen, setWhatChangedOpen] = useState(false);
+  const [whatChanged, setWhatChangedResult] = useState<WhatChangedResult>();
+  const [whatChangedLoading, setWhatChangedLoading] = useState(false);
+  const [whatChangedError, setWhatChangedError] = useState("");
+  const [evidenceKey, setEvidenceKey] = useState<string>();
+  const whatChangedId = useRef(0);
+  const whatChangedOpenRef = useRef(false);
+  const whatSaved = useRef<
+    | {
+        from: number;
+        to: number;
+        window: Bounds;
+        filter: string;
+        page: number;
+        scrollY: number;
+      }
+    | undefined
+  >(undefined);
   const [picked, setPicked] = useState<Item[]>([]);
   const [pair, setPair] = useState<Track[]>();
   const [comparing, setComparing] = useState(false);
@@ -734,6 +755,7 @@ function App() {
         op === "compare" ||
         op === "series" ||
         op === "cardProject" ||
+        op === "whatChanged" ||
         op === "label" ||
         op === "inspect" ||
         op === "pause" ||
@@ -797,6 +819,10 @@ function App() {
       if (fields.token === cardId.current) {
         if (r.card) setCard(r.card);
         setCardLoading(false);
+      }
+      if (r.whatChanged && fields.token === whatChangedId.current) {
+        setWhatChangedResult(r.whatChanged);
+        setWhatChangedLoading(false);
       }
       if (r.series && fields.token === detailRequest.current)
         setSeries(r.series);
@@ -875,6 +901,10 @@ function App() {
         setCardError(text);
         setCardLoading(false);
       }
+      if (fields.token === whatChangedId.current) {
+        setWhatChangedError(text);
+        setWhatChangedLoading(false);
+      }
       return false;
     } finally {
       if (op === "inspect" && fields.selection === selection.current)
@@ -902,6 +932,14 @@ function App() {
     setCard(undefined);
     setCardLoading(false);
     setCardError("");
+    whatChangedId.current++;
+    whatChangedOpenRef.current = false;
+    whatSaved.current = undefined;
+    setWhatChangedOpen(false);
+    setWhatChangedResult(undefined);
+    setWhatChangedLoading(false);
+    setWhatChangedError("");
+    setEvidenceKey(undefined);
     compareId.current++;
     setPair(undefined);
     active.current = next;
@@ -945,6 +983,7 @@ function App() {
   const span = right - left;
   function move(window: Bounds) {
     if (!v) return;
+    if (whatChangedOpenRef.current) closeWhatChanged(false);
     hold();
     setSelecting(true);
     void request("inspect", {
@@ -970,6 +1009,7 @@ function App() {
   }
   function fetchRows(search: string, page = 0, from = v?.from, to = v?.to) {
     if (!v) return;
+    if (whatChangedOpenRef.current) closeWhatChanged(false);
     setSelecting(true);
     selection.current++;
     void request("inspect", {
@@ -1080,6 +1120,100 @@ function App() {
       };
     }
   }
+  function fetchWhatChanged(from: number, to: number) {
+    if (!v) return;
+    const token = ++whatChangedId.current;
+    const source = item?.id || "";
+    setWhatChangedLoading(true);
+    setWhatChangedError("");
+    setWhatChangedResult(undefined);
+    void request("whatChanged", {
+      source,
+      revision: v.revision,
+      from,
+      to,
+      token,
+    });
+  }
+  function openWhatChanged() {
+    if (!v) return;
+    hold();
+    whatSaved.current = {
+      from: v.from,
+      to: v.to,
+      window: [v.points[0].seq, v.points.at(-1)!.seq],
+      filter,
+      page,
+      scrollY: window.scrollY,
+    };
+    whatChangedOpenRef.current = true;
+    setWhatChangedOpen(true);
+    setEvidenceKey(undefined);
+    fetchWhatChanged(v.from, v.to);
+  }
+  function closeWhatChanged(restore: boolean) {
+    whatChangedId.current++;
+    whatChangedOpenRef.current = false;
+    setWhatChangedOpen(false);
+    setWhatChangedLoading(false);
+    setWhatChangedError("");
+    setWhatChangedResult(undefined);
+    setEvidenceKey(undefined);
+    const saved = whatSaved.current;
+    whatSaved.current = undefined;
+    if (restore && saved && v) {
+      setFilter(saved.filter);
+      query.current = saved.filter;
+      void request("inspect", {
+        source: item?.id || "",
+        revision: v.revision,
+        window: saved.window,
+        from: saved.from,
+        to: saved.to,
+        page: saved.page,
+        search: saved.filter,
+        selection: ++selection.current,
+      }).then(() => {
+        requestAnimationFrame(() => window.scrollTo(0, saved.scrollY));
+      });
+    }
+  }
+  function inspectWhatObservation(obs: WhatChangedObservation) {
+    if (!v) return;
+    const key = obs.key ?? obs.instances?.[0]?.key;
+    if (!key) return;
+    const pid = key.split("-")[0];
+    const historical = obs.kind === "disappeared" || obs.kind === "onlyInA";
+    const fromSeq = historical
+      ? (whatChanged?.windows?.a?.fromSeq ?? v.from)
+      : v.from;
+    const toSeq = historical
+      ? (whatChanged?.windows?.b?.toSeq ?? v.to)
+      : v.to;
+    setFilter(pid);
+    query.current = pid;
+    setEvidenceKey(key);
+    void request("inspect", {
+      source: item?.id || "",
+      revision: v.revision,
+      window: [fromSeq, toSeq],
+      from: fromSeq,
+      to: toSeq,
+      page: 0,
+      search: pid,
+      selection: ++selection.current,
+    });
+  }
+  useEffect(() => {
+    if (!evidenceKey || !v) return;
+    const row = document.querySelector<HTMLElement>(
+      '[data-process-key="' + evidenceKey + '"]',
+    );
+    if (row) {
+      row.scrollIntoView({ block: "center" });
+      row.focus({ preventScroll: true });
+    }
+  }, [v, evidenceKey]);
   const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
@@ -1091,6 +1225,11 @@ function App() {
           e.target.closest("input,textarea,select,[contenteditable=true]"))
       )
         return;
+      if (whatChangedOpenRef.current && e.key === "Escape") {
+        e.preventDefault();
+        closeWhatChanged(true);
+        return;
+      }
       if (e.key === "Escape" && !savingLabel) {
         if (detail) return;
         if (tab === 0 && v && (v.from !== left || v.to !== right)) full();
@@ -1391,6 +1530,18 @@ function App() {
                 </button>
               </div>
             )}
+            {whatChangedOpen && (
+              <WhatChangedPanel
+                result={whatChanged}
+                loading={whatChangedLoading}
+                error={whatChangedError}
+                lang={lang}
+                synthetic={demo}
+                onBack={() => closeWhatChanged(true)}
+                onRetryAlternative={(alt) => fetchWhatChanged(alt.from, alt.to)}
+                onSelectObservation={inspectWhatObservation}
+              />
+            )}
             {!v ? (
               <div className="empty">
                 <ChartNoAxesCombined />
@@ -1521,6 +1672,12 @@ function App() {
                     <div className="spacer" />
                     <button disabled={peak?.cpu == null} onClick={atPeak}>
                       <ArrowUpRight />{t("Jump to CPU peak")}
+                    </button>
+                    <button
+                      disabled={selecting || whatChangedLoading}
+                      onClick={openWhatChanged}
+                    >
+                      {t("What changed?")}
                     </button>
                     <button disabled={!frozen} onClick={full}>
                       <Maximize2 />
@@ -1695,7 +1852,7 @@ function App() {
                   </div>
                   {v.rows.map((r) => (
                     <div
-                      className="process"
+                      className={"process" + (evidenceKey === r.key ? " evidence" : "")}
                       key={r.key}
                       style={
                         {
@@ -1718,6 +1875,7 @@ function App() {
                       )}
                       <button
                         disabled={selecting}
+                        data-process-key={r.key}
                         className={
                           "row" +
                           (v.tree ? " branch" : "") +

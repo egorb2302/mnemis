@@ -92,6 +92,14 @@ The **Sample table** lists readings, extrema, and metric availability. Select a 
 
 A gap resets the timer. Mnemis skips comparisons of labeled runs when CPU coverage falls below 80%. Viewing these observations does not enable automatic captures.
 
+### What changed?
+
+Select a range of at least 3 seconds in live History, a saved snapshot, or the synthetic demo and choose **What changed?**. Mnemis compares the selected interval During with the equal-length Before interval immediately before it, on the actual elapsed recorder axis. If the history before the selection is shorter, the panel shows how much exists and offers a shorter During window beginning at the same start; it does not silently compare unequal windows. A single point or a range under 3 seconds explains how to select a usable range.
+
+The panel shows a CPU timeline with labelled Before (muted dashed outline), During (solid Iris) and optional After (hatched) windows, coverage warnings first, and a table of Before, During and signed change for weighted mean system CPU, minimum available RAM, peak commit, peak observed process count, and observed read/write rates. The 80% coverage rule applies independently to each metric (exactly 80% passes). Suppressed differences keep measured values and state why; a measured zero I/O difference is not missing data. Up to three ranked process observations use stable PID+creation-time identity: CPU contribution change (≥5 percentage points), private memory peak change (≥256 MiB), read or write rate change (≥10 MiB/s), appeared/disappeared instances with consecutive complete scans, then machine context if no reliable process finding exists. Additional findings for an instance stay in its details. New instances show their measured During contribution and a new-instance badge, never a zero Before baseline.
+
+Choose **Show evidence** to jump to that process row (with a temporary PID filter and, for a disappeared process, the historical Before–During range). **Back** or Escape closes the panel and restores the original selection, zoom, filters, page and scroll. Opening the panel freezes the displayed live source while the recorder keeps sampling; opening the analysis never modifies the snapshot. Optional After recovery is shown only when that whole range is recorded in the same frozen source and coverage is sufficient; “returned within 5 percentage points of baseline” requires a rise of at least 10 points in During and an After mean within 5 points of Before. The panel never asserts a cause.
+
 ### Labeling runs
 
 Open a process row and choose **Label run**. Check the start time, PID, and descendant count for the selected period, then enter up to 64 characters. On a child process, expand **Process tree** to inspect the PID chain. Search also matches labels.

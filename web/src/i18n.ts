@@ -522,6 +522,102 @@ const ru: Record<string, string> = {
   "Saving the selection. Open it from Saved to export an image card.":
     "Сохранение выделения. Откройте его в «Сохраненном», чтобы экспортировать карточку.",
   "Synthetic example": "Синтетический пример",
+  "Weighted mean system CPU": "Средневзвешенный CPU системы",
+  "Minimum available RAM": "Минимум доступной RAM",
+  "Peak observed process count": "Пик наблюдаемого числа процессов",
+  "Observed read rate": "Наблюдаемая скорость чтения",
+  "Observed write rate": "Наблюдаемая скорость записи",
+  "What changed?": "Что изменилось?",
+  "CPU contribution changed by {delta} pp": "Вклад CPU изменился на {delta} п.п.",
+  "Private memory peak changed by {delta} MiB":
+    "Пик частной памяти изменился на {delta} МиБ",
+  "Observed read rate changed by {delta} MiB/s":
+    "Наблюдаемая скорость чтения изменилась на {delta} МиБ/с",
+  "Observed write rate changed by {delta} MiB/s":
+    "Наблюдаемая скорость записи изменилась на {delta} МиБ/с",
+  "{n} instances first seen during the interval":
+    "{n} экземпляров впервые замечены за интервал",
+  "{n} instances no longer observed during the interval":
+    "{n} экземпляров больше не наблюдаются за интервал",
+  "Before {a} {unit} · During {b} {unit} · Coverage {ca}% / {cb}%":
+    "До {a} {unit} · Во время {b} {unit} · Покрытие {ca}% / {cb}%",
+  "Observed between consecutive complete scans in the During window. No cause is implied.":
+    "Наблюдение между соседними полными сканами в окне «Во время». Причина не утверждается.",
+  "System CPU changed by {delta} pp between Before and During":
+    "CPU системы изменился на {delta} п.п. между «До» и «Во время»",
+  "Available RAM decreased by {n} MiB between Before and During":
+    "Доступная RAM снизилась на {n} МиБ между «До» и «Во время»",
+  "No large measured changes": "Крупных измеренных изменений нет",
+  "Insufficient data": "Недостаточно данных",
+  "CPU returned within 5 percentage points of baseline: {c}% averaged from {start} to {end} ({a}% before)":
+    "CPU вернулся в пределах 5 п.п. от базового уровня: {c}% в среднем с {start} до {end} (до — {a}%)",
+  "After the interval, observed CPU averaged {c}% from {start} to {end}":
+    "После интервала наблюдаемый CPU в среднем составил {c}% с {start} до {end}",
+  "Coverage below 80% · comparison suppressed":
+    "Покрытие ниже 80% · сравнение скрыто",
+  "No comparable data": "Нет сопоставимых данных",
+  "The snapshot changed. Reopen the comparison to refresh.":
+    "Снимок изменился. Откройте сравнение заново.",
+  "Save the selection first to compare what changed.":
+    "Сначала сохраните выделение, чтобы сравнить изменения.",
+  "new instance": "новый экземпляр",
+  "Synthetic demo": "Синтетическое демо",
+  "Comparing windows…": "Сравнение окон…",
+  "A single point has no duration. Drag across a range of at least 3 seconds, or use Shift with the arrow keys on the chart, then choose What changed? again.":
+    "У одной точки нет длительности. Выделите диапазон не короче 3 секунд мышью или Shift со стрелками на графике и снова выберите «Что изменилось?».",
+  "Only {available} of history exists before this range, but the comparison needs {required}. Choose a shorter During window beginning at the same start:":
+    "До этого диапазона есть только {available} истории, а для сравнения нужно {required}. Выберите более короткое окно «Во время» с тем же началом:",
+  "Use shorter window · {duration}": "Взять окно короче · {duration}",
+  "View current interval observations": "Показать наблюдения текущего интервала",
+  "Choose a range of at least {minimum} and try again.":
+    "Выберите диапазон не короче {minimum} и попробуйте снова.",
+  "The current interval observations remain available behind this panel.":
+    "Наблюдения текущего интервала остаются доступны под этой панелью.",
+  "Coverage Before {ca}% · During {cb}%":
+    "Покрытие «До» {ca}% · «Во время» {cb}%",
+  "Gaps interrupt measurements; lines are not drawn across gaps.":
+    "Пропуски прерывают измерения; линии через пропуски не проводятся.",
+  "CPU over elapsed recorder time. Before precedes During; the optional After window follows.":
+    "CPU по прошедшему времени записи. «До» идёт перед «Во время»; далее следует дополнительное окно «После».",
+  "Before A": "До A",
+  "During B": "Во время B",
+  "After C": "После C",
+  "Before · muted outline, dashed line": "До · приглушенный контур, пунктир",
+  "During · solid Iris line": "Во время · сплошная линия Iris",
+  "After · hatched pattern": "После · штриховка",
+  "Actual boundaries and coverage": "Фактические границы и покрытие",
+  "Before A: {start}–{end} · duration {duration}":
+    "До A: {start}–{end} · длительность {duration}",
+  "During B: {start}–{end} · duration {duration}":
+    "Во время B: {start}–{end} · длительность {duration}",
+  "After C: {start}–{end} · duration {duration}":
+    "После C: {start}–{end} · длительность {duration}",
+  "Coverage Before": "Покрытие «До»",
+  "Coverage During": "Покрытие «Во время»",
+  "Comparison of Before and During": "Сравнение «До» и «Во время»",
+  Before: "До",
+  During: "Во время",
+  "Signed change": "Изменение со знаком",
+  "Coverage {ca}% / {cb}%": "Покрытие {ca}% / {cb}%",
+  "measured zero": "измеренный ноль",
+  "Before is the equal-length interval immediately before the selection. Counts are peak observed values, not unique instances. Process changes use the unfiltered source. The 80% coverage rule applies independently to each metric.":
+    "«До» — равный по длине интервал непосредственно перед выделением. Числа процессов — пик наблюдаемых, а не уникальные экземпляры. Изменения процессов считаются по нефильтрованному источнику. Правило 80% применяется к каждой метрике отдельно.",
+  "Observed process changes": "Наблюдаемые изменения процессов",
+  "Additional findings for this instance":
+    "Дополнительные находки для этого экземпляра",
+  "Show evidence": "Показать свидетельство",
+  "Machine context": "Контекст машины",
+  "Weighted mean system CPU change: {delta} pp":
+    "Изменение средневзвешенного CPU системы: {delta} п.п.",
+  "Minimum available RAM change: {delta} MiB":
+    "Изменение минимума доступной RAM: {delta} МиБ",
+  "Only observed in one window": "Наблюдался только в одном окне",
+  "No transition evidence from consecutive complete scans; this is not a launch or exit claim.":
+    "Нет свидетельства перехода между соседними полными сканами; это не утверждение о запуске или завершении.",
+  "Only observed during": "Наблюдался только «Во время»",
+  "Only observed before": "Наблюдался только «До»",
+  "Show {key}": "Показать {key}",
+  "After the interval": "После интервала",
 };
 const automaticRu = (text: string) => {
   if (text.startsWith("Saved · ")) return "Сохранено · " + text.slice(8);

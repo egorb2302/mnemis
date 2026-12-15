@@ -1,5 +1,23 @@
 # Mnemis release notes
 
+## 0.4.0
+
+What Changed? Local release candidate; not yet published.
+
+### What Changed?
+
+- In History, a saved snapshot, or the synthetic demo, select a range of at least 3 seconds and choose **What changed?**. The panel compares equal-length windows on elapsed recorder time: Before `A = [S − D, S)` and During `B = [S, E)`, keeping the requested B fixed even with uneven sampling. A click on one sample explains how to select a range.
+- If history before S is shorter than D, the panel shows how much exists and offers an explicit shorter window beginning at S; it never compares unequal windows silently. Shorter than 3 seconds returns a clear explanation.
+- One elapsed-time CPU timeline marks Before with a muted dashed outline, During with solid Iris, and optional After C with a hatch pattern and text labels. Metrics table shows weighted mean system CPU (pp), minimum available RAM (MiB), peak commit (pp), peak observed process count, and observed read/write rates (MiB/s) with signed changes. Coverage is applied per metric with the 80% rule; exactly 80% passes. Coverage warnings appear first; suppressed differences keep values with a reason. Known zero paired I/O is distinct from missing counters.
+- Process evidence uses unfiltered immutable history and stable `(PID, creation time)` keys: CPU contribution change ≥5 pp, private memory peak change ≥256 MiB, read/write rate change ≥10 MiB/s, appeared/disappeared only with consecutive complete same-segment scans (including the A/B boundary), and machine context fallback (CPU ≥10 pp or RAM decrease ≥512 MiB; otherwise “No large measured changes” or “Insufficient data”). Up to three ranked observations with one primary finding per instance and additional findings in details. New instances show measured During contribution with a new-instance badge, never a zero baseline.
+- Optional recovery C = `[E, E + D)` appears only when fully recorded in the frozen source with enough coverage and no intervening gap; “returned within 5 percentage points of baseline” appears only when CPU rose at least 10 points in B and `|C − A| ≤ 5`.
+- Selecting an observation jumps to its process row with a temporary filter override, opening historical range for disappeared processes. **Back** or Escape restores the original selection, zoom, filters, page and scroll. Opening analysis freezes the displayed live source while recorder sampling continues and never writes to the snapshot. Stale replies and range changes cancel/ignore older results; RU/EN, keyboard, reduced motion and disconnected states are covered by tests.
+- No storage, snapshot codec, settings, report v1 or legacy two-snapshot Compare contract changes.
+
+### Still open
+
+- Human checks for the What Changed panel at 100/150/200% scaling, minimum window, mouse-only walkthrough and another PC remain open. Signing certificate still not purchased.
+
 ## 0.3.1
 
 Incident Cards. Local release candidate; not yet published.
