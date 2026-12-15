@@ -5,7 +5,7 @@ use crate::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     io::{self, Error, ErrorKind},
 };
 
@@ -793,6 +793,742 @@ pub fn card_projection(
     }))
 }
 
+// ---------- What Changed (0.4.0) ----------
+
+fn metric_coverage_ok(c: f64) -> bool {
+    c + 1e-9 >= MIN_COVERAGE
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MetricRow {
+    pub id: &'static str,
+    pub unit: &'static str,
+    pub delta_unit: &'static str,
+    pub value_a: Option<f64>,
+    pub value_b: Option<f64>,
+    pub delta: Option<f64>,
+    pub coverage_a: f64,
+    pub coverage_b: f64,
+    pub suppressed: bool,
+    pub reason: Option<&'static str>,
+    pub known_zero: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn metric_row(
+    id: &'static str,
+    unit: &'static str,
+    delta_unit: &'static str,
+    a: Option<f64>,
+    b: Option<f64>,
+    ca: f64,
+    cb: f64,
+    known_zero: bool,
+) -> MetricRow {
+    let ok = metric_coverage_ok(ca) && metric_coverage_ok(cb);
+    let delta = if ok {
+        a.zip(b).map(|(x, y)| y - x)
+    } else {
+        None
+    };
+    let reason = if !ok {
+        Some("coverage")
+    } else if a.is_none() || b.is_none() {
+        Some("missing")
+    } else {
+        None
+    };
+    MetricRow {
+        id,
+        unit,
+        delta_unit,
+        value_a: a,
+        value_b: b,
+        delta,
+        coverage_a: ca,
+        coverage_b: cb,
+        suppressed: delta.is_none() && (a.is_some() || b.is_some() || ca > 0.0 || cb > 0.0),
+        reason,
+        known_zero,
+    }
+}
+
+fn presence_transitions(
+    h: &crate::history::History,
+    s: Window,
+    e: Window,
+) -> (BTreeSet<Key>, BTreeSet<Key>) {
+    let mut appeared = BTreeSet::new();
+    let mut disappeared = BTreeSet::new();
+    let ticks = &h.ticks;
+    if ticks.len() < 2 {
+        return (appeared, disappeared);
+    }
+    for idx in 1..ticks.len() {
+        let cur = &ticks[idx];
+        let prev = &ticks[idx - 1];
+        if cur.frame.start <= s.start || cur.frame.start > s.end {
+            continue;
+        }
+        if prev.frame.start > cur.frame.start {
+            continue;
+        }
+        let complete = !prev.frame.incomplete
+            && !cur.frame.incomplete
+            && prev.unknown.is_empty()
+            && cur.unknown.is_empty();
+        if !complete
+            || prev.segment != cur.segment
+            || span(prev.frame.start, cur.frame.start).is_none()
+        {
+            continue;
+        }
+        let prev_keys: HashSet<Key> = prev.rows.iter().map(|(k, _)| *k).collect();
+        let cur_keys: HashSet<Key> = cur.rows.iter().map(|(k, _)| *k).collect();
+        for k in cur_keys.difference(&prev_keys) {
+            appeared.insert(*k);
+        }
+        for k in prev_keys.difference(&cur_keys) {
+            disappeared.insert(*k);
+        }
+    }
+    let _ = e;
+    (appeared, disappeared)
+}
+
+#[derive(Clone, Debug)]
+struct Finding {
+    key: Option<Key>,
+    score: f64,
+    order: u8,
+    primary: Value,
+    detail: Value,
+}
+
+fn fmt_window(w: Window, origin: u64) -> Value {
+    let rel = |t: u64| rounded_ms(t.saturating_sub(origin));
+    json!({
+        "startMs": rel(w.start),
+        "endMs": rel(w.end),
+        "durationMs": rounded_ms(w.len()),
+    })
+}
+
+fn seq_range(h: &crate::history::History, w: Window) -> (Option<u64>, Option<u64>) {
+    let mut first = None;
+    let mut last = None;
+    for t in &h.ticks {
+        if t.frame.start >= w.start && t.frame.start <= w.end {
+            if first.is_none() {
+                first = Some(t.frame.seq);
+            }
+            last = Some(t.frame.seq);
+        }
+    }
+    (first, last)
+}
+
+fn timeline_for(h: &crate::history::History, w: Window, origin: u64, budget: usize) -> Vec<Value> {
+    let a = analyze_window(h, w);
+    let reduced = reduce_spans(&a.spans, budget);
+    reduced
+        .iter()
+        .map(|(s, e, cpu, gap)| {
+            json!({
+                "startMs": rounded_ms(s.saturating_sub(origin)),
+                "endMs": rounded_ms(e.saturating_sub(origin)),
+                "cpu": cpu,
+                "gap": gap,
+            })
+        })
+        .collect()
+}
+
+pub fn compare_windows(h: &crate::history::History, s: Window, e: Window) -> Value {
+    let origin = h.ticks.front().map_or(0, |t| t.frame.start);
+    let a = analyze_window(h, s);
+    let b = analyze_window(h, e);
+    let da = s.len();
+    let db = e.len();
+    let cpu_row = metric_row(
+        "cpu",
+        "%",
+        "pp",
+        a.cpu_mean(),
+        b.cpu_mean(),
+        a.cpu_coverage(da),
+        b.cpu_coverage(db),
+        false,
+    );
+    let ram_row = metric_row(
+        "ram",
+        "MiB",
+        "MiB",
+        a.ram_min_mib(),
+        b.ram_min_mib(),
+        a.ram_coverage(da),
+        b.ram_coverage(db),
+        false,
+    );
+    let commit_row = metric_row(
+        "commit",
+        "%",
+        "pp",
+        a.commit_peak,
+        b.commit_peak,
+        a.commit_coverage(da),
+        b.commit_coverage(db),
+        false,
+    );
+    let proc_count_row = metric_row(
+        "processCount",
+        "processes",
+        "processes",
+        a.proc_peak.map(|v| v as f64),
+        b.proc_peak.map(|v| v as f64),
+        a.process_coverage(da),
+        b.process_coverage(db),
+        false,
+    );
+    let read_a = a.io_rate(0);
+    let read_b = b.io_rate(0);
+    let write_a = a.io_rate(1);
+    let write_b = b.io_rate(1);
+    let read_row = metric_row(
+        "read",
+        "MiB/s",
+        "MiB/s",
+        read_a,
+        read_b,
+        a.io_coverage(0, da),
+        b.io_coverage(0, db),
+        read_a == Some(0.0) || read_b == Some(0.0),
+    );
+    let write_row = metric_row(
+        "write",
+        "MiB/s",
+        "MiB/s",
+        write_a,
+        write_b,
+        a.io_coverage(1, da),
+        b.io_coverage(1, db),
+        write_a == Some(0.0) || write_b == Some(0.0),
+    );
+    let metrics = vec![
+        cpu_row.clone(),
+        ram_row.clone(),
+        commit_row,
+        proc_count_row,
+        read_row,
+        write_row,
+    ];
+    // Build findings.
+    let mut findings: Vec<Finding> = Vec::new();
+    let mut keys: BTreeSet<Key> = BTreeSet::new();
+    keys.extend(a.procs.keys().copied());
+    keys.extend(b.procs.keys().copied());
+    for key in keys {
+        let pa = a.procs.get(&key);
+        let pb = b.procs.get(&key);
+        let name_key = format!("{}-{}", key.0, key.1);
+        if let (Some(pa), Some(pb)) = (pa, pb) {
+            let ca = pa.cpu_coverage(da);
+            let cb = pb.cpu_coverage(db);
+            if metric_coverage_ok(ca)
+                && metric_coverage_ok(cb)
+                && let (Some(va), Some(vb)) = (pa.contribution(da), pb.contribution(db))
+            {
+                let delta = vb - va;
+                if delta.abs() >= 5.0 {
+                    findings.push(Finding {
+                        key: Some(key),
+                        score: delta.abs() / 5.0,
+                        order: 0,
+                        primary: json!({
+                            "kind": "cpu",
+                            "key": name_key,
+                            "score": delta.abs() / 5.0,
+                            "a": va,
+                            "b": vb,
+                            "delta": delta,
+                            "coverageA": ca,
+                            "coverageB": cb,
+                            "threshold": 5.0,
+                            "unit": "pp",
+                        }),
+                        detail: json!({
+                            "kind": "cpu",
+                            "a": va,
+                            "b": vb,
+                            "delta": delta,
+                            "coverageA": ca,
+                            "coverageB": cb,
+                        }),
+                    });
+                }
+            }
+            let ma = pa.memory_coverage(da);
+            let mb = pb.memory_coverage(db);
+            if metric_coverage_ok(ma)
+                && metric_coverage_ok(mb)
+                && let (Some(va), Some(vb)) = (pa.mem_peak, pb.mem_peak)
+            {
+                let a_mib = va as f64 / MIB;
+                let b_mib = vb as f64 / MIB;
+                let delta = b_mib - a_mib;
+                if delta.abs() >= 256.0 {
+                    findings.push(Finding {
+                        key: Some(key),
+                        score: delta.abs() / 256.0,
+                        order: 1,
+                        primary: json!({
+                            "kind": "memory",
+                            "key": name_key,
+                            "score": delta.abs() / 256.0,
+                            "a": a_mib,
+                            "b": b_mib,
+                            "delta": delta,
+                            "coverageA": ma,
+                            "coverageB": mb,
+                            "threshold": 256.0,
+                            "unit": "MiB",
+                        }),
+                        detail: json!({
+                            "kind": "memory",
+                            "a": a_mib,
+                            "b": b_mib,
+                            "delta": delta,
+                            "coverageA": ma,
+                            "coverageB": mb,
+                        }),
+                    });
+                }
+            }
+            for (dir, kind, order) in [(0usize, "read", 2u8), (1usize, "write", 3u8)] {
+                let ca = pa.io_coverage(dir, da);
+                let cb = pb.io_coverage(dir, db);
+                if metric_coverage_ok(ca)
+                    && metric_coverage_ok(cb)
+                    && let (Some(va), Some(vb)) = (pa.io_rate(dir), pb.io_rate(dir))
+                {
+                    let delta = vb - va;
+                    if delta.abs() >= 10.0 {
+                        findings.push(Finding {
+                            key: Some(key),
+                            score: delta.abs() / 10.0,
+                            order,
+                            primary: json!({
+                                "kind": kind,
+                                "key": name_key,
+                                "score": delta.abs() / 10.0,
+                                "a": va,
+                                "b": vb,
+                                "delta": delta,
+                                "coverageA": ca,
+                                "coverageB": cb,
+                                "threshold": 10.0,
+                                "unit": "MiB/s",
+                            }),
+                            detail: json!({
+                                "kind": kind,
+                                "a": va,
+                                "b": vb,
+                                "delta": delta,
+                                "coverageA": ca,
+                                "coverageB": cb,
+                            }),
+                        });
+                    }
+                }
+            }
+        } else if pa.is_none()
+            && let Some(pb) = pb
+            && pb.cpu_us > 0
+        {
+            // handled in onlyInB below, never as a zero-baseline growth
+            let _ = pb;
+        }
+    }
+    let (appeared, disappeared) = presence_transitions(h, s, e);
+    if !appeared.is_empty() {
+        let count = appeared.len();
+        let list: Vec<Value> = appeared
+            .iter()
+            .take(16)
+            .map(|k| {
+                json!({
+                    "key": format!("{}-{}", k.0, k.1),
+                    "contributionB": b.procs.get(k).and_then(|p| p.contribution(db)),
+                    "coverageB": b.procs.get(k).map(|p| p.cpu_coverage(db)).unwrap_or(0.0),
+                })
+            })
+            .collect();
+        findings.push(Finding {
+            key: None,
+            score: (count as f64).min(3.0),
+            order: 4,
+            primary: json!({
+                "kind": "appeared",
+                "score": (count as f64).min(3.0),
+                "count": count,
+                "instances": list,
+                "evidence": "transition",
+            }),
+            detail: json!({"kind":"appeared","count":count}),
+        });
+    }
+    if !disappeared.is_empty() {
+        let count = disappeared.len();
+        let list: Vec<Value> = disappeared
+            .iter()
+            .take(16)
+            .map(|k| {
+                json!({
+                    "key": format!("{}-{}", k.0, k.1),
+                    "contributionA": a.procs.get(k).and_then(|p| p.contribution(da)),
+                    "coverageA": a.procs.get(k).map(|p| p.cpu_coverage(da)).unwrap_or(0.0),
+                })
+            })
+            .collect();
+        findings.push(Finding {
+            key: None,
+            score: (count as f64).min(3.0),
+            order: 5,
+            primary: json!({
+                "kind": "disappeared",
+                "score": (count as f64).min(3.0),
+                "count": count,
+                "instances": list,
+                "evidence": "transition",
+            }),
+            detail: json!({"kind":"disappeared","count":count}),
+        });
+    }
+    // Only observed in one window (details, not launch/exit evidence).
+    let only_b: Vec<Value> = b
+        .procs
+        .iter()
+        .filter(|(k, p)| !a.procs.contains_key(k) && p.samples > 0)
+        .take(16)
+        .map(|(k, p)| {
+            json!({
+                "key": format!("{}-{}", k.0, k.1),
+                "contributionB": p.contribution(db),
+                "coverageB": p.cpu_coverage(db),
+                "newInstance": true,
+            })
+        })
+        .collect();
+    let only_a: Vec<Value> = a
+        .procs
+        .iter()
+        .filter(|(k, p)| !b.procs.contains_key(k) && p.samples > 0)
+        .take(16)
+        .map(|(k, p)| {
+            json!({
+                "key": format!("{}-{}", k.0, k.1),
+                "contributionA": p.contribution(da),
+                "coverageA": p.cpu_coverage(da),
+            })
+        })
+        .collect();
+    findings.sort_by(|x, y| {
+        y.score
+            .partial_cmp(&x.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| x.order.cmp(&y.order))
+            .then_with(|| x.key.cmp(&y.key))
+    });
+    // Limit one primary finding per instance; keep the rest in details.
+    let mut chosen: Vec<Finding> = Vec::new();
+    let mut used: HashSet<Key> = HashSet::new();
+    for f in findings {
+        if let Some(k) = f.key {
+            if used.contains(&k) {
+                if let Some(host) = chosen.iter_mut().find(|c| c.key == Some(k)) {
+                    if let Some(details) = host
+                        .primary
+                        .get_mut("details")
+                        .and_then(|v| v.as_array_mut())
+                    {
+                        details.push(f.detail);
+                    } else {
+                        host.primary["details"] = json!([f.detail]);
+                    }
+                }
+                continue;
+            }
+            used.insert(k);
+        }
+        chosen.push(f);
+        if chosen.len() >= 3 {
+            break;
+        }
+    }
+    let mut observations: Vec<Value> = chosen.into_iter().map(|f| f.primary).collect();
+    for (i, obs) in observations.iter_mut().enumerate() {
+        obs["rank"] = json!(i + 1);
+    }
+    // Machine fallback context.
+    let machine_cpu_ok =
+        metric_coverage_ok(cpu_row.coverage_a) && metric_coverage_ok(cpu_row.coverage_b);
+    let machine_ram_ok =
+        metric_coverage_ok(ram_row.coverage_a) && metric_coverage_ok(ram_row.coverage_b);
+    let cpu_change = if machine_cpu_ok { cpu_row.delta } else { None };
+    let ram_change = if machine_ram_ok { ram_row.delta } else { None };
+    let machine_cpu = cpu_change.filter(|d| d.abs() >= 10.0);
+    let machine_ram = ram_change.filter(|d| *d <= -512.0);
+    let machine_finding = if machine_cpu.is_some() {
+        Some("cpu")
+    } else if machine_ram.is_some() {
+        Some("ram")
+    } else if machine_cpu_ok || machine_ram_ok {
+        Some("none")
+    } else {
+        Some("insufficient")
+    };
+    // Optional recovery context C = [E, E + D) only if fully recorded.
+    let d = db;
+    let c_window = if d >= MIN_COMPARE_US {
+        let last = h.ticks.back().map_or(0, |t| t.frame.start);
+        let c = Window {
+            start: e.end,
+            end: e.end.saturating_add(d),
+        };
+        // Recovery is only available when the whole C range exists in this frozen source.
+        if last >= c.end {
+            let ca = analyze_window(h, c);
+            let segment_at_end = h
+                .ticks
+                .iter()
+                .rev()
+                .find(|t| t.frame.start <= e.end)
+                .map(|t| t.segment);
+            let segment_at_c = h
+                .ticks
+                .iter()
+                .rev()
+                .find(|t| t.frame.start <= c.end)
+                .map(|t| t.segment);
+            let gap = segment_at_end.is_none() || segment_at_end != segment_at_c;
+            let covered = segment_at_end.is_some()
+                && segment_at_c.is_some()
+                && h.ticks
+                    .iter()
+                    .filter(|t| t.frame.start > e.end && t.frame.start <= c.end)
+                    .count()
+                    >= 2;
+            if covered && !gap && metric_coverage_ok(ca.cpu_coverage(d)) {
+                Some((c, ca))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let recovery = if let Some((c, ca)) = &c_window {
+        let c_mean = ca.cpu_mean();
+        let rose = b
+            .cpu_mean()
+            .zip(a.cpu_mean())
+            .is_some_and(|(mb, ma)| mb - ma >= 10.0)
+            && metric_coverage_ok(a.cpu_coverage(da))
+            && metric_coverage_ok(b.cpu_coverage(db));
+        let returned = rose
+            && c_mean
+                .zip(a.cpu_mean())
+                .is_some_and(|(mc, ma)| (mc - ma).abs() <= 5.0);
+        json!({
+            "available": true,
+            "window": fmt_window(*c, origin),
+            "cpuMean": c_mean,
+            "baselineCpu": a.cpu_mean(),
+            "coverage": ca.cpu_coverage(d),
+            "rose": rose,
+            "returnedWithin5": returned,
+            "elapsedStartMs": rounded_ms(c.start.saturating_sub(origin)),
+            "elapsedEndMs": rounded_ms(c.end.saturating_sub(origin)),
+        })
+    } else {
+        json!({
+            "available": false,
+            "window": Value::Null,
+            "returnedWithin5": false,
+        })
+    };
+    let (a_from, a_to) = seq_range(h, s);
+    let (b_from, b_to) = seq_range(h, e);
+    json!({
+        "timeline": {
+            "a": timeline_for(h, s, origin, 600),
+            "b": timeline_for(h, e, origin, 600),
+            "c": c_window.as_ref().map(|(c, _)| timeline_for(h, *c, origin, 300)),
+        },
+        "windows": {
+            "a": {
+                "startMs": rounded_ms(s.start.saturating_sub(origin)),
+                "endMs": rounded_ms(s.end.saturating_sub(origin)),
+                "durationMs": rounded_ms(da),
+                "fromSeq": a_from,
+                "toSeq": a_to,
+                "cpuMean": a.cpu_mean(),
+                "ramMinMiB": a.ram_min_mib(),
+                "commitPeak": a.commit_peak,
+                "processPeak": a.proc_peak,
+                "read": a.io_rate(0),
+                "write": a.io_rate(1),
+            },
+            "b": {
+                "startMs": rounded_ms(e.start.saturating_sub(origin)),
+                "endMs": rounded_ms(e.end.saturating_sub(origin)),
+                "durationMs": rounded_ms(db),
+                "fromSeq": b_from,
+                "toSeq": b_to,
+                "cpuMean": b.cpu_mean(),
+                "ramMinMiB": b.ram_min_mib(),
+                "commitPeak": b.commit_peak,
+                "processPeak": b.proc_peak,
+                "read": b.io_rate(0),
+                "write": b.io_rate(1),
+            },
+            "c": c_window.as_ref().map(|(c, ca)| {
+                let (from_seq, to_seq) = seq_range(h, *c);
+                json!({
+                    "startMs": rounded_ms(c.start.saturating_sub(origin)),
+                    "endMs": rounded_ms(c.end.saturating_sub(origin)),
+                    "durationMs": rounded_ms(c.len()),
+                    "fromSeq": from_seq,
+                    "toSeq": to_seq,
+                    "cpuMean": ca.cpu_mean(),
+                })
+            }),
+        },
+        "metrics": metrics,
+        "observations": observations,
+        "onlyInB": only_b,
+        "onlyInA": only_a,
+        "machine": {
+            "cpuChange": cpu_change,
+            "ramChange": ram_change,
+            "finding": machine_finding,
+        },
+        "recovery": recovery,
+    })
+}
+
+pub fn what_changed(s: &Snapshot, from: u64, to: u64) -> io::Result<Value> {
+    let h = s.view();
+    let (sa, sb) = h.interval(from, to)?;
+    if sa.frame.seq > sb.frame.seq {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "WHATS_CHANGED_UNSUPPORTED · Range bounds are reversed",
+        ));
+    }
+    let s_t = sa.frame.start;
+    let e_t = sb.frame.start;
+    let d = e_t.saturating_sub(s_t);
+    let first = h
+        .ticks
+        .front()
+        .ok_or_else(|| Error::other("WHATS_CHANGED_EMPTY · Snapshot has no samples"))?;
+    let origin = first.frame.start;
+    let min_start = first.frame.start;
+    let available = s_t.saturating_sub(min_start);
+    let selection = json!({
+        "from": from,
+        "to": to,
+        "startMs": rounded_ms(s_t.saturating_sub(origin)),
+        "endMs": rounded_ms(e_t.saturating_sub(origin)),
+        "durationMs": rounded_ms(d),
+        "singlePoint": d == 0,
+    });
+    if d < MIN_COMPARE_US {
+        return Ok(json!({
+            "ok": false,
+            "reason": if d == 0 { "single_point" } else { "too_short" },
+            "minimumMs": rounded_ms(MIN_COMPARE_US),
+            "selection": selection,
+            "baseline": {
+                "status": if available >= MIN_COMPARE_US && d > 0 { "ok" } else { "unusable" },
+                "availableMs": rounded_ms(available),
+                "requiredMs": rounded_ms(d),
+            },
+            "observations": [],
+            "metrics": [],
+        }));
+    }
+    let insufficient = available < d;
+    let mut alternative = Value::Null;
+    if insufficient {
+        // Last tick whose timestamp fits into the available pre-history.
+        let target_end = s_t.saturating_add(available);
+        let mut best = None;
+        for t in &h.ticks {
+            if t.frame.start >= s_t && t.frame.start <= target_end && t.frame.seq != from {
+                best = Some(t);
+            }
+        }
+        if let Some(t) = best {
+            let alt_d = t.frame.start.saturating_sub(s_t);
+            if alt_d >= MIN_COMPARE_US {
+                alternative = json!({
+                    "from": from,
+                    "to": t.frame.seq,
+                    "durationMs": rounded_ms(alt_d),
+                    "baselineMs": rounded_ms(available.min(alt_d)),
+                });
+            }
+        }
+    }
+    if insufficient {
+        return Ok(json!({
+            "ok": false,
+            "reason": "insufficient_history",
+            "selection": selection,
+            "baseline": {
+                "status": "short_history",
+                "availableMs": rounded_ms(available),
+                "requiredMs": rounded_ms(d),
+                "alternative": alternative,
+            },
+            "windows": {
+                "b": {
+                    "startMs": rounded_ms(s_t.saturating_sub(origin)),
+                    "endMs": rounded_ms(e_t.saturating_sub(origin)),
+                    "durationMs": rounded_ms(d),
+                }
+            },
+            "metrics": [],
+            "observations": [],
+            "note": "interval_observations_available",
+        }));
+    }
+    let a = Window {
+        start: s_t.saturating_sub(d),
+        end: s_t,
+    };
+    let b = Window {
+        start: s_t,
+        end: e_t,
+    };
+    let mut out = compare_windows(h, a, b);
+    out["ok"] = json!(true);
+    out["reason"] = Value::Null;
+    out["selection"] = selection;
+    out["baseline"] = json!({
+        "status": "ok",
+        "availableMs": rounded_ms(available),
+        "requiredMs": rounded_ms(d),
+        "alternative": Value::Null,
+    });
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1196,5 +1932,453 @@ mod tests {
         assert_eq!(reduced.last().unwrap().0, spans2.last().unwrap().0);
         assert!(reduced.iter().any(|s| s.2 == Some(99.0)));
         assert!(reduced.iter().any(|s| s.3));
+    }
+
+    fn metric<'a>(out: &'a Value, id: &str) -> &'a Value {
+        out["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == id)
+            .unwrap()
+    }
+
+    fn wc01_history() -> History {
+        let mut h = History::new().unwrap();
+        let (mut total, mut idle, mut proc_cpu) = (0u64, 0u64, 0u64);
+        for i in 0..=45u64 {
+            let t = i * S;
+            if i > 0 {
+                let (busy, rate) = if i <= 15 {
+                    (140u64, 4u64)
+                } else if i <= 30 {
+                    (970, 68)
+                } else {
+                    (170, 6)
+                };
+                total += 1000;
+                idle += 1000 - busy;
+                proc_cpu += rate * 400_000;
+            }
+            let ram = if (16..=30).contains(&i) {
+                1434u64 << 20
+            } else {
+                8192u64 << 20
+            };
+            h.push(
+                Frame {
+                    seq: i,
+                    start: t,
+                    end: t + 100,
+                    utc: 10_000_000 + 10_000_000 * i,
+                    cores: 4,
+                    system: Some([total, 0, idle]),
+                    ram: Some([ram, 16 << 30, 50, 100]),
+                    rows: vec![raw(
+                        100,
+                        500,
+                        "worker.exe",
+                        t,
+                        proc_cpu,
+                        3500,
+                        Some([(i * 20) << 20, (i * 2) << 20]),
+                    )],
+                    ..Default::default()
+                },
+                false,
+            );
+        }
+        h
+    }
+
+    #[test]
+    fn wc01_fixture_matches_expected_changes_and_recovery() {
+        let h = wc01_history();
+        let snap = h.overview().unwrap();
+        let out = what_changed(&snap, 15, 30).unwrap();
+        assert_eq!(out["ok"], true, "{}", out);
+        let cpu = metric(&out, "cpu");
+        assert!((cpu["valueA"].as_f64().unwrap() - 14.0).abs() < 0.01);
+        assert!((cpu["valueB"].as_f64().unwrap() - 97.0).abs() < 0.01);
+        assert!((cpu["delta"].as_f64().unwrap() - 83.0).abs() < 0.01);
+        let ram = metric(&out, "ram");
+        assert!((ram["valueA"].as_f64().unwrap() - 8192.0).abs() < 0.01);
+        assert!((ram["valueB"].as_f64().unwrap() - 1434.0).abs() < 0.01);
+        assert!((ram["delta"].as_f64().unwrap() - (-6758.0)).abs() < 0.01);
+        let obs = out["observations"].as_array().unwrap();
+        let proc = obs.iter().find(|o| o["kind"] == "cpu").unwrap();
+        assert!((proc["a"].as_f64().unwrap() - 4.0).abs() < 0.01);
+        assert!((proc["b"].as_f64().unwrap() - 68.0).abs() < 0.01);
+        assert!((proc["delta"].as_f64().unwrap() - 64.0).abs() < 0.01);
+        assert!((proc["score"].as_f64().unwrap() - 12.8).abs() < 0.01);
+        let recovery = &out["recovery"];
+        assert_eq!(recovery["available"], true);
+        assert!((recovery["cpuMean"].as_f64().unwrap() - 17.0).abs() < 0.01);
+        assert_eq!(recovery["returnedWithin5"], true);
+        assert_eq!(out["selection"]["singlePoint"], false);
+        assert_eq!(out["windows"]["a"]["startMs"], 0);
+        assert_eq!(out["windows"]["a"]["endMs"], 15000);
+        assert_eq!(out["windows"]["b"]["startMs"], 15000);
+        assert_eq!(out["windows"]["b"]["endMs"], 30000);
+    }
+
+    #[test]
+    fn wc02_coverage_boundary_and_zero_io() {
+        let mut h = History::new().unwrap();
+        let mut total = 0u64;
+        let mut idle = 0u64;
+        for i in 0..=30u64 {
+            let t = i * S;
+            if i > 0 {
+                let busy = if (11..=20).contains(&i) { 600 } else { 200 };
+                total += 1000;
+                idle += 1000 - busy;
+            }
+            let system = if i == 12 {
+                None
+            } else {
+                Some([total, 0, idle])
+            };
+            let ram = if i > 10 { 2048u64 << 20 } else { 4096u64 << 20 };
+            h.push(
+                Frame {
+                    seq: i,
+                    start: t,
+                    end: t + 100,
+                    utc: 10 + i * 10,
+                    cores: 4,
+                    system,
+                    ram: Some([ram, 8 << 30, 50, 100]),
+                    rows: vec![raw(1, 1, "app.exe", t, i * 40 * 400_000, 10, Some([0, 0]))],
+                    ..Default::default()
+                },
+                false,
+            );
+        }
+        let a = Window {
+            start: 0,
+            end: 10 * S,
+        };
+        let b = Window {
+            start: 10 * S,
+            end: 20 * S,
+        };
+        let out = compare_windows(&h, a, b);
+        let cpu = metric(&out, "cpu");
+        assert!((cpu["coverageB"].as_f64().unwrap() - 80.0).abs() < 1e-6);
+        assert!(cpu["delta"].as_f64().is_some(), "exactly 80% passes");
+        assert!(cpu["suppressed"] == false);
+        let ram = metric(&out, "ram");
+        assert!(ram["delta"].as_f64().is_some());
+        let read = metric(&out, "read");
+        assert_eq!(read["valueA"], 0.0);
+        assert_eq!(read["valueB"], 0.0);
+        assert_eq!(read["knownZero"], true);
+        assert_eq!(read["delta"], 0.0);
+        // Add one missing system sample to make 3 invalid seconds in B.
+        let mut h3 = History::new().unwrap();
+        let (mut total, mut idle) = (0u64, 0u64);
+        for i in 0..=30u64 {
+            let t = i * S;
+            if i > 0 {
+                let busy = if (11..=20).contains(&i) { 600 } else { 200 };
+                total += 1000;
+                idle += 1000 - busy;
+            }
+            let system = if i == 12 || i == 13 {
+                None
+            } else {
+                Some([total, 0, idle])
+            };
+            let ram = if i > 10 { 2048u64 << 20 } else { 4096u64 << 20 };
+            h3.push(
+                Frame {
+                    seq: i,
+                    start: t,
+                    end: t + 100,
+                    utc: 10 + i * 10,
+                    cores: 4,
+                    system,
+                    ram: Some([ram, 8 << 30, 50, 100]),
+                    rows: vec![raw(1, 1, "app.exe", t, i * 40 * 400_000, 10, Some([0, 0]))],
+                    ..Default::default()
+                },
+                false,
+            );
+        }
+        let out3 = compare_windows(&h3, a, b);
+        let cpu3 = metric(&out3, "cpu");
+        assert!((cpu3["coverageB"].as_f64().unwrap() - 70.0).abs() < 1e-6);
+        assert_eq!(cpu3["delta"], Value::Null);
+        assert_eq!(cpu3["suppressed"], true);
+        assert_eq!(cpu3["reason"], "coverage");
+        assert!(metric(&out3, "ram")["delta"].as_f64().is_some());
+        // Missing paired counters are not a known zero.
+        let mut none = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            none.push(
+                Frame {
+                    seq: i,
+                    start: t,
+                    end: t + 100,
+                    utc: 10 + i * 10,
+                    cores: 4,
+                    system: Some([i * 1000, 0, i * 800]),
+                    ram: Some([4096 << 20, 8 << 30, 50, 100]),
+                    rows: vec![raw(1, 1, "app.exe", t, i * 40 * 400_000, 10, None)],
+                    ..Default::default()
+                },
+                false,
+            );
+        }
+        let out_none = compare_windows(&none, a, b);
+        let read_none = metric(&out_none, "read");
+        assert_eq!(read_none["valueA"], Value::Null);
+        assert_eq!(read_none["valueB"], Value::Null);
+        assert_eq!(read_none["knownZero"], false);
+        assert_eq!(read_none["delta"], Value::Null);
+    }
+
+    #[test]
+    fn wc02_edge_fixtures_handle_resets_cores_segments_incomplete_and_boundaries() {
+        // Counter reset, core count change, incomplete enumeration and a boundary inside a sample.
+        let mut h = History::new().unwrap();
+        for i in 0..=4u64 {
+            let t = i * S;
+            let cores = if i >= 3 { 8 } else { 4 };
+            let io = match i {
+                0 => Some([0u64, 0]),
+                1 => Some([100 << 20, 0]),
+                2 => Some([50 << 20, 0]), // counter reset
+                _ => Some([150 << 20, 0]),
+            };
+            let mut f = Frame {
+                seq: i,
+                start: t,
+                end: t + 100,
+                utc: 10 + i * 10,
+                cores,
+                system: Some([i * 1_000_000, 0, 0]),
+                ram: Some([4096 << 20, 8 << 30, 50, 100]),
+                rows: vec![raw(1, 1, "app.exe", t, 0, 10, io)],
+                ..Default::default()
+            };
+            if i == 2 {
+                f.incomplete = true;
+                // Extra rows on the incomplete scan must not inflate the complete process peak.
+                for p in 100..140 {
+                    f.rows.push(raw(p, 1, "extra.exe", t, 0, 10, Some([0, 0])));
+                }
+            }
+            h.push(f, false);
+        }
+        let snap = h.overview().unwrap();
+        let a = analyze_window(
+            snap.view(),
+            Window {
+                start: 0,
+                end: 4 * S,
+            },
+        );
+        // Pair 2-3 is invalid because the core count changed; 1-2 is valid for CPU.
+        assert!((a.cpu_coverage(4 * S) - 75.0).abs() < 0.01);
+        let p = &a.procs[&(1, 1)];
+        // IO: pair 0-1 valid, 1-2 reset ignored, 2-3 valid, 3-4 valid => 3 of 4 seconds.
+        assert!((p.io_coverage(0, 4 * S) - 75.0).abs() < 0.01);
+        let expected_mib = 100.0 + 100.0;
+        assert!((p.io_bytes_mib[0] - expected_mib).abs() < 0.01);
+        // Incomplete frame at tick 2 is ignored for the peak count.
+        assert_eq!(a.proc_peak, Some(1));
+        // Window boundary inside a sample clips pairs proportionally.
+        let clipped = analyze_window(
+            snap.view(),
+            Window {
+                start: 250_000,
+                end: 1_500_000,
+            },
+        );
+        assert_eq!(clipped.sys_us, 1_250_000);
+        assert_eq!(clipped.cpu_mean(), Some(100.0));
+        // Multiple segments and a 30 s gap break pairs and mark a gap span.
+        let mut gap = History::new().unwrap();
+        for i in 0..=3u64 {
+            let t = i * S;
+            gap.push(
+                Frame {
+                    seq: i,
+                    start: t,
+                    end: t + 100,
+                    utc: 10 + i * 10,
+                    cores: 4,
+                    system: Some([i * 1_000_000, 0, i * 500_000]),
+                    ram: Some([4096 << 20, 8 << 30, 50, 100]),
+                    rows: vec![],
+                    ..Default::default()
+                },
+                false,
+            );
+        }
+        gap.push(
+            Frame {
+                seq: 33,
+                start: 33 * S,
+                end: 33 * S + 100,
+                utc: 10 + 33 * 10,
+                cores: 4,
+                system: Some([33 * 1_000_000, 0, 33 * 500_000]),
+                ram: Some([4096 << 20, 8 << 30, 50, 100]),
+                ..Default::default()
+            },
+            false,
+        );
+        let ga = analyze_window(
+            &gap,
+            Window {
+                start: 0,
+                end: 33 * S,
+            },
+        );
+        assert!(ga.sys_us <= 3 * S);
+        assert!(ga.spans.iter().any(|s| s.3 && s.1 - s.0 >= 30 * S));
+        assert!(ga.cpu_coverage(33 * S) < 10.0);
+    }
+
+    #[test]
+    fn wc03_identity_transitions_and_stable_ordering() {
+        fn make(reverse_rows: bool) -> History {
+            let mut h = History::new().unwrap();
+            let mut a_cpu = 0u64;
+            let mut b_cpu = 0u64;
+            for i in 0..=20u64 {
+                let t = i * S;
+                let mut rows = vec![];
+                if i <= 10 {
+                    a_cpu += 4 * 400_000;
+                    rows.push(raw(100, 1, "same.exe", t, a_cpu, 100, Some([0, 0])));
+                    rows.push(raw(200, 10, "turn.exe", t, 0, 100, Some([0, 0])));
+                }
+                if i > 10 {
+                    b_cpu += 68 * 400_000;
+                    // New process with equal executable name and a new creation time.
+                    rows.push(raw(101, 2, "same.exe", t, b_cpu, 100, Some([0, 0])));
+                    // Reused PID with a different creation time is a separate instance.
+                    rows.push(raw(200, 99, "turn.exe", t, 0, 100, Some([0, 0])));
+                }
+                if reverse_rows {
+                    rows.reverse();
+                }
+                h.push(
+                    Frame {
+                        seq: i,
+                        start: t,
+                        end: t + 100,
+                        utc: 10 + i * 10,
+                        cores: 4,
+                        system: Some([i * 1000, 0, i * 800]),
+                        ram: Some([4096 << 30, 8 << 30, 50, 100]),
+                        rows,
+                        ..Default::default()
+                    },
+                    false,
+                );
+            }
+            h
+        }
+        let h1 = make(false);
+        let s1 = h1.overview().unwrap();
+        let out1 = what_changed(&s1, 10, 20).unwrap();
+        let h2 = make(true);
+        let s2 = h2.overview().unwrap();
+        let out2 = what_changed(&s2, 10, 20).unwrap();
+        assert_eq!(out1, out2, "row order must not change the analysis");
+        let obs = out1["observations"].as_array().unwrap();
+        // No CPU change is invented by matching equal names or reusing a PID.
+        assert!(!obs.iter().any(|o| o["kind"] == "cpu"));
+        // Different instance keys are present in their own windows only.
+        let only_b = out1["onlyInB"].as_array().unwrap();
+        assert!(only_b.iter().any(|o| o["key"] == "101-2"));
+        assert!(only_b.iter().any(|o| o["key"] == "200-99"));
+        assert!(only_b.iter().all(|o| o.get("a").is_none()));
+        let only_a = out1["onlyInA"].as_array().unwrap();
+        assert!(only_a.iter().any(|o| o["key"] == "100-1"));
+        assert!(only_a.iter().any(|o| o["key"] == "200-10"));
+        // Missing scans suppress transition claims.
+        let mut unknown = History::new().unwrap();
+        for i in 0..=20u64 {
+            let t = i * S;
+            let mut rows = vec![raw(100, 1, "same.exe", t, 0, 100, Some([0, 0]))];
+            let mut unknown_pids = vec![];
+            if i > 10 {
+                rows = vec![raw(101, 2, "same.exe", t, 0, 100, Some([0, 0]))];
+                if i == 11 {
+                    unknown_pids.push(777);
+                }
+            }
+            let f = Frame {
+                seq: i,
+                start: t,
+                end: t + 100,
+                utc: 10 + i * 10,
+                cores: 4,
+                system: Some([i * 1000, 0, i * 800]),
+                ram: Some([4096 << 20, 8 << 30, 50, 100]),
+                rows,
+                ..Default::default()
+            };
+            let mut f = f;
+            f.rows.retain(|r| !unknown_pids.contains(&r.pid));
+            h_missing_push(&mut unknown, f, i == 11, unknown_pids);
+        }
+        // At least the unknown boundary scan cannot establish a transition.
+        let u = what_changed(&unknown.overview().unwrap(), 10, 20).unwrap();
+        let kinds: Vec<_> = u["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["kind"].as_str().unwrap())
+            .collect();
+        assert!(!kinds.contains(&"appeared") && !kinds.contains(&"disappeared"));
+    }
+
+    fn h_missing_push(h: &mut History, frame: Frame, _incomplete: bool, unknown: Vec<u32>) {
+        h.push(frame, false);
+        if !unknown.is_empty() {
+            // `History` stores unknown PIDs only during push; rebuild the boundary scan with unknown.
+            let mut last = h.ticks.pop_back().unwrap();
+            let tick = std::sync::Arc::make_mut(&mut last);
+            tick.unknown = unknown;
+            h.ticks.push_back(last);
+        }
+    }
+
+    #[test]
+    fn wc03_short_history_offers_explicit_alternative_and_single_point_explains() {
+        let h = wc01_history();
+        let snap = h.overview().unwrap();
+        let single = what_changed(&snap, 10, 10).unwrap();
+        assert_eq!(single["ok"], false);
+        assert_eq!(single["reason"], "single_point");
+        let short = what_changed(&snap, 2, 4).unwrap();
+        assert_eq!(short["reason"], "too_short");
+        let insufficient = what_changed(&snap, 7, 22).unwrap();
+        assert_eq!(insufficient["ok"], false);
+        assert_eq!(insufficient["reason"], "insufficient_history");
+        assert_eq!(insufficient["baseline"]["availableMs"], 7000);
+        assert_eq!(insufficient["baseline"]["requiredMs"], 15000);
+        let alt = &insufficient["baseline"]["alternative"];
+        assert_eq!(alt["from"], 7);
+        assert_eq!(alt["durationMs"], 7000);
+        assert_eq!(alt["to"], 14);
+        // Explicit shorter window recomputes successfully with a matching baseline.
+        let retry = what_changed(
+            &snap,
+            alt["from"].as_u64().unwrap(),
+            alt["to"].as_u64().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(retry["ok"], true, "{}", retry);
+        assert_eq!(retry["windows"]["b"]["durationMs"], 7000);
+        assert_eq!(retry["windows"]["a"]["durationMs"], 7000);
     }
 }

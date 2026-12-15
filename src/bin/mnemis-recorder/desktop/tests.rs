@@ -315,6 +315,50 @@ fn card_projection_is_bounded_stale_checked_and_redacted() -> mnemis::library::R
 }
 
 #[test]
+fn what_changed_validates_source_revision_range_and_live_freeze() -> mnemis::library::Result<()> {
+    let (tx, _rx) = mpsc::sync_channel(1);
+    let snap = sample();
+    let rev = format!("{:032x}", snap.id());
+    let mut c = Channel {
+        report: None,
+        tx,
+        session: "test".into(),
+        hwnd: 0,
+        dir: PathBuf::new(),
+        cache: Some(snap),
+        previous: None,
+        last_save: None,
+        active: Arc::new(Mutex::new(true)),
+        source: String::new(),
+    };
+    let live = c.respond(&json!({}), blank(), "whatChanged", "", &rev, Some((0, 4)))?;
+    assert_eq!(live["whatChanged"]["ok"], false);
+    assert!(
+        live["whatChanged"]["windows"].is_null()
+            || live["whatChanged"]["reason"] == "insufficient_history"
+    );
+    let stale = c
+        .respond(&json!({}), blank(), "whatChanged", "", "old", Some((0, 4)))
+        .err()
+        .unwrap();
+    assert_eq!(stale.code, "STALE_VIEW");
+    let missing = c
+        .respond(&json!({}), blank(), "whatChanged", "", &rev, None)
+        .err()
+        .unwrap();
+    assert_eq!(missing.code, "INVALID_RANGE");
+    let mut guest = Channel::welcome()?;
+    guest.query(&json!({"op":"open","source":"demo"}), true)?;
+    let demo = guest.query(
+        &json!({"op":"whatChanged","source":"demo","from":15,"to":30}),
+        true,
+    )?;
+    assert_eq!(demo["whatChanged"]["ok"], true, "{}", demo);
+    assert_eq!(demo["whatChanged"]["baseline"]["status"], "ok");
+    Ok(())
+}
+
+#[test]
 fn reset_removes_only_app_records_and_settings() -> mnemis::library::Result<()> {
     let dir = std::env::temp_dir().join(format!("mnemis-reset-{:032x}", uuid()?));
     Settings::default().save(&dir)?;
