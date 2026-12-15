@@ -6,6 +6,16 @@ Mnemis runs without administrator privileges. English is the default language; E
 
 **Guides in Russian** · [Quick start for 0.3.0](START.md) · [Personal build acceptance checklist](MVP-ACCEPTANCE.md) · [Measurements and load tests](MEASUREMENTS.md) · [Release notes](RELEASE-NOTES.md) · [Distribution and update architecture](DISTRIBUTION.md) · [Pilot and human acceptance procedures](PILOT.md)
 
+## Download (alpha)
+
+The 0.3.0 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.3.0-alpha):
+
+- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.exe) (44,676,669 bytes, SHA-256 `981090F31D15C7ECF3770E885C105F8C6F3814F4E4276DC6DCC9126C356BA02C`)
+- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-4ffab78.zip) (11,086,184 bytes, SHA-256 `95C3A1CC8778847F92C04C5853BCED674D86C9A1309A9BB7C7A51D3E51F0E3EB`)
+- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.sha256)
+
+The installer is unsigned, so Windows SmartScreen may show an unknown publisher warning: choose **More info** and **Run anyway**. It installs for the current user without administrator rights; recording stays off until you grant consent. Windows 10 x64 is verified; Windows 11 is untested. The WebView2 Runtime is required for the window and is already present on most Windows 10 and 11 systems; the installer explains how to install it when missing.
+
 ## Getting started
 
 1. Run `mnemis-recorder.exe` from the extracted archive or `target\release\mnemis-recorder.exe` after building from source. Keep `mnemis-ui.exe` and `WebView2Loader.dll` in the same folder. The desktop window requires the Microsoft Edge WebView2 Runtime.
