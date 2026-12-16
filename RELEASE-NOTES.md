@@ -2,7 +2,7 @@
 
 ## 0.3.1
 
-Incident Cards. Local release candidate; not yet published.
+[Incident Cards for Windows x64](https://github.com/egorb2302/mnemis/releases/tag/v0.3.1-alpha)
 
 ### Incident Cards
 
@@ -10,7 +10,7 @@ Incident Cards. Local release candidate; not yet published.
 - The export sheet offers the selected interval or the whole snapshot, Landscape 1200×630 or Square 1080×1080, light or dark Pulse Iris palette, a pixel-accurate preview decoded from the exact PNG bytes, and **Save PNG** through a native owner-bound Save As dialog. Only new `.png` files are created; cancel, collisions and write failures keep the preview for a retry.
 - Cards show relative duration, one CPU timeline, the selected range or peak CPU interval, gap legend, up to three process rows, peak sampled system CPU, lowest available RAM, peak observed read + write I/O on a common valid interval, one evidence-based summary and a coverage warning when needed.
 - Executable names are hidden by default and omitted on the recorder side in anonymous mode. Process rows use card-local aliases `Process 1` to `Process 3`; **Show executable names** affects this preview only, requires confirmation before saving, and resets when the card closes or the source changes. Paths, control characters and bidi overrides are stripped.
-- PNG bytes travel from the window to the desktop process as a bounded binary command, are validated for signature, allowed geometry (1200×630 or 1080×1080), chunk CRC and whitelist (IHDR, IDAT, IEND only), bounded decompression and scanline filters, then written with `create_new`. No metadata chunks are accepted. No snapshot or JSON export format changed; `what changed?` and Process Watch are later releases.
+- PNG bytes travel from the window to the desktop process as a bounded binary command, are validated for signature, allowed geometry (1200×630 or 1080×1080), chunk CRC and whitelist (IHDR, IDAT, IEND only), bounded decompression and scanline filters, then written with `create_new`. No metadata chunks are accepted. No snapshot or JSON export format changed.
 
 ### Still open
 
