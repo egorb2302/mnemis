@@ -8,11 +8,11 @@ Mnemis runs without administrator privileges. English is the default language; E
 
 ## Download (alpha)
 
-The 0.3.0 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.3.0-alpha):
+The 0.3.1 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.3.1-alpha):
 
-- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.exe) (44,676,669 bytes, SHA-256 `981090F31D15C7ECF3770E885C105F8C6F3814F4E4276DC6DCC9126C356BA02C`)
-- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-4ffab78.zip) (11,086,184 bytes, SHA-256 `95C3A1CC8778847F92C04C5853BCED674D86C9A1309A9BB7C7A51D3E51F0E3EB`)
-- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.3.0-alpha/Mnemis-0.3.0-x64-setup.sha256)
+- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.3.1-alpha/Mnemis-0.3.1-x64-setup.exe) (45,130,986 bytes, SHA-256 `AB2FF6CD04402079604453D65F66D50F76E56854F7266020B5D4A802FC0E2934`)
+- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.3.1-alpha/Mnemis-0.3.1-x64-portable.zip) (10,783,396 bytes, SHA-256 `DFCF691AC6C8919E097137C47F6CFB4CEF46D13F15813592C3C6F80E16A59474`)
+- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.3.1-alpha/Mnemis-0.3.1-x64-setup.sha256)
 
 The installer is unsigned, so Windows SmartScreen may show an unknown publisher warning: choose **More info** and **Run anyway**. It installs for the current user without administrator rights; recording stays off until you grant consent. Windows 10 x64 is verified; Windows 11 is untested. The WebView2 Runtime is required for the window and is already present on most Windows 10 and 11 systems; the installer explains how to install it when missing.
 
@@ -166,6 +166,12 @@ Replace `ID` with the identifier from `list`. Opening a snapshot reads existing 
 Open a saved snapshot and preview an export of the full snapshot or a selection. The JSON file excludes original process names, PIDs, absolute timestamps, paths, titles, notes, and personal labels. **Relative timing, process relationships, and resource usage can still reveal details about your work.** Review the preview before sharing.
 
 Choose **View report** to open an external file in read-only mode without adding it to the local library. The CLI can also export or inspect a report. Use a new filename for each export.
+
+### Incident card PNG
+
+Open a saved snapshot or the synthetic built-in demo and choose **Image card**. Pick the selected range or whole snapshot, Landscape 1200×630 or Square 1080×1080, and light or dark. The preview is decoded from the exact PNG that will be saved. **Save PNG** opens a native Save As dialog for a new `.png` file; cancel, an existing file name and write errors leave the preview open for a retry. The desktop process accepts only a bounded PNG for the two card sizes, checks the signature, chunk CRC and allowed chunks (header, image data, end only), validates decoding, and writes it without replacing an existing file.
+
+Executable names are hidden by default and omitted by the recorder in anonymous mode. Rows use local aliases Process 1 to Process 3. **Show executable names** affects this preview only, asks for confirmation before saving an identified PNG, and resets when the card closes or the source changes. Paths, control characters and bidi overrides are removed from names. PIDs, creation times, original dates, titles, notes, labels, paths, arguments and window titles never enter the card; only relative times and resource values do. Timing and resource patterns can still disclose activity. The built-in demo card is marked as a synthetic example; user snapshots are never used as demos.
 
 ```powershell
 .\target\release\mnemis.exe export ID "mnemis-report.json"
