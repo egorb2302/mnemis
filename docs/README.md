@@ -8,11 +8,11 @@ Mnemis runs without administrator privileges. English is the default language; E
 
 ## Download (alpha)
 
-The 0.3.1 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.3.1-alpha):
+The 0.4.0 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.4.0-alpha):
 
-- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.3.1-alpha/Mnemis-0.3.1-x64-setup.exe) (45,130,986 bytes, SHA-256 `AB2FF6CD04402079604453D65F66D50F76E56854F7266020B5D4A802FC0E2934`)
-- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.3.1-alpha/Mnemis-0.3.1-x64-portable.zip) (10,783,396 bytes, SHA-256 `DFCF691AC6C8919E097137C47F6CFB4CEF46D13F15813592C3C6F80E16A59474`)
-- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.3.1-alpha/Mnemis-0.3.1-x64-setup.sha256)
+- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-setup.exe) (45,688,880 bytes, SHA-256 `95B065B5498B83AD187EBD6CB3925AE67FBD371B16FF5B5F8EF4F6426A7E14C6`)
+- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-portable.zip) (10,879,485 bytes, SHA-256 `4B1FF57C9F34C1A62C6B2FD984CC50AEC6CD0A497E4B0EAD04B915FE58228BAD`)
+- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-setup.sha256)
 
 The installer is unsigned, so Windows SmartScreen may show an unknown publisher warning: choose **More info** and **Run anyway**. It installs for the current user without administrator rights; recording stays off until you grant consent. Windows 10 x64 is verified; Windows 11 is untested. The WebView2 Runtime is required for the window and is already present on most Windows 10 and 11 systems; the installer explains how to install it when missing.
 
@@ -91,6 +91,14 @@ The **Sample table** lists readings, extrema, and metric availability. Select a 
 | Available RAM | Below both 5% of physical RAM and 1 GiB for 15 seconds |
 
 A gap resets the timer. Mnemis skips comparisons of labeled runs when CPU coverage falls below 80%. Viewing these observations does not enable automatic captures.
+
+### What changed?
+
+Select a range of at least 3 seconds in live History, a saved snapshot, or the synthetic demo and choose **What changed?**. Mnemis compares the selected interval During with the equal-length Before interval immediately before it, on the actual elapsed recorder axis. If the history before the selection is shorter, the panel shows how much exists and offers a shorter During window beginning at the same start; it does not silently compare unequal windows. A single point or a range under 3 seconds explains how to select a usable range.
+
+The panel shows a CPU timeline with labelled Before (muted dashed outline), During (solid Iris) and optional After (hatched) windows, coverage warnings first, and a table of Before, During and signed change for weighted mean system CPU, minimum available RAM, peak commit, peak observed process count, and observed read/write rates. The 80% coverage rule applies independently to each metric (exactly 80% passes). Suppressed differences keep measured values and state why; a measured zero I/O difference is not missing data. Up to three ranked process observations use stable PID+creation-time identity: CPU contribution change (≥5 percentage points), private memory peak change (≥256 MiB), read or write rate change (≥10 MiB/s), appeared/disappeared instances with consecutive complete scans, then machine context if no reliable process finding exists. Additional findings for an instance stay in its details. New instances show their measured During contribution and a new-instance badge, never a zero Before baseline.
+
+Choose **Show evidence** to jump to that process row (with a temporary PID filter and, for a disappeared process, the historical Before–During range). **Back** or Escape closes the panel and restores the original selection, zoom, filters, page and scroll. Opening the panel freezes the displayed live source while the recorder keeps sampling; opening the analysis never modifies the snapshot. Optional After recovery is shown only when that whole range is recorded in the same frozen source and coverage is sufficient; “returned within 5 percentage points of baseline” requires a rise of at least 10 points in During and an After mean within 5 points of Before. The panel never asserts a cause.
 
 ### Labeling runs
 
