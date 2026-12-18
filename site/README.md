@@ -1,6 +1,6 @@
 ﻿# Mnemis static site
 
-Offline static product site for Mnemis 0.3.1 plus three interactive demos built from deterministic synthetic data. No deployment step, no CDN, no analytics, no external fonts or scripts. Everything is prepared locally and works from `file://`.
+Offline static product site for Mnemis 0.4.0 plus three interactive demos built from deterministic synthetic data. No deployment step, no CDN, no analytics, no external fonts or scripts. Everything is prepared locally and works from `file://`.
 
 ## Source layout
 
@@ -90,7 +90,7 @@ Screenshots are written to `site/shots/`: `landing-1440.png`, `landing-full.png`
 ## Notes
 
 - The site is offline by construction. External anchors (GitHub, repository docs) are plain links and are not requested by any page.
-- The download section links to the GitHub Release `v0.3.1-alpha` assets: the Windows installer, the portable ZIP, and the installer SHA-256 checksum. It states that the installer is unsigned and warns about the SmartScreen unknown publisher prompt. The desktop app exports Incident Cards locally with executable names hidden by default. Source build commands remain below the download links.
+- The download section links to the GitHub Release `v0.4.0-alpha` assets: the Windows installer, the portable ZIP, and the installer SHA-256 checksum. It states that the installer is unsigned and warns about the SmartScreen unknown publisher prompt. The What Changed? panel compares equal intervals in one recording. The desktop app exports Incident Cards locally with executable names hidden by default. Source build commands remain below the download links.
 - The hero uses Canvas 2D to project each plate onto a curved path. Plates are drawn through cached unit-space gradients and paths with affine transforms instead of rebuilding paths and gradients every frame. If the measured frame cadence drops below 60 fps for 40 frames while the hero is visible, the hero backing resolution steps down to keep motion smooth. The peak travels with the ring. Hover holds a sample until the pointer leaves, and touch holds it for 2.4 seconds. The pause control freezes rotation. Reduced motion keeps the ring still. The header offers light, dark and system themes. The laptop lid follows scroll progress through the capture steps and stays open with reduced motion. The decorative footer panorama loads lazily from a local WebP. Pointer movement, taps and keyboard arrows select a sample. The process names and loads are simulated locally. The initial spike is fixed, and the other labels are randomized once per page load. The recording links below use data from the report fixtures.
 - The GitHub mark comes from [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) under the [MIT license](assets/octicons-LICENSE.txt).
 - The three demo fixtures are synthetic data only. They are validated by importing `parseReport` from `viewer/src/strict.ts` under Bun.

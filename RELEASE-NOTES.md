@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-What Changed? Local release candidate; not yet published.
+[What Changed? for Windows x64](https://github.com/egorb2302/mnemis/releases/tag/v0.4.0-alpha)
 
 ### What Changed?
 
