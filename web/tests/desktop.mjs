@@ -28,7 +28,9 @@ const failed = [];
 let wait = false,
   release,
   live = false,
-  lost = false;
+  lost = false,
+  holdWhat = false,
+  releaseWhat;
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
   page.setDefaultTimeout(180000);
@@ -67,6 +69,8 @@ try {
         error: "Lost connection to the recorder. Start it again.",
       };
     if (wait) await new Promise((resolve) => (release = resolve));
+    if (payload.op === "whatChanged" && holdWhat)
+      await new Promise((resolve) => (releaseWhat = resolve));
     rust.stdin.write(JSON.stringify(payload) + "\n");
     for (;;) {
       const { value, done } = await replies.next();
@@ -205,6 +209,83 @@ try {
   assert.equal(calls.at(-1).names, false);
   await button("Cancel", { exact: true }).click();
   await page.locator("dialog.cardSheet").waitFor({ state: "detached" });
+  // What Changed: insufficient baseline -> explicit shorter window -> evidence -> Back restores.
+  await button("What changed?").focus();
+  await page.keyboard.press("Enter");
+  const wc = page.locator("section.whatChanged");
+  await wc.waitFor();
+  assert.ok(await wc.getByRole("button", { name: "Back", exact: true }).evaluate((e) => e === document.activeElement));
+  await wc.getByText(/Only 15 s of history exists/).waitFor();
+  await wc.getByRole("button", { name: "Use shorter window · 15 s" }).click();
+  await wc.getByText("Comparison of Before and During").waitFor();
+  await wc.getByText("During B", { exact: true }).waitFor();
+  await wc.getByText("Before A", { exact: true }).waitFor();
+  await wc.getByText("After C", { exact: true }).waitFor();
+  assert.ok((await wc.locator("tbody tr").count()) >= 6);
+  const evidenceButtons = wc.getByRole("button", { name: "Show evidence" });
+  assert.ok((await evidenceButtons.count()) > 0);
+  await evidenceButtons.first().click();
+  await page.locator(".process.evidence button.row").waitFor();
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.querySelector(".process.evidence") ===
+        document.querySelector("#root")?.querySelector(".process.evidence"),
+    ),
+  );
+  const filterInput = page.locator("label.search input").first();
+  assert.ok((await filterInput.inputValue()).length > 0);
+  await wc.getByRole("button", { name: "Back", exact: true }).click();
+  await wc.waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () => document.querySelector("label.search input")?.value === "",
+    null,
+    { timeout: 8000 },
+  );
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("button")].some(
+        (b) => b.textContent.trim() === "What changed?" && !b.disabled,
+      ),
+    null,
+    { timeout: 8000 },
+  );
+  const lastInspect = [...calls].reverse().find((q) => q.op === "inspect");
+  assert.equal(lastInspect.from, 15);
+  assert.equal(lastInspect.to, 33);
+  assert.equal(lastInspect.search, "");
+  // Single point explains how to select a range.
+  const wcScrub = page.locator(".scrub");
+  await wcScrub.press("Home");
+  await wcScrub.press("Enter");
+  await button("What changed?").click();
+  await wc.waitFor();
+  await wc.getByText(/A single point has no duration/).waitFor();
+  await wc.getByRole("button", { name: "Back", exact: true }).click();
+  await wc.waitFor({ state: "detached" });
+  // Escape while a request is pending ignores the old response and restores state.
+  holdWhat = true;
+  releaseWhat = undefined;
+  await button("What changed?").click();
+  await wc.waitFor();
+  await wc.getByText("Comparing windows…").waitFor();
+  const holdStart = Date.now();
+  while (!releaseWhat && Date.now() - holdStart < 4000)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(typeof releaseWhat, "function");
+  await page.keyboard.press("Escape");
+  await wc.waitFor({ state: "detached" });
+  releaseWhat();
+  holdWhat = false;
+  await page.waitForTimeout(300);
+  assert.equal(await wc.count(), 0);
+  assert.equal(
+    await page.getByRole("alert").filter({ hasText: /Recorder|Lost|Snapshot/ }).count(),
+    0,
+  );
+  // Restore the demo answer range for the rest of the checks.
+  await button("Show answer").click();
+  await page.getByText(/disappeared between/).waitFor();
   const worker = page
     .locator("button.row")
     .filter({ hasText: "worker.exe" })
@@ -306,6 +387,7 @@ try {
         "reportOpen",
         "reportClose",
         "cardProject",
+        "whatChanged",
       ].includes(q.op),
     ),
   );

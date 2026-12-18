@@ -112,12 +112,16 @@ impl From<Box<dyn std::error::Error>> for Failure {
     }
 }
 fn classify(message: &str) -> &'static str {
-    if message.starts_with("CARD_STALE") {
+    if message.starts_with("CARD_STALE") || message.starts_with("WHAT_CHANGED_STALE") {
         "STALE_VIEW"
     } else if message.starts_with("CARD_EMPTY") {
         "CARD_EMPTY"
     } else if message.starts_with("CARD_UNSUPPORTED") {
         "CARD_UNSUPPORTED"
+    } else if message.starts_with("WHATS_CHANGED_UNSUPPORTED")
+        || message.starts_with("WHATS_CHANGED_EMPTY")
+    {
+        "INVALID_RANGE"
     } else if message.contains("Save the selection first") {
         "CARD_SAVE_FIRST"
     } else if message.contains("Unknown command")
@@ -502,8 +506,10 @@ impl Channel {
             if !(matches!(
                 op,
                 "live" | "status" | "reportOpen" | "reportPage" | "reportClose"
-            ) || (matches!(op, "open" | "inspect" | "series" | "cardProject")
-                && source == "demo"))
+            ) || (matches!(
+                op,
+                "open" | "inspect" | "series" | "cardProject" | "whatChanged"
+            ) && source == "demo"))
             {
                 return Err("Start recording first for this operation".into());
             }
@@ -523,7 +529,7 @@ impl Channel {
             "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("No mode")?),
             "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("No mode")?),
             "keep" | "compare" | "reportExport" | "reportOpen" | "reportPage" | "reportClose"
-            | "reportSave" | "cardProject" => Operation::Status,
+            | "reportSave" | "cardProject" | "whatChanged" => Operation::Status,
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
             "resetPrompt" => Operation::ResetPrompt,
@@ -642,6 +648,23 @@ impl Channel {
                         .map_err(|e| Failure::from_message(e.to_string()))?;
                 card["synthetic"] = json!(source == "demo");
                 out["card"] = card;
+                return Ok(out);
+            }
+            "whatChanged" => {
+                let s = self.cache.as_ref().ok_or("Open a saved snapshot")?;
+                if source != self.source
+                    || (source != "demo" && format!("{:032x}", s.id()) != revision)
+                {
+                    return Err(Failure::from_message(
+                        "WHAT_CHANGED_STALE · Refresh the snapshot",
+                    ));
+                }
+                let (a, b) = bounds.ok_or_else(|| {
+                    Failure::from_message("WHATS_CHANGED_UNSUPPORTED · Select a range first")
+                })?;
+                let analysis = mnemis::analysis::what_changed(s, a, b)
+                    .map_err(|e| Failure::from_message(e.to_string()))?;
+                out["whatChanged"] = analysis;
                 return Ok(out);
             }
             "compare" => {
