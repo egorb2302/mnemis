@@ -158,7 +158,7 @@ try {
       "0 of 5",
       "once per second",
       "short-lived",
-      "0.4.0",
+      "0.5.0",
       "Download installer",
       "unsigned",
       "Portable ZIP",
@@ -177,9 +177,9 @@ try {
     assert.ok(hasHref("START.md"), "START.md link");
     assert.ok(hasHref("MVP-ACCEPTANCE.md"), "MVP-ACCEPTANCE.md link");
     assert.ok(hasHref("MEASUREMENTS.md"), "MEASUREMENTS.md link");
-    assert.ok(hasHref("releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-setup.exe"), "installer download link");
-    assert.ok(hasHref("releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-portable.zip"), "portable download link");
-    assert.ok(hasHref("releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-setup.sha256"), "checksum download link");
+    assert.ok(hasHref("releases/download/v0.5.0-alpha/Mnemis-0.5.0-x64-setup.exe"), "installer download link");
+    assert.ok(hasHref("releases/download/v0.5.0-alpha/Mnemis-0.5.0-x64-portable.zip"), "portable download link");
+    assert.ok(hasHref("releases/download/v0.5.0-alpha/Mnemis-0.5.0-x64-setup.sha256"), "checksum download link");
 
     await page.locator("footer").evaluate(el=>el.scrollIntoView({block:"end"}));
     await page.locator(".valley img").evaluate(img=>img.decode());

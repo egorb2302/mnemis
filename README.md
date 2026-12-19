@@ -8,11 +8,11 @@ Mnemis runs without administrator privileges. English is the default language; E
 
 ## Download (alpha)
 
-The 0.4.0 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.4.0-alpha):
+The 0.5.0 alpha is published in [GitHub Releases](https://github.com/egorb2302/mnemis/releases/tag/v0.5.0-alpha):
 
-- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-setup.exe) (45,688,880 bytes, SHA-256 `95B065B5498B83AD187EBD6CB3925AE67FBD371B16FF5B5F8EF4F6426A7E14C6`)
-- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-portable.zip) (10,879,485 bytes, SHA-256 `4B1FF57C9F34C1A62C6B2FD984CC50AEC6CD0A497E4B0EAD04B915FE58228BAD`)
-- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.4.0-alpha/Mnemis-0.4.0-x64-setup.sha256)
+- [Windows installer](https://github.com/egorb2302/mnemis/releases/download/v0.5.0-alpha/Mnemis-0.5.0-x64-setup.exe) (47,481,843 bytes, SHA-256 `48B99191837D8C71966441C4B3D0B6219D2DACDB08EAA16AE7467851AF08E0B0`)
+- [Portable ZIP](https://github.com/egorb2302/mnemis/releases/download/v0.5.0-alpha/Mnemis-0.5.0-x64-portable.zip) (11,218,197 bytes, SHA-256 `E9ABFE86AA5EFCB26C3091DCDD7749EC9C6DDAC4B868C94B753E6155170FAFF2`)
+- [Installer checksum](https://github.com/egorb2302/mnemis/releases/download/v0.5.0-alpha/Mnemis-0.5.0-x64-setup.sha256)
 
 The installer is unsigned, so Windows SmartScreen may show an unknown publisher warning: choose **More info** and **Run anyway**. It installs for the current user without administrator rights; recording stays off until you grant consent. Windows 10 x64 is verified; Windows 11 is untested. The WebView2 Runtime is required for the window and is already present on most Windows 10 and 11 systems; the installer explains how to install it when missing.
 
