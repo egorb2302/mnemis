@@ -40,6 +40,7 @@ fn tray_capture_and_cleanup() {
         settings,
         restart: 0,
         exit_after_save: false,
+        open_watch: false,
         launches: None,
     };
     let menu = Menu::new(&app).unwrap();

@@ -15,6 +15,7 @@ use std::{
 struct State {
     history: History,
     auto: crate::automatic::Auto,
+    watch: crate::watch::Runner,
     paused: bool,
     sleeping: bool,
     generation: u64,
@@ -57,11 +58,13 @@ fn sample(source: Source, shared: Shared) {
             state.history.push(frame, generation != epoch);
             let State {
                 auto,
+                watch,
                 history,
                 pending,
                 ..
             } = &mut *state;
-            auto.observe(history);
+            let machine_priority = auto.observe(history);
+            watch.observe(history, machine_priority);
             let now = Instant::now();
             pending.retain_mut(|(pid, born, label, at)| {
                 if now.duration_since(*at) > Duration::from_secs(15) {
@@ -111,12 +114,16 @@ pub enum Capture {
 impl Recorder {
     pub fn start(dir: PathBuf, paused: bool) -> io::Result<Self> {
         let history = History::new()?;
+        let session = format!("{:032x}", history.id);
         let source = Source::new()?;
         let clock = source.clock;
+        let watch =
+            crate::watch::Runner::new(dir.clone(), session, crate::watch::Config::default(), 0)?;
         let shared = Arc::new((
             Mutex::new(State {
                 history,
                 auto: crate::automatic::Auto::new(dir.clone())?,
+                watch,
                 paused,
                 sleeping: false,
                 generation: 0,
@@ -179,8 +186,13 @@ impl Recorder {
         h.cards.get_mut(&key).unwrap().label = value;
         Ok(())
     }
-    fn update(&self, change: impl FnOnce(&mut State)) {
+    fn update(&self, cancel_watch: bool, change: impl FnOnce(&mut State)) {
         let mut s = self.shared.0.lock().unwrap();
+        let now = self.clock.elapsed().as_micros() as u64;
+        {
+            let State { watch, history, .. } = &mut *s;
+            watch.interrupt(history, now, cancel_watch);
+        }
         s.auto.reset();
         change(&mut s);
         s.generation += 1;
@@ -188,16 +200,39 @@ impl Recorder {
         self.shared.1.notify_one();
     }
     pub fn pause(&self, paused: bool) {
-        self.update(|s| s.paused = paused)
+        self.update(false, |s| s.paused = paused)
     }
     pub fn sleep(&self, sleeping: bool) {
-        self.update(|s| s.sleeping = sleeping)
+        self.update(false, |s| s.sleeping = sleeping)
     }
     pub fn clear(&mut self) -> io::Result<()> {
         let h = History::new()?;
-        self.update(|s| s.history = h);
+        self.update(true, |s| s.history = h);
         self.last = None;
         Ok(())
+    }
+    pub fn watch_configure(&self, config: crate::watch::Config) {
+        self.watch_configure_loaded(config, &[]);
+    }
+    pub fn watch_configure_loaded(
+        &self,
+        config: crate::watch::Config,
+        cooldowns: &[(String, u64)],
+    ) {
+        let mut s = self.shared.0.lock().unwrap();
+        let now = self.clock.elapsed().as_micros() as u64;
+        s.watch.configure_loaded(config, now, cooldowns);
+    }
+    pub fn watch_poll(&self) -> Vec<crate::watch::Outcome> {
+        let mut s = self.shared.0.lock().unwrap();
+        let now = self.clock.elapsed().as_micros() as u64;
+        s.watch.poll_outcomes(now)
+    }
+    pub fn watch_pending(&self) -> bool {
+        self.shared.0.lock().unwrap().watch.pending()
+    }
+    pub fn watch_session(&self) -> String {
+        self.session()
     }
     pub fn frames(&self) -> usize {
         self.shared.0.lock().unwrap().history.ticks.len()
@@ -228,9 +263,10 @@ impl Recorder {
             .and_then(|t| t.rows.iter().find(|row| row.0.0 == std::process::id()))
             .and_then(|row| row.1.mem)
             .map(|m| m[0]);
+        let now_us = self.clock.elapsed().as_micros() as u64;
         let queue_bytes = self.queue.iter().map(|s| s.view().size).sum::<usize>();
         serde_json::json!({
-            "automatic":state.auto.status(),"version":env!("CARGO_PKG_VERSION"),"seconds":duration as f64/1e6,
+            "automatic":state.auto.status(),"watch":state.watch.diagnostics(now_us),"version":env!("CARGO_PKG_VERSION"),"seconds":duration as f64/1e6,
             "buffer":h.size+h.cards.len()*320,"queueBytes":queue_bytes,"private":private,
             "evicted":h.evicted,"gaps":h.gaps,"jumps":h.jumps,
             "unidentified":h.ticks.iter().map(|t|t.unknown.len()).sum::<usize>(),
@@ -273,7 +309,8 @@ impl Recorder {
         s.auto.enabled = enabled;
     }
     pub fn completed(&self) -> u64 {
-        self.completed + self.shared.0.lock().unwrap().auto.saved()
+        let state = self.shared.0.lock().unwrap();
+        self.completed + state.auto.saved() + state.watch.engine.saved_count
     }
     pub fn failed_id(&self) -> Option<u128> {
         self.queue
@@ -410,9 +447,15 @@ impl Recorder {
 }
 impl Drop for Recorder {
     fn drop(&mut self) {
-        self.update(|s| s.stop = true);
+        self.update(false, |s| s.stop = true);
         if let Some(t) = self.sampler.take() {
             let _ = t.join();
+        }
+        {
+            let mut state = self.shared.0.lock().unwrap();
+            let now = self.clock.elapsed().as_micros() as u64;
+            let State { watch, history, .. } = &mut *state;
+            watch.interrupt(history, now, false);
         }
         while self.saving() {
             let _ = self.finish();

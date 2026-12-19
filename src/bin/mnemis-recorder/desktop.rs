@@ -111,8 +111,96 @@ impl From<Box<dyn std::error::Error>> for Failure {
         Self::from_message(value.to_string())
     }
 }
+fn watch_event_value(e: &mnemis::watch::EventRow) -> Value {
+    json!({
+        "ruleId": e.rule_id,
+        "ruleRevision": e.rule_revision,
+        "ruleTitle": e.rule_title,
+        "metric": e.metric,
+        "scope": e.scope,
+        "threshold": e.threshold,
+        "value": e.value,
+        "onsetOffsetMs": e.onset_offset_us.map(|v| v / 1000),
+        "detectionOffsetMs": e.detection_offset_us / 1000,
+        "lastSeenOffsetMs": e.last_seen_offset_us.map(|v| v / 1000),
+        "firstMissingOffsetMs": e.first_missing_offset_us.map(|v| v / 1000),
+        "shortened": e.shortened,
+        "coalesced": e.coalesced,
+        "interrupted": e.interrupted,
+        "truncated": e.truncated,
+        "targetName": e.target_name,
+        "targetKey": e.target_key,
+    })
+}
+
+fn watch_event_with_jump(e: &mnemis::watch::EventRow, s: &Snapshot) -> Value {
+    let mut value = watch_event_value(e);
+    let h = s.view();
+    let Some(first) = h.ticks.front() else {
+        return value;
+    };
+    let Some(last) = h.ticks.back() else {
+        return value;
+    };
+    let origin = first.frame.start;
+    let detect = origin.saturating_add(e.detection_offset_us);
+    let start_bound = detect.saturating_sub(10_000_000).max(first.frame.start);
+    let end_bound = detect.saturating_add(5_000_000).min(last.frame.start);
+    let mut from = None;
+    let mut to = None;
+    for t in &h.ticks {
+        if t.frame.start >= start_bound && t.frame.start <= end_bound {
+            if from.is_none() {
+                from = Some(t.frame.seq);
+            }
+            to = Some(t.frame.seq);
+        }
+    }
+    let (mut from_seq, mut to_seq) = match (from, to) {
+        (Some(a), Some(b)) if a < b => (a, b),
+        _ => {
+            let seqs: Vec<u64> = h.ticks.iter().map(|t| t.frame.seq).collect();
+            if seqs.len() >= 2 {
+                let mut best = 0usize;
+                for (i, t) in h.ticks.iter().enumerate() {
+                    if t.frame.start <= detect {
+                        best = i;
+                    }
+                }
+                let a = best.saturating_sub(1);
+                let b = (a + 1).min(seqs.len() - 1);
+                (seqs[a], seqs[b])
+            } else {
+                (first.frame.seq, last.frame.seq)
+            }
+        }
+    };
+    if from_seq == to_seq && h.ticks.len() >= 2 {
+        if let Some(next) = h.ticks.iter().find(|t| t.frame.seq > from_seq) {
+            to_seq = next.frame.seq;
+        } else if let Some(prev) = h.ticks.iter().rev().find(|t| t.frame.seq < to_seq) {
+            from_seq = prev.frame.seq;
+        }
+    }
+    if let Ok((a, b)) = h.interval(from_seq, to_seq) {
+        value["jumpFrom"] = json!(from_seq);
+        value["jumpTo"] = json!(to_seq);
+        value["jumpStartMs"] = json!((a.frame.start.saturating_sub(origin)) / 1000);
+        value["jumpEndMs"] = json!((b.frame.start.saturating_sub(origin)) / 1000);
+    }
+    value
+}
+
 fn classify(message: &str) -> &'static str {
-    if message.starts_with("CARD_STALE") || message.starts_with("WHAT_CHANGED_STALE") {
+    if message.starts_with("WATCH_INVALID") {
+        "WATCH_INVALID"
+    } else if message.contains("Watch rule limit") {
+        "WATCH_LIMIT"
+    } else if message.contains("Watch rule changed")
+        || message.contains("Watch configuration changed")
+        || message.starts_with("CARD_STALE")
+        || message.starts_with("WHAT_CHANGED_STALE")
+    {
         "STALE_VIEW"
     } else if message.starts_with("CARD_EMPTY") {
         "CARD_EMPTY"
@@ -184,6 +272,7 @@ fn classify(message: &str) -> &'static str {
     }
 }
 enum Operation {
+    WatchConfig(mnemis::watch::Config, Vec<(String, u64)>),
     ResetPrompt,
     Automatic(bool),
     Startup(bool),
@@ -343,13 +432,16 @@ impl App {
         let mut snapshot = None;
         match op {
             Operation::Status => (),
+            Operation::WatchConfig(config, cooldowns) => {
+                self.recorder.watch_configure_loaded(config, &cooldowns)
+            }
             Operation::Startup(on) => startup::set(&self.dir, on)?,
             Operation::Automatic(automatic) => self.change(Settings {
                 automatic,
                 ..self.settings
             })?,
             Operation::ResetPrompt => {
-                if self.recorder.queued() > 0 {
+                if self.recorder.queued() > 0 || self.recorder.watch_pending() {
                     return Err("Finish the save queue first".into());
                 }
                 if unsafe { PostMessageW(self.tray.hwnd, RESET_PROMPT, 0, 0) } == 0 {
@@ -390,9 +482,11 @@ impl App {
         let language = mnemis::i18n::Language::from_byte(self.settings.language)
             .unwrap_or_default()
             .code();
+        let open_watch = self.open_watch;
+        self.open_watch = false;
         Ok(Reply {
             snapshot,
-            state: json!({"startup":startup::enabled(&self.dir).ok(),"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed(),"language":language}),
+            state: json!({"startup":startup::enabled(&self.dir).ok(),"health":self.recorder.diagnostics(),"configuredKey":self.settings.shortcut,"paused":self.recorder.paused(),"frames":self.recorder.frames(),"duration":self.settings.duration,"key":self.tray.shortcut,"failed":self.recorder.pending(),"failure":self.recorder.failure(),"queued":self.recorder.queued(),"completed":self.recorder.completed(),"language":language,"openWatch":open_watch,"session":self.recorder.watch_session()}),
         })
     }
 }
@@ -529,7 +623,10 @@ impl Channel {
             "automatic" => Operation::Automatic(q["enabled"].as_bool().ok_or("No mode")?),
             "startup" => Operation::Startup(q["enabled"].as_bool().ok_or("No mode")?),
             "keep" | "compare" | "reportExport" | "reportOpen" | "reportPage" | "reportClose"
-            | "reportSave" | "cardProject" | "whatChanged" => Operation::Status,
+            | "reportSave" | "cardProject" | "whatChanged" | "watchList" | "watchConfig"
+            | "watchCreate" | "watchUpdate" | "watchEnable" | "watchDelete" | "watchDuplicate" => {
+                Operation::Status
+            }
             "live" => Operation::Preview,
             "retry" => Operation::Retry,
             "resetPrompt" => Operation::ResetPrompt,
@@ -556,6 +653,72 @@ impl Channel {
         let reply = self.control(action)?;
         self.respond(q, reply, op, source, revision, bounds)
     }
+    fn watch_payload(&self, status: &Value) -> Value {
+        let engine_degraded = status["health"]["watch"]["degraded"]
+            .as_bool()
+            .unwrap_or(false);
+        let statuses = status["health"]["watch"]["statuses"].clone();
+        match Library::open(&self.dir).and_then(|db| {
+            let (enabled, revision, rules) = db.watch_state()?;
+            let events = db.list_watch_events(100)?;
+            Ok((enabled, revision, rules, events))
+        }) {
+            Ok((enabled, revision, rules, events)) => {
+                let items: Vec<Value> = rules
+                    .into_iter()
+                    .map(|rule| {
+                        let id = rule.id.clone();
+                        let mut value = serde_json::to_value(&rule).unwrap_or(Value::Null);
+                        let fallback = if !enabled {
+                            json!({"state":"paused","reason":"GLOBAL_OFF"})
+                        } else if !rule.enabled {
+                            json!({"state":"disabled","reason":"DISABLED"})
+                        } else {
+                            json!({"state":"waiting","reason":"WAIT_TARGET"})
+                        };
+                        value["status"] = statuses.get(&id).cloned().unwrap_or(fallback);
+                        value
+                    })
+                    .collect();
+                json!({
+                    "degraded": engine_degraded,
+                    "error": if engine_degraded { Some("Watch evaluation is disabled because the watch state could not be loaded. Recording continues.") } else { None },
+                    "config": {"enabled": enabled, "revision": revision},
+                    "rules": items,
+                    "presets": mnemis::watch::presets(),
+                    "events": events,
+                    "session": self.session,
+                })
+            }
+            Err(e) => json!({
+                "degraded": true,
+                "error": e.to_string(),
+                "config": {"enabled": false, "revision": 0},
+                "rules": [],
+                "presets": mnemis::watch::presets(),
+                "events": [],
+                "session": self.session,
+            }),
+        }
+    }
+    fn apply_watch_from_db(&self) -> std::result::Result<Value, Failure> {
+        let db = Library::open(&self.dir)?;
+        let (enabled, _, rules, cooldowns) = db.watch_state_with_cooldowns(mnemis::win::utc())?;
+        let applied = self.control(Operation::WatchConfig(
+            mnemis::watch::Config {
+                enabled,
+                rules,
+                degraded: false,
+            },
+            cooldowns,
+        ))?;
+        Ok(applied.state)
+    }
+    fn floor_to_u64(value: Option<&Value>, label: &str) -> std::result::Result<u64, Failure> {
+        value
+            .and_then(Value::as_u64)
+            .ok_or_else(|| Failure::from_message(format!("WATCH_INVALID · {label} is required")))
+    }
     fn respond(
         &mut self,
         q: &Value,
@@ -567,6 +730,85 @@ impl Channel {
     ) -> std::result::Result<Value, Failure> {
         let mut out = json!({"status":reply.state});
         match op {
+            "watchList" => {
+                out["watch"] = self.watch_payload(&reply.state);
+                return Ok(out);
+            }
+            "watchConfig" => {
+                let enabled = q["enabled"]
+                    .as_bool()
+                    .ok_or_else(|| Failure::from_message("WATCH_INVALID · enabled is required"))?;
+                let revision = Self::floor_to_u64(q.get("expectedRevision"), "expectedRevision")?;
+                Library::open(&self.dir)?.set_watch_config(enabled, revision)?;
+                let status = self.apply_watch_from_db()?;
+                out["status"] = status.clone();
+                out["watch"] = self.watch_payload(&status);
+                return Ok(out);
+            }
+            "watchCreate" => {
+                let draft: mnemis::watch::RuleDraft =
+                    serde_json::from_value(q.get("draft").cloned().ok_or_else(|| {
+                        Failure::from_message("WATCH_INVALID · Missing rule draft")
+                    })?)
+                    .map_err(|e| Failure::from_message(format!("WATCH_INVALID · {e}")))?;
+                Library::open(&self.dir)?.create_watch_rule(&draft)?;
+                let status = self.apply_watch_from_db()?;
+                out["status"] = status.clone();
+                out["watch"] = self.watch_payload(&status);
+                return Ok(out);
+            }
+            "watchUpdate" => {
+                let id = q["id"]
+                    .as_str()
+                    .ok_or_else(|| Failure::from_message("WATCH_INVALID · Missing rule id"))?;
+                let rev = Self::floor_to_u64(q.get("revision"), "revision")?;
+                let draft: mnemis::watch::RuleDraft =
+                    serde_json::from_value(q.get("draft").cloned().ok_or_else(|| {
+                        Failure::from_message("WATCH_INVALID · Missing rule draft")
+                    })?)
+                    .map_err(|e| Failure::from_message(format!("WATCH_INVALID · {e}")))?;
+                Library::open(&self.dir)?.update_watch_rule(id, rev, &draft)?;
+                let status = self.apply_watch_from_db()?;
+                out["status"] = status.clone();
+                out["watch"] = self.watch_payload(&status);
+                return Ok(out);
+            }
+            "watchEnable" => {
+                let id = q["id"]
+                    .as_str()
+                    .ok_or_else(|| Failure::from_message("WATCH_INVALID · Missing rule id"))?;
+                let rev = Self::floor_to_u64(q.get("revision"), "revision")?;
+                let enabled = q["enabled"]
+                    .as_bool()
+                    .ok_or_else(|| Failure::from_message("WATCH_INVALID · enabled is required"))?;
+                Library::open(&self.dir)?.set_watch_rule_enabled(id, rev, enabled)?;
+                let status = self.apply_watch_from_db()?;
+                out["status"] = status.clone();
+                out["watch"] = self.watch_payload(&status);
+                return Ok(out);
+            }
+            "watchDelete" => {
+                let id = q["id"]
+                    .as_str()
+                    .ok_or_else(|| Failure::from_message("WATCH_INVALID · Missing rule id"))?;
+                let rev = Self::floor_to_u64(q.get("revision"), "revision")?;
+                Library::open(&self.dir)?.delete_watch_rule(id, rev)?;
+                let status = self.apply_watch_from_db()?;
+                out["status"] = status.clone();
+                out["watch"] = self.watch_payload(&status);
+                return Ok(out);
+            }
+            "watchDuplicate" => {
+                let id = q["id"]
+                    .as_str()
+                    .ok_or_else(|| Failure::from_message("WATCH_INVALID · Missing rule id"))?;
+                let rev = Self::floor_to_u64(q.get("revision"), "revision")?;
+                Library::open(&self.dir)?.duplicate_watch_rule(id, rev)?;
+                let status = self.apply_watch_from_db()?;
+                out["status"] = status.clone();
+                out["watch"] = self.watch_payload(&status);
+                return Ok(out);
+            }
             "reportClose" => {
                 self.report = None;
                 return Ok(out);
@@ -673,7 +915,14 @@ impl Channel {
                 for i in 0..2 {
                     let id = q["ids"][i].as_str().ok_or("Choose two snapshots")?;
                     let key = q["keys"][i].as_str().unwrap_or("");
-                    pair.push(view::comparison(&db.load(id)?, key)?);
+                    let mut comparison = view::comparison(&db.load(id)?, key)?;
+                    if comparison["marker"].is_null()
+                        && let Some(first) =
+                            db.watch_events(id).ok().and_then(|v| v.into_iter().next())
+                    {
+                        comparison["marker"] = json!(first.detection_offset_us as f64 / 1e6);
+                    }
+                    pair.push(comparison);
                 }
                 out["pair"] = json!(pair);
                 if serde_json::to_vec(&out)?.len() > wire::RESPONSE - 1024 {
@@ -724,7 +973,23 @@ impl Channel {
                     .min(entries.len().saturating_sub(1) / 200);
                 let mut items = Vec::new();
                 for e in entries.iter().skip(200 * page).take(200) {
-                    let info=db.auto_info(&e.id)?.map(|(bits,gap,kept)|json!({"reasons":mnemis::automatic::names(bits),"gap":gap,"kept":kept}));
+                    let info = if let Some((bits, gap, kept)) = db.auto_info(&e.id)? {
+                        let kind = db.auto_kind(&e.id)?.unwrap_or_else(|| "machine".into());
+                        let watch: Vec<Value> = if kind == "watch" {
+                            db.watch_events(&e.id)
+                                .unwrap_or_default()
+                                .iter()
+                                .map(watch_event_value)
+                                .collect()
+                        } else {
+                            vec![]
+                        };
+                        Some(
+                            json!({"reasons":mnemis::automatic::names(bits),"gap":gap,"kept":kept,"kind":kind,"watch":watch}),
+                        )
+                    } else {
+                        None
+                    };
                     items.push(json!({"auto":info,"id":e.id,"title":e.title,"note":db.note(&e.id)?,"time":e.local_time,"from":e.from,"to":e.to,"bytes":e.bytes,"gaps":e.gaps}));
                 }
                 out["used"] = json!(used);
@@ -827,6 +1092,28 @@ impl Channel {
                 }
             }
             _ => return Ok(out),
+        }
+        if op == "open" {
+            if source == "demo" {
+                out["watchEvents"] = json!([]);
+            } else {
+                let db = Library::open(&self.dir)?;
+                let events: Vec<Value> = if let Some(s) = self.cache.as_ref() {
+                    db.watch_events_with_ordinal(source)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|(ordinal, e)| {
+                            let mut value = watch_event_with_jump(e, s);
+                            value["snapshotId"] = json!(source);
+                            value["ordinal"] = json!(ordinal);
+                            value
+                        })
+                        .collect()
+                } else {
+                    vec![]
+                };
+                out["watchEvents"] = json!(events);
+            }
         }
         if let Some(s) = &self.cache {
             let window = q

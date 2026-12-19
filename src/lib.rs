@@ -12,5 +12,6 @@ pub mod setup;
 pub mod snapshot;
 mod tree;
 pub mod view;
+pub mod watch;
 pub mod win;
 pub mod wire;

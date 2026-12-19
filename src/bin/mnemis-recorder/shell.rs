@@ -13,6 +13,7 @@ pub const RETRY: usize = 6;
 pub const DISCARD: usize = 7;
 pub const QUIT: usize = 8;
 pub const RESET: usize = 9;
+pub const WATCHLIST: usize = 10;
 pub const DISABLE: usize = 200;
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -163,6 +164,7 @@ impl Menu {
         let lang = mnemis::i18n::Language::from_byte(s.language).unwrap_or_default();
         let t = |key| mnemis::i18n::tr(lang, key);
         add(STATUS, t("menu.open"), 0)?;
+        add(WATCHLIST, t("menu.watchlist"), 0)?;
         add(
             SAVE,
             &t("menu.save").replace("{duration}", &s.duration.to_string()),

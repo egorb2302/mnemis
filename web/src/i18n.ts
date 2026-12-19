@@ -618,6 +618,183 @@ const ru: Record<string, string> = {
   "Only observed before": "Наблюдался только «До»",
   "Show {key}": "Показать {key}",
   "After the interval": "После интервала",
+  "Watch · {time}": "Наблюдение · {time}",
+  Watch: "Наблюдение",
+  "marker at {time}": "метка на {time}",
+  "short context": "короткий контекст",
+  coalesced: "объединено",
+  truncated: "обрезано",
+  "Jump to watch event": "К событию наблюдения",
+  "What changed? · {range}": "Что изменилось? · {range}",
+  "Watch executable…": "Наблюдать .exe…",
+  "Watch instance…": "Наблюдать экземпляр…",
+  "Observed: {value}": "Наблюдаемое значение: {value}",
+  "Evaluated {n} s ago": "Проверено {n} с назад",
+  "Next eligible in {n} s": "Следующее срабатывание через {n} с",
+  "Onset {n} s ago": "Начало {n} с назад",
+  "{n} s": "{n} с",
+  "Open snapshot": "Открыть снимок",
+  Watchlist: "Наблюдение",
+  "New rule": "Новое правило",
+  "Loading…": "Загрузка…",
+  "Process Watch chooses what to capture automatically, then saves a local snapshot around the detected event. It is off by default on fresh install and upgrade, requires recording consent, and continues in the tray with the window closed. It is separate from machine-level Automatic captures.":
+    "Process Watch сам выбирает, что сохранить автоматически, и создаёт локальный снимок вокруг события. При установке и обновлении выключен по умолчанию, требует согласия на запись и работает в трее при закрытом окне. Настройка отдельная от автоматических снимков машины.",
+  "Recording is paused. Watch rules only evaluate while recording.":
+    "Запись на паузе. Правила наблюдения работают только во время записи.",
+  "Watch evaluation is disabled because the watch state could not be loaded. Manual recording continues.":
+    "Наблюдение отключено: не удалось загрузить его настройки. Ручная запись продолжается.",
+  "Enable Process Watch": "Включить Process Watch",
+  "Creating or enabling rules never starts recording. Rules only count measurements after consent, resume, enable or edit, and the current uninterrupted segment.":
+    "Создание или включение правил не запускает запись. Правила учитывают изменения только после согласия, возобновления, включения или правки и в текущем непрерывном сегменте.",
+  "Limits shared with Automatic captures: 6 saves per hour with a 5-minute pause, 20 unkept captures, 128 MiB and 7 days. Keep moves one snapshot to the manual quota.":
+    "Общие лимиты с автоматическими снимками: 6 сохранений в час с паузой 5 минут, 20 незакреплённых снимков, 128 МиБ и 7 дней. «Хранить» переносит снимок в ручную квоту.",
+  "Presets · editable and disabled until enabled":
+    "Пресеты · редактируются и выключены до включения",
+  "Thresholds are examples and do not fit every machine. Choose one, review the target and limits, then enable explicitly.":
+    "Пороги — примеры, они подходят не любой машине. Выберите пресет, проверьте цель и лимиты и включите явно.",
+  "Edit rule": "Изменить правило",
+  "Edit rule · {title}": "Изменить правило · {title}",
+  "Review preset": "Проверка пресета",
+  "For example, Build tree memory": "Например, Память сборки",
+  Target: "Цель",
+  "Exact executable basename": "Точное имя .exe",
+  "Current process instance": "Текущий экземпляр процесса",
+  "Executable basename": "Имя исполняемого файла",
+  "Observed instance": "Наблюдаемый экземпляр",
+  "Choose an observed process": "Выберите наблюдаемый процесс",
+  Scope: "Область",
+  Condition: "Условие",
+  "Threshold above": "Порог выше",
+  "Duration, s": "Длительность, с",
+  "Before, s": "До, с",
+  "After, s": "После, с",
+  "Cooldown, min": "Пауза, мин",
+  "Local Windows notification (generic, off by default)":
+    "Локальное уведомление Windows (общее, по умолчанию выключено)",
+  "Enable this rule (explicit activation)": "Включить правило (явная активация)",
+  Preview: "Предпросмотр",
+  "A basename match cannot establish publisher or provenance. Nothing is enabled until you confirm.":
+    "Совпадение по имени файла не доказывает издателя или происхождение. Ничего не включится до подтверждения.",
+  "Save changes": "Сохранить изменения",
+  "Save rule": "Сохранить правило",
+  "Rules · {n} of 20": "Правила · {n} из 20",
+  "No watch rules yet. Create one or start from a disabled preset.":
+    "Правил наблюдения пока нет. Создайте правило или возьмите выключенный пресет.",
+  "Context: {before} s before · {after} s after · cooldown {cooldown} min":
+    "Контекст: {before} с до · {after} с после · пауза {cooldown} мин",
+  "Notification on · generic text": "Уведомление вкл · общий текст",
+  "Notification off": "Уведомление выкл",
+  "Group coverage may be incomplete.": "Покрытие группы может быть неполным.",
+  Disable: "Выключить",
+  "Rebind…": "Привязать заново…",
+  Edit: "Изменить",
+  "Duplicate as disabled": "Копия выключенной",
+  Delete: "Удалить",
+  "Delete rule?": "Удалить правило?",
+  "Delete rule “{title}”? Saved snapshots and their event records stay in the library.":
+    "Удалить правило «{title}»? Сохранённые снимки и записи событий останутся в библиотеке.",
+  "Delete rule": "Удалить правило",
+  "Event history · {n}": "История событий · {n}",
+  "No saved events yet.": "Сохранённых событий пока нет.",
+  "Recent watch events": "Недавние события наблюдения",
+  "No saved watch events yet.": "Сохранённых событий наблюдения пока нет.",
+  "Choose a target to preview this rule.": "Выберите цель для предпросмотра правила.",
+  "Watch {target} ({scope}). Trigger once when the instance is no longer observed in two consecutive complete scans, keeping {before} s before and {after} s after detection. Then wait {cooldown} min before another capture.":
+    "Наблюдать {target} ({scope}). Сработать один раз, когда экземпляр не виден в двух полных сканах подряд, сохранив {before} с до и {after} с после обнаружения. Затем пауза {cooldown} мин до следующего захвата.",
+  "CPU above {threshold}": "CPU выше {threshold}",
+  "private memory above {threshold}": "частная память выше {threshold}",
+  "observed write rate above {threshold}": "наблюдаемая запись выше {threshold}",
+  "Watch {target} ({scope}). Trigger once when {condition} for {duration}, keeping {before} s before and {after} s after detection. Then wait {cooldown} min before another capture.":
+    "Наблюдать {target} ({scope}). Сработать один раз, когда {condition} в течение {duration}, сохранив {before} с до и {after} с после обнаружения. Затем пауза {cooldown} мин до следующего захвата.",
+  "Waiting for target": "Ожидание цели",
+  "Inactive · rebind required": "Неактивно · нужна повторная привязка",
+  Collecting: "Накопление",
+  Triggered: "Сработало",
+  Saving: "Сохранение",
+  "Cooling down": "Пауза после срабатывания",
+  Suppressed: "Подавлено",
+  Waiting: "Ожидание",
+  "no longer observed in two complete scans":
+    "не наблюдается в двух полных сканах подряд",
+  "{condition} above {threshold} for {duration} s":
+    "{condition} выше {threshold} в течение {duration} с",
+  "{target} · {scope} · {condition}": "{target} · {scope} · {condition}",
+  "CPU percentage of the whole machine": "CPU в процентах всей машины",
+  "Observed disappearance": "Исчезновение из наблюдения",
+  "Each matching instance independently": "Каждый подходящий экземпляр отдельно",
+  "Aggregate matching instances": "Сумма подходящих экземпляров",
+  "Matching roots and verified descendants": "Подходящие корни и подтверждённые потомки",
+  "Instance {key}": "Экземпляр {key}",
+  "Exact executable basename: {name}": "Точное имя .exe: {name}",
+  "The instance needs the current recorder session":
+    "Экземпляру нужна текущая сессия регистратора",
+  "A specific instance cannot use the aggregate scope":
+    "Конкретный экземпляр не может использовать общую область",
+  "Disappearance requires instance semantics": "Исчезновение требует области экземпляра",
+  "Disappearance has no numeric threshold": "У исчезновения нет числового порога",
+  "CPU threshold must be 1 to 99 percent": "Порог CPU должен быть от 1 до 99%",
+  "Memory threshold must be 1 to 1048576 MiB":
+    "Порог памяти должен быть от 1 до 1048576 МиБ",
+  "Write threshold must be 1 to 1048576 MiB/s":
+    "Порог записи должен быть от 1 до 1048576 МиБ/с",
+  "Duration must be 1 to 60 seconds": "Длительность должна быть от 1 до 60 секунд",
+  "Before must be 0 to 60 seconds": "До должно быть от 0 до 60 секунд",
+  "After must be 0 to 30 seconds": "После должно быть от 0 до 30 секунд",
+  "Cooldown must be 5 to 1440 minutes": "Пауза должна быть от 5 до 1440 минут",
+  "Title must contain 1 to 64 trimmed characters without controls":
+    "Заголовок: от 1 до 64 символов без лишних пробелов и управляющих символов",
+  "Target must be an exact executable basename without paths, wildcards or expressions":
+    "Цель — точное имя .exe без путей, шаблонов и выражений",
+  "Choose a currently observed process instance":
+    "Выберите наблюдаемый сейчас экземпляр процесса",
+  "Process Watch is off globally": "Process Watch выключен глобально",
+  "Rule is disabled": "Правило выключено",
+  "Recorder restarted; choose a current instance to rebind":
+    "Регистратор перезапущен; выберите текущий экземпляр для новой привязки",
+  "Target has not been observed yet": "Цель ещё не наблюдалась",
+  "Observed value is at or below the threshold":
+    "Наблюдаемое значение на пороге или ниже",
+  "Waiting for five uninterrupted seconds below the threshold":
+    "Ожидание пяти непрерывных секунд ниже порога",
+  "Cooldown is active": "Действует пауза",
+  "Threshold duration was reached": "Достигнута длительность выше порога",
+  "Saving the captured context": "Сохранение захваченного контекста",
+  "Instance is currently observed": "Экземпляр сейчас наблюдается",
+  "One complete scan without the instance":
+    "Один полный скан без экземпляра",
+  "Not observed in the latest complete scan":
+    "Не наблюдается в последнем полном скане",
+  "Waiting for the activation fence": "Ожидание границы активации",
+  "Enumeration was incomplete; absence is unproven":
+    "Перечень неполный; отсутствие не доказано",
+  "Process enumeration is incomplete": "Перечень процессов неполный",
+  "Matched membership changed; streak reset":
+    "Состав совпадений изменился; серия сброшена",
+  "Required counters are unavailable": "Нужные счётчики недоступны",
+  "Counter reset; pairing is invalid": "Счётчик сброшен; пара недействительна",
+  "Logical CPU count changed; pairing is invalid":
+    "Изменилось число логических CPU; пара недействительна",
+  "No valid adjacent sample pair": "Нет допустимой пары соседних выборок",
+  "Instance state limit reached; tracking suppressed":
+    "Достигнут лимит состояний экземпляров; наблюдение подавлено",
+  "Shared automatic capture limit reached":
+    "Достигнут общий лимит автоматических захватов",
+  "Watch capture queue is full": "Очередь захватов наблюдения заполнена",
+  "Automatic storage budget is full": "Бюджет автоматического хранилища заполнен",
+  "Watch snapshot could not be written": "Не удалось записать снимок наблюдения",
+  "An automatic machine capture took priority":
+    "Приоритет получил автоматический снимок машины",
+  "Context window was incompatible with the pending capture":
+    "Окно контекста несовместимо с ожидающим захватом",
+  "History was evicted before the capture could be frozen":
+    "История была вытеснена до заморозки захвата",
+  "Uncommitted capture was cancelled": "Несохранённый захват отменён",
+  "Rule changed while a capture was pending":
+    "Правило изменилось, пока захват ожидал",
+  "Browser group memory": "Память группы браузера",
+  "Chosen game instance CPU": "CPU выбранной игры",
+  "Build root and descendants memory": "Память сборки и потомков",
+  "Sustained writes": "Длительная запись",
 };
 const automaticRu = (text: string) => {
   if (text.startsWith("Saved · ")) return "Сохранено · " + text.slice(8);

@@ -86,6 +86,10 @@ pub fn tr(lang: Language, key: &'static str) -> &'static str {
             Language::En => "Open Mnemis",
             Language::Ru => "Открыть Mnemis",
         },
+        "menu.watchlist" => match lang {
+            Language::En => "Watchlist…",
+            Language::Ru => "Наблюдение…",
+        },
         "menu.save" => match lang {
             Language::En => "Save last {duration} s",
             Language::Ru => "Сохранить последние {duration} с",
@@ -143,6 +147,10 @@ pub fn tr(lang: Language, key: &'static str) -> &'static str {
             Language::Ru => {
                 "Сохранено {duration:.1} с. От последнего замера до метки {lag:.1} с.{warning}"
             }
+        },
+        "notify.watch_saved" => match lang {
+            Language::En => "Watch capture saved",
+            Language::Ru => "Снимок наблюдения сохранён",
         },
         "notify.library80" => match lang {
             Language::En => " The library is 80% full or more.",

@@ -1717,3 +1717,317 @@ input[type="checkbox"] {
     overflow-x: auto;
   }
 }
+
+/* Watchlist */
+.watchPanel {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+.watchIntro,
+.watchNotice {
+  color: var(--mid);
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 0 18px;
+}
+.watchNotice {
+  color: var(--warn);
+}
+.watchGlobal,
+.watchPresets,
+.watchRules,
+.watchRecent,
+.watchForm {
+  display: grid;
+  gap: 8px;
+  margin: 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.watchGlobal label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.watchGlobal input,
+.watchChecks input {
+  accent-color: var(--accent);
+}
+.watchGlobal small,
+.watchPresets p,
+.watchPreset small,
+.watchRule small,
+.watchForm small,
+.watchPreview small,
+.watchRecent p,
+.watchEventList small,
+.watchEventsForRule p {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.watchPanel h2 {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.watchPresetList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.watchPreset {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+  text-align: left;
+  padding: 12px;
+  min-height: 0;
+  white-space: normal;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.watchPreset strong {
+  color: var(--text);
+}
+.watchGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.watchGrid label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 0;
+}
+.watchGrid input,
+.watchGrid select {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.watchChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--mid);
+}
+.watchChecks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.watchPreview {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--soft);
+  background: var(--bg);
+}
+.watchPreview p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mid);
+}
+.watchFormActions,
+.watchRuleActions,
+.watchConfirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.watchConfirm {
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  background: var(--bg);
+}
+.watchConfirm p {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: var(--text);
+}
+.watchRule {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.watchRule + .watchRule {
+  margin-top: 2px;
+}
+.watchRuleHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.watchRuleHead strong,
+.watchRuleHead small {
+  display: block;
+}
+.watchRuleHead small {
+  margin-top: 3px;
+}
+.watchState {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--code);
+  font-variation-settings: "wdth" 75;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--mid);
+  background: var(--surface);
+}
+.watchState.collecting,
+.watchState.triggered,
+.watchState.saving {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.watchState.saved {
+  border-color: var(--accent);
+  background: var(--selection);
+  color: var(--accent-text);
+}
+.watchState.suppressed,
+.watchState.insufficient,
+.watchState.inactive {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.watchState.cooling {
+  border-color: var(--series);
+  color: var(--mid);
+}
+.watchStatusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--mid);
+}
+.watchStatusLine small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.watchRuleMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  border-top: 1px solid var(--soft);
+  padding-top: 6px;
+}
+.watchEventsForRule summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--accent-text);
+}
+.watchEventList {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.watchEventList li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--soft);
+  font-size: 12px;
+  color: var(--mid);
+}
+.watchEventList strong {
+  color: var(--text);
+}
+.watchFlags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.watchFlags em {
+  font-style: normal;
+  font-family: var(--code);
+  font-variation-settings: "wdth" 75;
+  font-size: 10px;
+  color: var(--warn);
+  border: 1px solid currentColor;
+  padding: 1px 5px;
+}
+.watchBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 18px;
+  padding: 9px 12px;
+  border: 1px solid var(--accent);
+  background: var(--selection);
+  font-size: 12px;
+  color: var(--text);
+}
+.watchBanner small {
+  color: var(--muted);
+}
+.timeline .scrub .watchMarker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 4;
+}
+.timeline .scrub .watchMarker span {
+  position: absolute;
+  top: -18px;
+  left: 4px;
+  white-space: nowrap;
+  font-family: var(--code);
+  font-variation-settings: "wdth" 75;
+  font-size: 10px;
+  color: var(--accent-text);
+}
+@media (max-width: 900px) {
+  .watchGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .watchGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .watchGlobal,
+  .watchPresets,
+  .watchRules,
+  .watchRecent,
+  .watchForm {
+    margin: 0 10px;
+    padding: 12px;
+  }
+  .watchEventList li {
+    flex-direction: column;
+  }
+  .watchRuleHead {
+    flex-direction: column;
+  }
+}
